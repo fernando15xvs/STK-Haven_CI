@@ -83,6 +83,28 @@ class ProgressChartStyle {
   static String measurement(double value, WeightUnit unit) =>
       '${number(value)} ${unit.label}';
 
+  static String volume(double value, WeightUnit unit) => '${number(value)} ${unit.label}·reps';
+
+  static String axisNumber(double value) => value.abs() >= 1000
+      ? '${number(value / 1000)}k' : number(value);
+
+  /// Shared visible numeric axis; no redundant dates inside the plot.
+  static FlTitlesData numericTitles(BuildContext context, ProgressChartBounds bounds) {
+    final interval = (bounds.maxY - bounds.minY) / 3;
+    return FlTitlesData(
+      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles:false)),
+      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles:false)),
+      bottomTitles: const AxisTitles(sideTitles: SideTitles(showTitles:false)),
+      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles:true,
+        reservedSize: (MediaQuery.textScalerOf(context).scale(12)*3.8).clamp(38.0,82.0).toDouble(),
+        interval: interval,
+        getTitlesWidget:(value, meta) => Padding(padding:const EdgeInsets.only(right:4),
+          child: Text(axisNumber(value),textAlign:TextAlign.right,
+            style:axisText(context).copyWith(fontSize:12),maxLines:1)),
+      )),
+    );
+  }
+
   /// Days on the horizontal axis, preserving gaps between real dates.
   static double elapsedDays(DateTime date, DateTime first) =>
       date.difference(first).inMilliseconds /
@@ -105,7 +127,7 @@ class ProgressChartStyle {
     final range = highest - lowest;
     final padding =
         range > 0 ? range * 0.18 : math.max(1.0, highest.abs() * 0.08);
-    final minimum = math.max(0.0, lowest - padding);
+    final minimum = lowest < 0 ? lowest - padding : math.max(0.0, lowest - padding);
     final maximum = highest + padding;
     return ProgressChartBounds(minimum, math.max(minimum + 0.01, maximum));
   }

@@ -1,0 +1,92 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'progress_chart_style.dart';
+
+/// One time-based projection is used by both painting and touch selection.
+class ProgressTimelineGeometry {
+  ProgressTimelineGeometry(this.points,{required this.leftInset})
+    :bounds=ProgressChartStyle.bounds(points.map((p)=>p.value));
+  final List<({DateTime date,double value})> points;
+  final double leftInset;
+  final ProgressChartBounds bounds;
+  static double leftInsetFor(BuildContext context) => (MediaQuery.textScalerOf(context).scale(12)*4.2).clamp(44.0,88.0).toDouble();
+  static const rightInset=14.0;
+  static const verticalInset=18.0;
+  double get span => ProgressChartStyle.elapsedDays(points.last.date,points.first.date);
+  Offset at(int index,Size size){
+    final dx=math.max(1.0,size.width-leftInset-rightInset);
+    final dy=math.max(1.0,size.height-verticalInset*2);
+    final fraction=span<=0?0.5:ProgressChartStyle.elapsedDays(points[index].date,points.first.date)/span;
+    final y=(points[index].value-bounds.minY)/(bounds.maxY-bounds.minY);
+    return Offset(leftInset+fraction*dx,verticalInset+(1-y)*dy);
+  }
+  int nearest(Offset tap,Size size){
+    var best=0;
+    var distance=double.infinity;
+    for(var i=0;i<points.length;i++){
+      final p=at(i,size);
+      // Prefer the date under the finger; distinguish same-time points by Y.
+      final d=(p.dx-tap.dx).abs()*4+(p.dy-tap.dy).abs()*0.01;
+      if(d<distance){distance=d;best=i;}
+    }
+    return best;
+  }
+}
+
+class ProgressTimelinePainter extends CustomPainter {
+  ProgressTimelinePainter({required this.geometry,required this.lineColor,
+    required this.gridColor,required this.surface,required this.axisStyle,
+    required this.scaler,this.selectedPointIndex=-1});
+  final ProgressTimelineGeometry geometry;
+  final Color lineColor,gridColor,surface;
+  final TextStyle axisStyle;
+  final TextScaler scaler;
+  final int selectedPointIndex;
+
+  @override
+  void paint(Canvas canvas,Size size){
+    final points=geometry.points;
+    if(points.isEmpty||size.width<=0||size.height<=0)return;
+    const inset=ProgressTimelineGeometry.verticalInset;
+    final dy=math.max(1.0,size.height-inset*2);
+    final guide=Paint()..color=gridColor..strokeWidth=1;
+    final bounds=geometry.bounds;
+    for(final level in [0.0,0.5,1.0]){
+      final y=inset+dy*level;
+      canvas.drawLine(Offset(geometry.leftInset,y),
+        Offset(size.width-ProgressTimelineGeometry.rightInset,y),guide);
+      final value=bounds.maxY-(bounds.maxY-bounds.minY)*level;
+      final label=TextPainter(text:TextSpan(text:ProgressChartStyle.axisNumber(value),style:axisStyle),
+        textDirection:TextDirection.ltr,textScaler:scaler,maxLines:1)
+        ..layout(maxWidth:geometry.leftInset-4);
+      label.paint(canvas,Offset(geometry.leftInset-4-label.width,
+        (y-label.height/2).clamp(0.0,math.max(0.0,size.height-label.height)).toDouble()));
+      label.dispose();
+    }
+    Offset at(int i)=>geometry.at(i,size);
+    final stroke=Paint()..color=lineColor..style=PaintingStyle.stroke
+      ..strokeWidth=2.6..strokeCap=StrokeCap.round;
+    final dots=Paint()..color=lineColor;
+    if(points.length>1){
+      final path=Path()..moveTo(at(0).dx,at(0).dy);
+      for(var i=1;i<points.length;i++){path.lineTo(at(i).dx,at(i).dy);}
+      canvas.drawPath(path,stroke);
+    }
+    if(selectedPointIndex>=0&&selectedPointIndex<points.length){
+      final p=at(selectedPointIndex);
+      canvas.drawLine(Offset(p.dx,inset),Offset(p.dx,size.height-inset),guide);
+    }
+    for(var i=0;i<points.length;i++){
+      final focused=i==selectedPointIndex;
+      final point=at(i);
+      canvas.drawCircle(point,focused?7.5:4.3,dots);
+      if(focused)canvas.drawCircle(point,3.5,Paint()..color=surface);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant ProgressTimelinePainter old) =>
+    old.geometry!=geometry||old.selectedPointIndex!=selectedPointIndex||
+    old.lineColor!=lineColor||old.gridColor!=gridColor||old.surface!=surface||
+    old.axisStyle!=axisStyle||old.scaler!=scaler;
+}
+

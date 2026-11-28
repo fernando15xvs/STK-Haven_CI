@@ -37,9 +37,9 @@ void main() {
       expect(find.text('ENTRENOS / SEM'), findsOneWidget);
       expect(find.text('MEDIA REGISTRADA'), findsOneWidget);
       expect(find.text('DÍAS ACTIVOS'), findsNothing);
-      expect(find.text('2.5'), findsOneWidget);
-      expect(find.text('252m'), findsOneWidget);
-      for (final number in ['2.5', '252m']) {
+      expect(find.text('2,5'), findsOneWidget);
+      expect(find.text('252 min'), findsOneWidget);
+      for (final number in ['2,5', '252 min']) {
         final text = tester.widget<Text>(find.text(number));
         expect(text.style?.fontFamily, isNull, reason: 'Widget text inherits font from Material theme');
         expect(text.style?.color, colors.textPrimary);
@@ -106,14 +106,14 @@ void main() {
               expect(week, findsOneWidget);
               expect(duration, findsOneWidget);
               expect(find.bySemanticsLabel(
-                  'Entrenamientos por semana: 2.5'), findsOneWidget);
+                  'Entrenamientos por semana: 2,5'), findsOneWidget);
               expect(find.bySemanticsLabel(
                   'Duración media registrada: 252 minutos'),
                   findsOneWidget);
               expect(find.text('MEDIA REGISTRADA'), findsOneWidget);
-              expect(find.text('252m'), findsOneWidget);
+              expect(find.text('252 min'), findsOneWidget);
               expect(
-                tester.widget<Text>(find.text('252m')).maxLines,
+                tester.widget<Text>(find.text('252 min')).maxLines,
                 isNull,
                 reason: 'Real numbers must never be shortened with ellipsis',
               );

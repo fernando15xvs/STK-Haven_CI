@@ -29,7 +29,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     final exercises = ref.watch(exerciseListProvider);
     final routines = ref.watch(routineListProvider);
     final period = ref.watch(timeFilterProvider);
-    final now = DateTime.now();
+    final now = ref.watch(progressObservationClockProvider);
     final report = MuscleBalanceCalculator.calculate(
       history: history,
       exercises: exercises,

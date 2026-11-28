@@ -22,10 +22,10 @@ class ProgressVolumeHeadline extends StatelessWidget {
     final displayVolume =
         WeightConverter.displayWeight(volumeKg, weightUnit);
     final formatted = ProgressChartStyle.number(displayVolume);
-    final unit = weightUnit.label.toUpperCase();
+    final unit = '${weightUnit.label}·reps';
 
     return Semantics(
-      label: 'Volumen total: ${ProgressChartStyle.measurement(displayVolume, weightUnit)}',
+      label: 'Volumen total: ${ProgressChartStyle.volume(displayVolume, weightUnit)}',
       child: Row(
         children: [
           Expanded(

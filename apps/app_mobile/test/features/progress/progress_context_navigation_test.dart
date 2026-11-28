@@ -272,7 +272,7 @@ void main() {
         expect(find.byKey(const ValueKey('exercise_open_history')),
             findsOneWidget);
         // Technical information owns no copy of e1RM or recent session cards.
-        expect(find.text('PR carga'), findsNothing);
+        expect(find.text('Carga máxima'), findsNothing);
         expect(find.text('SESIONES RECIENTES'), findsNothing);
 
         final openProgress = find.byKey(

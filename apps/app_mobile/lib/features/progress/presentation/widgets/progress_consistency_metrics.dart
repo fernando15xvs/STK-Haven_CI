@@ -37,7 +37,7 @@ class ProgressConsistencyMetrics extends StatelessWidget {
               child: _ConsistencyValue(
                 label: 'ENTRENOS / SEM',
                 spokenLabel: 'Entrenamientos por semana',
-                value: workoutsPerWeek.toStringAsFixed(1),
+                value: workoutsPerWeek.toStringAsFixed(1).replaceAll('.', ','),
               ),
             ),
             SizedBox(
@@ -50,7 +50,7 @@ class ProgressConsistencyMetrics extends StatelessWidget {
                   label: 'MEDIA REGISTRADA',
                   spokenLabel: 'Duración media registrada',
                   spokenValue: '${averageSessionMinutes.round()} minutos',
-                  value: '${averageSessionMinutes.round()}m',
+                  value: '${averageSessionMinutes.round()} min',
                 ),
               ),
             ),

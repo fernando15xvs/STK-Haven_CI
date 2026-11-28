@@ -49,7 +49,7 @@ void main() {
     expect(inPeriod(recordedSession(now)), isTrue);
     expect(inPeriod(recordedSession(now.subtract(const Duration(days: 7)))),
         isTrue);
-    expect(inPeriod(recordedSession(from)), isFalse);
+    expect(inPeriod(recordedSession(from)), isTrue);
     expect(
       inPeriod(recordedSession(from.subtract(const Duration(seconds: 1)))),
       isFalse,

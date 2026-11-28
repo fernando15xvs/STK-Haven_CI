@@ -26,7 +26,7 @@ class FocusedExerciseProgressPage extends StatelessWidget {
                 icon:const Icon(Icons.calculate_outlined)),
           ],
           title: Text(
-            'Rendimiento · ${exercise.name}',
+            'Rendimiento',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.headlineSmall,

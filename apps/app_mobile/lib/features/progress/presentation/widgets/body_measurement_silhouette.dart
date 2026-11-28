@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:intl/intl.dart';
+import 'progress_timeline.dart';
+import 'progress_chart_style.dart';
 
 /// Only actual recorded circumferences are allowed here.
 /// A given record may contain only one field: each metric uses its own
@@ -796,29 +798,26 @@ class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, limits) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (details) {
-              final usefulWidth = math.max(1.0, limits.maxWidth - 32);
-              final percent =
-                  ((details.localPosition.dx - 16) / usefulWidth).clamp(0.0, 1.0);
-              setState(() {
-                _selectedIndex =
-                    (percent * (points.length - 1)).round();
-              });
-            },
-            child: SizedBox(
-              height: 150,
-              child: CustomPaint(
-                key: const Key('measurement_detail_chart'),
-                painter: _MetricHistoryPainter(
-                  points, AppColors.of(context).primary, index),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
+        LayoutBuilder(builder:(context, limits){
+          final geometry=ProgressTimelineGeometry(
+            [for(final p in points)(date:p.date,value:p.value)],
+            leftInset:ProgressTimelineGeometry.leftInsetFor(context));
+          return GestureDetector(
+            behavior:HitTestBehavior.opaque,
+            onTapDown:(details)=>setState(()=>_selectedIndex=geometry.nearest(
+              details.localPosition,Size(limits.maxWidth,150))),
+            child:SizedBox(height:150,width:limits.maxWidth,
+              child:CustomPaint(
+                key:const Key('measurement_detail_chart'),
+                painter:ProgressTimelinePainter(geometry:geometry,
+                  lineColor:AppColors.of(context).primary,
+                  gridColor:ProgressChartStyle.gridColor(context),
+                  surface:AppColors.of(context).surface,
+                  axisStyle:ProgressChartStyle.axisText(context).copyWith(fontSize:12),
+                  scaler:MediaQuery.textScalerOf(context),selectedPointIndex:index),
+              )),
+          );
+        }),
         Wrap(
           spacing: 8,
           runSpacing: 3,
@@ -840,60 +839,6 @@ class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
       ],
     );
   }
-}
-
-class _MetricHistoryPainter extends CustomPainter {
-  final List<MeasurementPoint> points;
-  final Color color;
-  final int selectedIndex;
-  const _MetricHistoryPainter(this.points, this.color, this.selectedIndex);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-    final values = points.map((p) => p.value);
-    final minValue = values.reduce(math.min);
-    final maxValue = values.reduce(math.max);
-    final range = math.max(1.0, maxValue - minValue);
-    final grid = Paint()
-      ..color = color.withValues(alpha: .12)
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 3; i++) {
-      final y = 16 + (size.height - 32) * i / 3;
-      canvas.drawLine(Offset(16, y), Offset(size.width - 16, y), grid);
-    }
-
-    Offset pointAt(int i) => Offset(
-      16 + (size.width - 32) * i / (points.length - 1),
-      size.height - 16 -
-        (points[i].value - minValue) / range * (size.height - 32),
-    );
-    final line = Paint()
-      ..color = color
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final path = Path()..moveTo(pointAt(0).dx, pointAt(0).dy);
-    for (var i = 1; i < points.length; i++) {
-      final p = pointAt(i);
-      path.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(path, line);
-    for (var i = 0; i < points.length; i++) {
-      final p = pointAt(i);
-      if (i == selectedIndex) {
-        canvas.drawCircle(p, 7, Paint()
-          ..color = color.withValues(alpha: .23));
-      }
-      canvas.drawCircle(p, i == selectedIndex ? 4.6 : 3.4,
-        Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MetricHistoryPainter old) =>
-      old.color != color || old.points != points ||
-      old.selectedIndex != selectedIndex;
 }
 
 /// A tape records full contours, not the size of individual muscles.

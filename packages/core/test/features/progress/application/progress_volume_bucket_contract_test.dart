@@ -107,6 +107,6 @@ void main() {
     expect(TimeFilter.threeMonths.calendarDays, 90);
     expect(TimeFilter.year.calendarDays, 365);
     expect(TimeFilter.month.startDateAt(anchor),
-        anchor.subtract(const Duration(days: 30)));
+        DateTime(2026, 7, 7));
   });
 }

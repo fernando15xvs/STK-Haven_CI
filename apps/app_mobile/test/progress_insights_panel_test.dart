@@ -75,6 +75,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('evidence stays available on expansion', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(app([first]));
+    await tester.pumpAndSettle();
+    expect(find.text(first.title),findsOneWidget);
+    expect(find.text(first.explanation),findsNothing);
+    await tester.tap(find.text(first.title));
+    await tester.pumpAndSettle();
+    expect(find.text(first.explanation),findsOneWidget);
+    expect(find.text('Evidencia: ${first.evidence}'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('new evidence/filter appears even when old item dismissed',
       (tester) async {
     SharedPreferences.setMockInitialValues({

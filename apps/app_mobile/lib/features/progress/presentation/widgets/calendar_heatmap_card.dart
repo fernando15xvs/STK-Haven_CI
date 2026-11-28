@@ -1,6 +1,7 @@
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 
 class CalendarHeatmapCard extends StatelessWidget {
   final CalendarHeatmapSnapshot snapshot;
@@ -39,22 +40,15 @@ class CalendarHeatmapCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Keep weekday glyphs and rows readable at 160% without modifying dates.
-    // A cell stays >=18dp and only grows with the user's text scale.
-    final cellExtent = (MediaQuery.textScalerOf(context).scale(14) + 4)
-        .clamp(18.0, 36.0).toDouble();
+    // Long-calendar columns expand with text scale for readable month labels.
+    final cellExtent = (MediaQuery.textScalerOf(context).scale(12) * 2.9)
+        .clamp(34.0, 68.0).toDouble();
     final weeks = <List<CalendarHeatmapDay>>[];
     for (var index = 0; index < snapshot.days.length; index += 7) {
       weeks.add(snapshot.days.sublist(index, index + 7));
     }
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
-        boxShadow: AppElevation.soft(context),
-      ),
+    return PremiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -97,68 +91,69 @@ class CalendarHeatmapCard extends StatelessWidget {
           Row(
             children: [
               _SummaryValue(
+                key: const ValueKey('calendar_active_days'),
                 value: '${snapshot.activeDays}',
                 label: 'DÍAS CON SESIÓN',
               ),
               const SizedBox(width: AppSpacing.sm),
               _SummaryValue(
+                key: const ValueKey('calendar_total_sessions'),
                 value: '${snapshot.totalWorkouts}',
                 label: snapshot.totalWorkouts == 1 ? 'SESIÓN' : 'SESIONES',
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: cellExtent * 7,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Column(
-                  children: _weekdayLabels
-                      .map(
-                        (weekday) => Semantics(
-                          label: weekday.spoken,
-                          child: ExcludeSemantics(
-                            child: SizedBox(
-                              width: cellExtent,
-                              height: cellExtent,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  weekday.short,
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: AppColors.of(context).textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-                const SizedBox(width: AppSpacing.xxs),
-                Expanded(
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: weeks
-                          .map(
-                            (week) => Column(
-                              children: week
-                                  .map((day) => _buildDayCell(context, day, cellExtent))
-                                  .toList(growable: false),
-                            ),
-                          )
-                          .toList(growable: false),
-                    ),
-                  ),
-                ),
-              ],
+          if (weeks.length <= 6)
+            LayoutBuilder(builder: (context, constraints) {
+              final extent = constraints.maxWidth / 7;
+              return Column(children: [
+                Row(children: [
+                  for (final weekday in _weekdayLabels)
+                    Expanded(child: Semantics(label: weekday.spoken,
+                      child: ExcludeSemantics(child: Text(weekday.short,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.labelSmall.copyWith(
+                          color: AppColors.of(context).textSecondary))))),
+                ]),
+                const SizedBox(height: 4),
+                for (final week in weeks)
+                  Row(children: [
+                    for (final day in week)
+                      Expanded(child: _buildDayCell(context, day, extent,
+                        height: cellExtent.clamp(32.0,52.0).toDouble(), showDate: true)),
+                  ]),
+              ]);
+            })
+          else
+            SizedBox(
+              height: cellExtent * 7 + MediaQuery.textScalerOf(context).scale(12) * 1.5,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Column(children: [
+                  SizedBox(height: MediaQuery.textScalerOf(context).scale(12) * 1.5),
+                  for (final weekday in _weekdayLabels)
+                    Semantics(label: weekday.spoken, child: ExcludeSemantics(
+                      child: SizedBox(width: cellExtent, height: cellExtent,
+                        child: Align(alignment: Alignment.centerLeft,
+                          child: Text(weekday.short, style: AppTypography.labelSmall.copyWith(
+                            color: AppColors.of(context).textSecondary)))))),
+                ]),
+                Expanded(child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (var i=0;i<weeks.length;i++)
+                      Column(children: [
+                        SizedBox(width:cellExtent,height:MediaQuery.textScalerOf(context).scale(12) * 1.5,child: Center(
+                          child: Text(i==0 || weeks[i].first.date.month!=weeks[i-1].first.date.month
+                            ? _months[weeks[i].first.date.month-1] : '',
+                            style: AppTypography.labelSmall,
+                            maxLines:1,overflow:TextOverflow.clip))),
+                        for(final day in weeks[i]) _buildDayCell(context,day,cellExtent),
+                      ]),
+                  ]),
+                )),
+              ]),
             ),
-          ),
           const SizedBox(height: AppSpacing.sm),
           // A two-item legend is descriptive text, not a fixed-width
           // toolbar. Allow it to wrap at 320px and large text scales.
@@ -186,7 +181,7 @@ class CalendarHeatmapCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Cada cuadro marca un día con al menos una sesión guardada. No puntúa descanso, carga ni calidad.',
+            'Días con trabajo registrado; no mide calidad ni descanso.',
             style: AppTypography.bodySmall.copyWith(
               color: AppColors.of(context).textSecondary,
               height: 1.35,
@@ -198,9 +193,10 @@ class CalendarHeatmapCard extends StatelessWidget {
   }
 
   Widget _buildDayCell(
-    BuildContext context, CalendarHeatmapDay day, double cellExtent) {
+    BuildContext context, CalendarHeatmapDay day, double cellExtent, {double? height, bool showDate=false}) {
+    final cellHeight=height??cellExtent;
     if (!day.isInPeriod) {
-      return SizedBox(width: cellExtent, height: cellExtent);
+      return SizedBox(width: cellExtent, height: cellHeight);
     }
 
     final label = day.workoutCount == 0
@@ -209,7 +205,7 @@ class CalendarHeatmapCard extends StatelessWidget {
 
     return SizedBox(
       width: cellExtent,
-      height: cellExtent,
+      height: cellHeight,
       child: Semantics(
         label: label,
         excludeSemantics: true,
@@ -217,12 +213,12 @@ class CalendarHeatmapCard extends StatelessWidget {
           message: label,
           child: Center(
             child: Container(
-              width: 14,
-              height: 14,
+              width: showDate ? cellExtent - 6 : 14,
+              height: showDate ? cellHeight - 4 : 14,
               margin: const EdgeInsets.all(2),
               decoration: BoxDecoration(
                 color: day.isActive
-                    ? AppColors.of(context).primary.withValues(alpha: 0.82)
+                    ? AppColors.of(context).primary
                     : AppColors.of(context).surfaceHigh,
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
@@ -231,6 +227,11 @@ class CalendarHeatmapCard extends StatelessWidget {
                       : AppColors.of(context).surfaceBorder,
                 ),
               ),
+              alignment: Alignment.center,
+              child: showDate ? FittedBox(fit:BoxFit.scaleDown,
+                child: Text(day.date.day==1 ? '1 ${_months[day.date.month-1]}' : day.date.day.toString(),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: day.isActive ? AppColors.of(context).onPrimary : AppColors.of(context).textPrimary))) : null,
             ),
           ),
         ),
@@ -247,7 +248,7 @@ class _SummaryValue extends StatelessWidget {
   final String value;
   final String label;
 
-  const _SummaryValue({required this.value, required this.label});
+  const _SummaryValue({super.key, required this.value, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +287,7 @@ class _LegendDot extends StatelessWidget {
       height: 12,
       decoration: BoxDecoration(
         color: active
-            ? AppColors.of(context).primary.withValues(alpha: 0.82)
+            ? AppColors.of(context).primary
             : AppColors.of(context).surfaceHigh,
         borderRadius: BorderRadius.circular(3),
         border: Border.all(

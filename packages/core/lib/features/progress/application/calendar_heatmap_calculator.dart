@@ -58,18 +58,16 @@ class CalendarHeatmapSnapshot {
       workoutCounts[date] = (workoutCounts[date] ?? 0) + 1;
     }
 
-    final gridStart = normalizedStart.subtract(
-      Duration(days: normalizedStart.weekday - DateTime.monday),
-    );
-    final gridEnd = normalizedEnd.add(
-      Duration(days: DateTime.sunday - normalizedEnd.weekday),
-    );
+    final gridStart = DateTime(normalizedStart.year, normalizedStart.month,
+      normalizedStart.day - normalizedStart.weekday + DateTime.monday);
+    final gridEnd = DateTime(normalizedEnd.year, normalizedEnd.month,
+      normalizedEnd.day + DateTime.sunday - normalizedEnd.weekday);
 
     final days = <CalendarHeatmapDay>[];
     for (
       var date = gridStart;
       !date.isAfter(gridEnd);
-      date = date.add(const Duration(days: 1))
+      date = DateTime(date.year, date.month, date.day + 1)
     ) {
       final isInPeriod =
           !date.isBefore(normalizedStart) && !date.isAfter(normalizedEnd);

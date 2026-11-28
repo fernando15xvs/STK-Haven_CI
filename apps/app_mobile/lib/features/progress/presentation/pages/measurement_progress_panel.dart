@@ -1,4 +1,6 @@
-import 'dart:math' as math;
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import '../widgets/progress_timeline.dart';
+import '../widgets/progress_chart_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -146,9 +148,16 @@ class _MeasurementProgressPanelState
                     child: SizedBox(
                       height: 100,
                       child: CustomPaint(
-                        painter: _TrendPainter(
-                          progress.points,
-                          Theme.of(context).colorScheme.primary,
+                        painter: ProgressTimelinePainter(
+                          geometry: ProgressTimelineGeometry(
+                            [for (final point in progress.points)
+                              (date:point.date,value:display(point.value))],
+                            leftInset:ProgressTimelineGeometry.leftInsetFor(context)),
+                          lineColor:AppColors.of(context).primary,
+                          gridColor:ProgressChartStyle.gridColor(context),
+                          surface:AppColors.of(context).surface,
+                          axisStyle:ProgressChartStyle.axisText(context).copyWith(fontSize:12),
+                          scaler:MediaQuery.textScalerOf(context),
                         ),
                       ),
                     ),
@@ -250,45 +259,3 @@ class _MeasurementProgressPanelState
   }
 }
 
-class _TrendPainter extends CustomPainter {
-  final List<MeasurementPoint> points;
-  final Color color;
-  _TrendPainter(this.points, this.color);
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-    final min = points.map((p) => p.value).reduce(math.min);
-    final max = points.map((p) => p.value).reduce(math.max);
-    final range = max == min ? 1.0 : max - min;
-    final duration = points.last.date
-        .difference(points.first.date)
-        .inMilliseconds;
-    if (duration <= 0) return;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-    final path = Path();
-    for (var i = 0; i < points.length; i++) {
-      final p = points[i];
-      final x =
-          6 +
-          p.date.difference(points.first.date).inMilliseconds /
-              duration *
-              (size.width - 12);
-      final y = max == min
-          ? size.height / 2
-          : size.height - 6 - (p.value - min) / range * (size.height - 12);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-      canvas.drawCircle(Offset(x, y), 3, Paint()..color = color);
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrendPainter oldDelegate) => true;
-}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
 import 'package:core/features/progress/application/progress_insight_calculator.dart';
@@ -118,7 +119,7 @@ class ProgressSummaryTab extends ConsumerWidget {
     final history = ref.watch(workoutHistoryProvider);
     final settings = ref.watch(settingsProvider);
     final exercises = ref.watch(exerciseListProvider);
-    final now = DateTime.now();
+    final now = ref.watch(progressObservationClockProvider);
     final insights = ProgressInsightCalculator.calculate(
       history: history,
       exercises: exercises,
@@ -164,28 +165,21 @@ class ProgressSummaryTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: AppColors.of(context).surface,
-            borderRadius: AppRadius.lg_,
-            border: Border.all(color: AppColors.of(context).surfaceBorder),
-            boxShadow: AppElevation.soft(context),
-          ),
+        PremiumCard(
           child: VolumeChart(
             data: metrics.volumeChartData,
             weightUnit: settings.weightUnit,
             period: filter,
           ),
         ),
-        const SizedBox(height: AppSpacing.xxl),
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
         _ConsistencyCard(metrics: metrics, filter: filter),
-        const SizedBox(height: AppSpacing.xxl),
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
         CalendarHeatmapCard(
           snapshot: metrics.calendarHeatmap,
           periodLabel: filter.label,
         ),
-        const SizedBox(height: AppSpacing.xxl),
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
         ProgressInsightsPanel(insights: insights),
         const SizedBox(height: 80),
       ],
@@ -203,14 +197,7 @@ class _ConsistencyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
-        boxShadow: AppElevation.soft(context),
-      ),
+    return PremiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -270,13 +257,14 @@ class _TrendBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    final positive = value >= 0;
-    final statusColor = positive ? palette.success : palette.error;
+    final stable = value.abs() < 0.05;
+    final positive = !stable && value > 0;
+    final statusColor = stable || !positive ? palette.textSecondary : palette.primary;
     // Numbers use a Spanish decimal separator and don't rely on the tint
     // alone: semantic label and high-contrast primary text describe the trend.
-    final formatted = '${value > 0 ? '+' : ''}${value.toStringAsFixed(1).replaceAll('.', ',')}%';
+    final formatted = stable ? '0,0%' : '${positive ? '+' : ''}${value.toStringAsFixed(1).replaceAll('.', ',')}%';
     return Semantics(
-      label: '${positive ? 'Tendencia positiva' : 'Tendencia negativa'}: $formatted',
+      label: '${stable ? 'Sin cambio' : positive ? 'Aumento registrado' : 'Descenso registrado'}: $formatted',
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
@@ -291,7 +279,7 @@ class _TrendBadge extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              positive ? Icons.trending_up : Icons.trending_down,
+              stable ? Icons.horizontal_rule : positive ? Icons.trending_up : Icons.trending_down,
               color: statusColor,
               size: 16,
             ),

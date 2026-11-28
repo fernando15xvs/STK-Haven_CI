@@ -199,7 +199,7 @@ void main() {
       expect(find.textContaining('· Brazos'), findsOneWidget);
       await tester.tap(find.text('Curl de bíceps'));
       await tester.pumpAndSettle();
-      expect(find.text('PR carga'), findsOneWidget);
+      expect(find.text('Carga máxima'), findsOneWidget);
       // The mobile route opens the same history from its existing ficha;
       // the expanded panel must not duplicate five recent sessions.
       expect(find.text('SESIONES RECIENTES'), findsNothing);
@@ -243,7 +243,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Último e1RM'), findsOneWidget);
+    expect(find.text('Último e1RM'), findsNothing);
     expect(find.text('Mejor e1RM histórico'), findsOneWidget);
     expect(find.textContaining('Último e1RM:'), findsOneWidget);
     expect(find.textContaining('Vs. anterior:'), findsOneWidget);
@@ -267,7 +267,7 @@ void main() {
     expect(find.text('Curl de bíceps'), findsOneWidget);
     await tester.tap(find.text('Curl de bíceps'));
     await tester.pumpAndSettle();
-    expect(find.text('Último e1RM'), findsOneWidget);
+    expect(find.text('Último e1RM'), findsNothing);
     expect(find.text('Mejor e1RM histórico'), findsOneWidget);
     // Main Ejercicios now uses all genuine sessions. The previous session
     // remains eligible for a real comparison, even when Resumen uses 1M.
@@ -480,7 +480,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Curl de bíceps'), findsOneWidget);
-    expect(find.text('PR carga'), findsNothing);
+    expect(find.text('Carga máxima'), findsNothing);
     expect(find.text('TENDENCIAS'), findsNothing);
     expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),
         findsNothing);
@@ -498,7 +498,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('long chart initially reveals latest point and follows selected session',
+  testWidgets('long chart starts complete and zoom is optional',
       (tester) async {
     tester.view.physicalSize = const Size(320, 950);
     tester.view.devicePixelRatio = 1;
@@ -517,22 +517,28 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final scroller = find.byKey(const ValueKey('progress_exercise_trend_scroll'));
-    await tester.ensureVisible(scroller);
+    final plot=find.byKey(const ValueKey('progress_exercise_trend_plot'));
+    final scroller=find.byKey(const ValueKey('progress_exercise_trend_scroll'));
+    expect(plot,findsOneWidget);
+    expect(scroller,findsNothing);
+    expect(tester.getSize(plot).width,lessThanOrEqualTo(320));
+    final zoom=find.byKey(const ValueKey('progress_exercise_chart_zoom'));
+    await tester.ensureVisible(zoom);
+    await tester.tap(zoom);
     await tester.pumpAndSettle();
-    final controller = tester.widget<SingleChildScrollView>(scroller).controller!;
-    expect(controller.position.maxScrollExtent, greaterThan(0));
-    final initial = controller.offset;
-    expect(initial, greaterThan(0),
-      reason: 'The most recent plotted point is to the right');
-    expect(initial, closeTo(controller.position.maxScrollExtent, 5),
-      reason: 'Open with the latest observation entirely visible');
-    final session = find.byKey(const ValueKey('progress_exercise_session_selector'));
+    await tester.ensureVisible(scroller);
+    final controller=tester.widget<SingleChildScrollView>(scroller).controller!;
+    expect(controller.position.maxScrollExtent,greaterThan(0));
+    final session=find.byKey(const ValueKey('progress_exercise_session_selector'));
     await tester.ensureVisible(session);
     tester.widget<DropdownButton<String>>(session).onChanged!('long-0');
     await tester.pumpAndSettle();
-    expect(controller.offset, lessThan(initial));
-    expect(tester.widget<DropdownButton<String>>(session).value, 'long-0');
+    expect(tester.widget<DropdownButton<String>>(session).value,'long-0');
+    await tester.ensureVisible(zoom);
+    await tester.tap(zoom);
+    await tester.pumpAndSettle();
+    expect(scroller,findsNothing);
+    expect(tester.widget<DropdownButton<String>>(session).value,'long-0');
     expect(tester.takeException(), isNull);
   });
 

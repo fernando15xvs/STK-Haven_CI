@@ -1,6 +1,8 @@
 import 'package:core/features/progress/application/progress_insight_calculator.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 
 /// No new tab: these observations only appear inside Progreso > Resumen.
 /// Dismissal IDs are local, scoped to filter/evidence and never sent to cloud.
@@ -94,51 +96,33 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
             Padding(
               key: ValueKey('insight_${insight.id}'),
               padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            switch (insight.type) {
-                              ProgressInsightType.consistency =>
-                                Icons.event_available_outlined,
-                              ProgressInsightType.exercise =>
-                                Icons.show_chart_outlined,
-                              ProgressInsightType.muscle =>
-                                Icons.layers_outlined,
-                            },
-                            size: 20,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(insight.title,
-                              style: theme.textTheme.titleSmall)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(insight.explanation),
-                      const SizedBox(height: 8),
-                      Text('Evidencia: ${insight.evidence}',
-                          style: theme.textTheme.bodySmall),
-                      const SizedBox(height: 3),
-                      Text(insight.periodLabel,
-                          style: theme.textTheme.bodySmall),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton.icon(
-                          key: ValueKey('dismiss_${insight.id}'),
-                          onPressed: () => _dismiss(insight.id),
-                          icon: const Icon(Icons.close, size: 16),
-                          label: const Text('Descartar'),
-                        ),
-                      ),
-                    ],
-                  ),
+              child: PremiumCard(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  key: ValueKey('expand_${insight.id}'),
+                  tilePadding: AppUiTokens.of(context).compactCardInsets,
+                  childrenPadding: EdgeInsets.fromLTRB(
+                    AppUiTokens.of(context).cardPadding,0,
+                    AppUiTokens.of(context).cardPadding,8),
+                  leading: Icon(switch(insight.type) {
+                    ProgressInsightType.consistency => Icons.event_available_outlined,
+                    ProgressInsightType.exercise => Icons.show_chart_outlined,
+                    ProgressInsightType.muscle => Icons.layers_outlined,
+                  },color:theme.colorScheme.primary),
+                  title: Text(insight.title,style:AppTypography.headlineSmall),
+                  subtitle: Text(insight.periodLabel,style:AppTypography.bodySmall),
+                  trailing: Row(mainAxisSize:MainAxisSize.min,children:[
+                    IconButton(key:ValueKey('dismiss_${insight.id}'),
+                      tooltip:'Descartar',onPressed:()=>_dismiss(insight.id),
+                      icon:const Icon(Icons.close,size:18)),
+                    const Icon(Icons.expand_more),
+                  ]),
+                  children:[
+                    Align(alignment:Alignment.centerLeft,child:Text(insight.explanation)),
+                    const SizedBox(height:8),
+                    Align(alignment:Alignment.centerLeft,child:Text('Evidencia: ${insight.evidence}',
+                      style:theme.textTheme.bodySmall)),
+                  ],
                 ),
               ),
             ),

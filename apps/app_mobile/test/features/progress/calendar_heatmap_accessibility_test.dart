@@ -76,8 +76,11 @@ void main() {
               findsOneWidget,
             );
             expect(find.text('DÍAS CON SESIÓN'), findsOneWidget);
-            expect(find.text('1'), findsOneWidget);
-            expect(find.text('2'), findsOneWidget);
+            expect(find.descendant(of:find.byKey(const ValueKey('calendar_active_days')),
+              matching:find.text('1')), findsOneWidget);
+            expect(find.descendant(of:find.byKey(const ValueKey('calendar_total_sessions')),
+              matching:find.text('2')), findsOneWidget);
+            expect(find.byType(SingleChildScrollView),findsOneWidget);
             final firstGlyph = tester.widget<Text>(find.text('L'));
             expect(firstGlyph.style?.fontFamily, isNull, reason: 'Widget text inherits font from Material theme');
             expect(firstGlyph.style?.color, colors.textSecondary);

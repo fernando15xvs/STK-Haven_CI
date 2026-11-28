@@ -1,4 +1,5 @@
 import 'package:riverpod/riverpod.dart';
+import 'package:core/features/programs/application/providers/training_program_provider.dart' show trainingDayClockProvider;
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
@@ -33,7 +34,7 @@ bool isSessionInMetricsPeriod(
   required DateTime startDate,
   required DateTime endDate,
 }) =>
-    session.finishedAt.isAfter(startDate) &&
+    !session.finishedAt.isBefore(startDate) &&
     !session.finishedAt.isAfter(endDate);
 
 /// A pure average over the session cohort supplied by the caller.
@@ -83,10 +84,25 @@ double? periodPercentChange(double current, double previous) {
 enum TimeFilter { week, month, threeMonths, year }
 
 extension TimeFilterExtension on TimeFilter {
-  /// A deterministic rolling window: the same reference instant produces
-  /// identical cutoffs in all Progreso calculations.
-  DateTime startDateAt(DateTime now) =>
-      now.subtract(Duration(days: calendarDays));
+  /// Inclusive local calendar days, including today up to the reference instant.
+  DateTime startDateAt(DateTime now) {
+    final local = now.toLocal();
+    return DateTime(local.year, local.month, local.day - calendarDays + 1);
+  }
+
+  DateTime previousStartDateAt(DateTime now) {
+    final start = startDateAt(now);
+    return DateTime(start.year, start.month, start.day - calendarDays);
+  }
+
+  /// Compare through the same local time on the previous final day, so a
+  /// partially observed today is not compared with a complete prior day.
+  DateTime previousEndDateAt(DateTime now) {
+    final local = now.toLocal();
+    final start = startDateAt(local);
+    return DateTime(start.year, start.month, start.day - 1,
+      local.hour, local.minute, local.second, local.millisecond, local.microsecond);
+  }
 
   DateTime get startDate => startDateAt(DateTime.now());
 
@@ -224,25 +240,40 @@ class TimeFilterNotifier extends Notifier<TimeFilter> {
 final timeFilterProvider =
     NotifierProvider<TimeFilterNotifier, TimeFilter>(TimeFilterNotifier.new);
 
+/// Refresh with the app's existing minute/resume clock, selected period or
+/// changed history. All overview consumers observe the same instant.
+final progressObservationClockProvider = Provider<DateTime>((ref) {
+  ref.watch(trainingDayClockProvider);
+  ref.watch(timeFilterProvider);
+  ref.watch(workoutHistoryProvider);
+  return DateTime.now();
+});
+
 final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
   final filter = ref.watch(timeFilterProvider);
   final allSessions = ref.watch(workoutHistoryProvider);
   final allPRs = ref.watch(personalRecordRepositoryProvider).getAllPRs();
-  final now = DateTime.now();
+  final now = ref.watch(progressObservationClockProvider);
+  return calculateDashboardMetrics(allSessions, filter: filter, now: now,
+      prDates: allPRs.map((pr) => pr.achievedAt));
+});
+
+/// The same cohort feeds every summary metric; no database writes.
+DashboardMetrics calculateDashboardMetrics(
+  Iterable<WorkoutSession> allSessions, {
+  required TimeFilter filter,
+  required DateTime now,
+  Iterable<DateTime> prDates = const [],
+}) {
   // The same eligibility gate feeds the calendar and all numeric metrics;
   // future timestamps from imports are not counted even later today.
   final activitySessions = allSessions
       .where((session) => isRecordedTrainingActivityAsOf(session, now))
       .toList();
-  final today = DateTime(now.year, now.month, now.day);
-  final calendarHeatmap = CalendarHeatmapSnapshot.fromSessions(
-    activitySessions,
-    startDate: today.subtract(Duration(days: filter.calendarDays - 1)),
-    endDate: today,
-  );
+  final today = now.toLocal();
   final startDate = filter.startDateAt(now);
-  final periodDuration = now.difference(startDate);
-  final previousStartDate = startDate.subtract(periodDuration);
+  final previousStartDate = filter.previousStartDateAt(now);
+  final previousEndDate = filter.previousEndDateAt(now);
 
   final currentPeriodSessions = activitySessions
       .where((session) => isSessionInMetricsPeriod(
@@ -251,10 +282,13 @@ final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
             endDate: now,
           ))
       .toList();
+  final calendarHeatmap = CalendarHeatmapSnapshot.fromSessions(
+    currentPeriodSessions, startDate: startDate, endDate: today,
+  );
   final previousPeriodSessions = activitySessions
       .where(
-        (s) => s.finishedAt.isAfter(previousStartDate) &&
-            s.finishedAt.isBefore(startDate),
+        (s) => !s.finishedAt.isBefore(previousStartDate) &&
+            !s.finishedAt.isAfter(previousEndDate),
       )
       .toList();
 
@@ -268,7 +302,7 @@ final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
     double sessionVolume = 0;
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
-        if (set.completed && !set.warmup) {
+        if (set.completed && set.setType == WorkoutSetType.working && set.performanceReps > 0) {
           totalSets++;
           sessionVolume += set.performedVolume;
         }
@@ -291,7 +325,7 @@ final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
   for (final session in previousPeriodSessions) {
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
-        if (set.completed && !set.warmup) {
+        if (set.completed && set.setType == WorkoutSetType.working && set.performanceReps > 0) {
           previousTotalVolume += set.performedVolume;
         }
       }
@@ -309,11 +343,12 @@ final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
     previousWorkoutCount.toDouble(),
   );
 
-  final periodDays = periodDuration.inDays <= 0 ? 1 : periodDuration.inDays;
+  final periodDays = filter.calendarDays;
   final workoutsPerWeek = currentWorkoutCount * 7 / periodDays;
   final averageSessionMinutes = recordedDuration.averageMinutes;
 
-  final prCount = allPRs.where((pr) => pr.achievedAt.isAfter(startDate)).length;
+  final prCount = prDates.where((date) =>
+      !date.isBefore(startDate) && !date.isAfter(now)).length;
 
   final chartData = bucketVolumeChartData(
     dailyVolume.entries.map((e) => VolumeDataPoint(e.key, e.value)),
@@ -335,4 +370,4 @@ final progressMetricsProvider = Provider<DashboardMetrics>((ref) {
     workoutFrequencyPercentChange: workoutFrequencyPercentChange,
     calendarHeatmap: calendarHeatmap,
   );
-});
+}

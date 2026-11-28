@@ -11,8 +11,13 @@ import 'package:core/features/profile/application/providers/settings_provider.da
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 import 'package:core/features/progress/application/exercise_progress_sort.dart';
 import 'package:core/features/progress/application/progress_analytics_cache.dart' as analytics;
+import 'package:core/features/progress/application/progress_metrics_service.dart' show progressObservationClockProvider;
+import 'package:gym_tracker/features/progress/presentation/widgets/progress_timeline.dart';
 import 'package:core/features/progress/application/unilateral_progress_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/features/progress/presentation/widgets/progress_chart_style.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum ProgressPeriod {
@@ -196,18 +201,18 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     final analyticsCache = ref.watch(analytics.progressAnalyticsCacheProvider);
     final exercises = ref.watch(exerciseListProvider);
     final settings = ref.watch(settingsProvider);
-    final clock = DateTime.now();
-    // Keep a stable bounded end date; the directory shows ALL real history.
+    final clock = ref.watch(progressObservationClockProvider);
+    // Keep a stable observation instant; the directory shows ALL real history.
     final minute = DateTime(
       clock.year, clock.month, clock.day, clock.hour, clock.minute);
-    final endExclusive = minute.add(const Duration(minutes: 1));
+    final endExclusive = clock.add(const Duration(microseconds: 1));
     // Only standalone and focused routes retain their own local period.
     // The main Ejercicios directory never reads the shared tab period.
     final from = widget.useSharedPeriod
         ? null
         : _period.days == null
             ? null
-            : minute.subtract(Duration(days: _period.days!));
+            : DateTime(minute.year, minute.month, minute.day - _period.days! + 1);
 
     final entries = <_ProgressEntry>[];
     for (final exercise in exercises) {
@@ -473,14 +478,15 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
               : matching.isEmpty
                   ? const Center(child: Text('No hay ejercicios con ese nombre.'))
                   : ListView.builder(
-                      padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
+                      padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:4,bottom:32)),
                       itemCount: matching.length,
                       itemBuilder: (context, index) {
                         final entry = matching[index];
                         // Query lifetime evidence only for visible cards.
                         // The analytics index caches this across list rebuilds.
                         // A filter-period peak is NOT an all-time PR.
-                        final lifetime = analyticsCache.trend(
+                        final lifetime = widget.useSharedPeriod && widget.initialExerciseId == null
+                            ? entry.trend : analyticsCache.trend(
                           analytics.ExerciseAnalyticsRequest(
                             entry.exercise.id,
                             period: analytics.ProgressPeriod(
@@ -491,7 +497,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                           ),
                         );
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
                           child: _ExerciseInsightCard(
                             entry: entry,
                             unit: settings.weightUnit,
@@ -565,17 +571,17 @@ class _ExerciseInsightCard extends StatelessWidget {
             comparison.previous.estimated1RM > 0
         ? comparison.estimated1RmDelta
         : null;
-    final unilateral = UnilateralProgressCalculator.fromTrend(trend);
 
     // The main Progreso list is a directory, not a second performance page.
     // Keep full charts, dates, records and history in the focused route.
     if (compact) {
-      return Card(
-        clipBehavior: Clip.antiAlias,
+      return PremiumCard(
+        padding: EdgeInsets.zero,
         child: ListTile(
           key: ValueKey('progress_exercise_${entry.exercise.id}'),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16, vertical: 8),
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: AppUiTokens.of(context).cardPadding, vertical: 2),
+          minVerticalPadding: 4,
           onTap: onOpenPerformance == null
               ? null
               : () => onOpenPerformance!(entry.exercise),
@@ -586,13 +592,15 @@ class _ExerciseInsightCard extends StatelessWidget {
           ),
           subtitle: Text(
             '${_date(latest.date)} · '
-            '${trend.current1RM > 0 ? FitnessFormatter.formatWeight(trend.current1RM, unit) : 'Sin e1RM'}',
+            '${trend.current1RM > 0 ? 'e1RM ${ProgressChartStyle.measurement(WeightConverter.displayWeight(trend.current1RM,unit),unit)}' : 'Sin e1RM'}',
             maxLines: 2,
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
         ),
       );
     }
+
+    final unilateral = UnilateralProgressCalculator.fromTrend(trend);
 
     // The focused route has exactly one exercise: its data must never collapse.
     // Legacy multi-card contexts retain ExpansionTile behavior.
@@ -625,14 +633,13 @@ class _ExerciseInsightCard extends StatelessWidget {
           const SizedBox(height: 7),
           _SelectableExerciseTrend(trend: trend, unit: unit),
 
+          const SizedBox(height:16),
+          Text('Máximos y registros',style:AppTypography.headlineSmall),
+          const SizedBox(height:8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _Metric(
-                label: 'Último e1RM',
-                value: FitnessFormatter.formatWeight(trend.current1RM, unit),
-              ),
               if (historicalPeak > trend.current1RM + 0.005)
                 Tooltip(
                   message: historicalPeakAt == null
@@ -644,12 +651,12 @@ class _ExerciseInsightCard extends StatelessWidget {
                   ),
                 ),
               _Metric(
-                label: 'PR carga',
+                label: 'Carga máxima',
                 value: FitnessFormatter.formatWeight(trend.maxWeight, unit),
               ),
-              _Metric(label: 'PR reps', value: '$_maxReps reps'),
+              _Metric(label: 'Reps máximas', value: '$_maxReps reps'),
               _Metric(
-                label: 'PR volumen',
+                label: 'Volumen máx. por serie',
                 value: FitnessFormatter.formatVolume(trend.bestSetVolume, unit),
               ),
               _Metric(label: 'Sesiones', value: '${trend.sessionCount}'),
@@ -684,10 +691,6 @@ class _ExerciseInsightCard extends StatelessWidget {
                     label: 'RIR',
                     value: _signed(comparison.rirDelta!, 1),
                   ),
-                _Delta(
-                  label: 'e1RM',
-                  value: _weightDelta(comparison.estimated1RmDelta, unit),
-                ),
                 _Delta(
                   label: 'Volumen',
                   value: _weightDelta(comparison.volumeDelta, unit),
@@ -845,6 +848,7 @@ class _ExerciseInsightCard extends StatelessWidget {
             ),
     ];
     return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: permanentlyExpanded
           ? Column(
@@ -898,7 +902,7 @@ class _ExerciseInsightCard extends StatelessWidget {
             : null,
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                  padding: AppUiTokens.of(context).pageInsets(top:0,bottom:AppUiTokens.of(context).cardPadding).copyWith(left:AppUiTokens.of(context).cardPadding,right:AppUiTokens.of(context).cardPadding),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: details,
@@ -1038,7 +1042,7 @@ class _SelectableExerciseTrend extends StatefulWidget {
 class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
   ExerciseTrendMetric selected = ExerciseTrendMetric.estimatedOneRm;
   String? _selectedSessionId;
-  String? _lastAlignedSessionId;
+  bool _zoomed = false;
   final ScrollController _chartScroll = ScrollController();
 
   @override
@@ -1088,10 +1092,15 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     ) ? _selectedSessionId! : sessions.last.sessionId;
     final detail = sessions.firstWhere((s) => s.sessionId == selectedId);
     // Missing RIR is NOT zero; never fabricate a chart point.
-    final plotted = sessions.where((s) => _value(s) != null).toList();
-    final values = plotted.map((s) => ExerciseProgressPoint(
-      date: s.date, value: _value(s)!,
+    final plotted = sessions.where((s) => _value(s)?.isFinite == true).toList();
+    final weighted = selected == ExerciseTrendMetric.weight ||
+        selected == ExerciseTrendMetric.estimatedOneRm;
+    final values = plotted.map((s) => (
+      date: s.date, value: weighted
+        ? WeightConverter.displayWeight(_value(s)!,widget.unit) : _value(s)!,
     )).toList(growable: false);
+    final axisUnit = weighted ? widget.unit.label :
+        selected == ExerciseTrendMetric.repetitions ? 'reps' : 'RIR';
     final highlight = plotted.indexWhere((s) => s.sessionId == selectedId);
     final scheme = Theme.of(context).colorScheme;
     final scale =
@@ -1118,7 +1127,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
             if (next != null) {
               setState(() {
                 selected = next;
-                _lastAlignedSessionId = null;
+                _zoomed = false;
               });
             }
           },
@@ -1130,83 +1139,57 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
             style: Theme.of(context).textTheme.bodyMedium,
           )
         else ...[
-          Text(
-            'Toca un punto o selecciona una sesión para consultar sus valores.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final chartWidth = math.max(
-                constraints.maxWidth,
-                math.max(1, values.length - 1) * 44.0 + 48,
-              );
-              // Align once per selected session, after scroll dimensions are
-              // known. This makes the newest point visible instead of clipping
-              // it at the right edge of the viewport.
-              if (highlight >= 0 && _lastAlignedSessionId != selectedId) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted || !_chartScroll.hasClients) return;
-                  const inset = 24.0;
-                  final x = values.length == 1 ? chartWidth / 2
-                      : inset + (chartWidth - 2 * inset) *
-                          highlight / (values.length - 1);
-                  final target = (x - constraints.maxWidth + 30.0)
-                      .clamp(0.0, _chartScroll.position.maxScrollExtent)
-                      .toDouble();
-                  _chartScroll.jumpTo(target);
-                  _lastAlignedSessionId = selectedId;
-                });
-              }
-              return SingleChildScrollView(
-                key: const ValueKey('progress_exercise_trend_scroll'),
-                controller: _chartScroll,
-                scrollDirection: Axis.horizontal,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (event) {
-                    final index = values.length == 1
-                        ? 0
-                        : (((event.localPosition.dx - 24) /
-                              (chartWidth - 48)) * (values.length - 1))
-                            .round().clamp(0, values.length - 1).toInt();
-                    setState(() =>
-                        _selectedSessionId = plotted[index].sessionId);
-                  },
-                  child: Semantics(
-                    label: 'Gráfico de ${selected.label} por sesión. '
-                        'Puedes tocar los puntos o elegir la fecha '
-                        'en el selector inferior.',
-                    child: SizedBox(
-                      width: chartWidth,
-                      height: 180,
-                      child: CustomPaint(
-                        key: const ValueKey('progress_exercise_trend_plot'),
-                        painter: _ExerciseTrendPainter(
-                          points: values,
-                          selectedPointIndex: highlight,
-                          lineColor: scheme.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 4),
-          // Dates must wrap at 320px / 160% text, not overflow by 110px.
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Text(_date(plotted.first.date),
-                  style: Theme.of(context).textTheme.labelSmall),
-              Text(_date(plotted.last.date),
-                  style: Theme.of(context).textTheme.labelSmall),
-            ],
-          ),
+          Row(children:[
+            Expanded(child: Text('Toca un punto para ver la sesión · $axisUnit',
+              style:AppTypography.bodySmall)),
+            if(values.length>1)
+              IconButton(key:const ValueKey('progress_exercise_chart_zoom'),
+                tooltip:_zoomed?'Ver gráfico completo':'Ampliar gráfico',
+                onPressed:()=>setState(()=>_zoomed=!_zoomed),
+                icon:Icon(_zoomed?Icons.zoom_out:Icons.zoom_in)),
+          ]),
+          const SizedBox(height:6),
+          LayoutBuilder(builder:(context,constraints){
+            final chartWidth = _zoomed
+              ? math.max(constraints.maxWidth, math.min(4200.0, values.length*44.0+80))
+              : constraints.maxWidth;
+            final geometry=ProgressTimelineGeometry(values,
+              leftInset:ProgressTimelineGeometry.leftInsetFor(context));
+            final plot=Column(children:[
+              GestureDetector(
+                behavior:HitTestBehavior.opaque,
+                onTapDown:(event){
+                  final index=geometry.nearest(event.localPosition,
+                    Size(chartWidth,180));
+                  setState(()=>_selectedSessionId=plotted[index].sessionId);
+                },
+                child:Semantics(
+                  label:'Gráfico de ${selected.label} por sesión, $axisUnit. Selecciona un punto o la sesión inferior.',
+                  child:SizedBox(width:chartWidth,height:180,
+                    child:CustomPaint(
+                      key:const ValueKey('progress_exercise_trend_plot'),
+                      painter:ProgressTimelinePainter(
+                        geometry:geometry,selectedPointIndex:highlight,
+                        lineColor:AppColors.of(context).primary,
+                        gridColor:ProgressChartStyle.gridColor(context),
+                        surface:AppColors.of(context).surface,
+                        axisStyle:ProgressChartStyle.axisText(context).copyWith(fontSize:12),
+                        scaler:MediaQuery.textScalerOf(context),
+                      )))),
+              ),
+              const SizedBox(height:4),
+              Row(children:[
+                Expanded(child:Text(_date(plotted.first.date),style:AppTypography.labelSmall)),
+                if(plotted.length>1)Expanded(child:Text(_date(plotted.last.date),
+                  textAlign:TextAlign.end,style:AppTypography.labelSmall)),
+              ]),
+            ]);
+            if(!_zoomed)return plot;
+            return SingleChildScrollView(
+              key:const ValueKey('progress_exercise_trend_scroll'),
+              controller:_chartScroll,scrollDirection:Axis.horizontal,
+              child:SizedBox(width:chartWidth,child:plot));
+          }),
         ],
         const SizedBox(height: 16),
         Text('Sesión seleccionada',
@@ -1254,7 +1237,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                 SizedBox(
                   width: tileWidth,
                   child: _SessionValueTile(
-                    label: 'Repeticiones',
+                    label: 'Reps con peso máximo',
                     value: '${detail.bestReps}',
                     key: const ValueKey('progress_session_reps'),
                   ),
@@ -1288,7 +1271,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         Text(
           'Resumen de la sesión · ${detail.completedWorkingSets} '
           '${detail.completedWorkingSets == 1 ? 'serie efectiva' : 'series efectivas'}. '
-          'El historial muestra cada serie individual.',
+          'Peso y reps corresponden a la serie de mayor carga; RIR es el promedio y e1RM puede proceder de otra serie. El historial muestra cada serie.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
@@ -1334,78 +1317,6 @@ class _SessionValueTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ExerciseTrendPainter extends CustomPainter {
-  _ExerciseTrendPainter({
-    required this.points,
-    required this.lineColor,
-    this.selectedPointIndex = -1,
-  });
-
-  final List<ExerciseProgressPoint> points;
-  final Color lineColor;
-  final int selectedPointIndex;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
-    const inset = 24.0;
-    final dx = math.max(1.0, size.width - inset * 2);
-    final dy = math.max(1.0, size.height - inset * 2);
-    final low = points.map((p) => p.value).reduce(math.min);
-    final high = points.map((p) => p.value).reduce(math.max);
-    final sameValue = (high - low).abs() < 1e-9;
-
-    Offset at(int index) {
-      final x = points.length == 1 ? 0.5 : index / (points.length - 1);
-      final y = sameValue ? 0.5 : (points[index].value - low) / (high - low);
-      return Offset(inset + x * dx, inset + (1 - y) * dy);
-    }
-
-    final guideline = Paint()
-      ..color = lineColor.withValues(alpha: .14)
-      ..strokeWidth = 1;
-    for (final level in [0.0, .5, 1.0]) {
-      canvas.drawLine(
-        Offset(inset, inset + dy * level),
-        Offset(size.width - inset, inset + dy * level),
-        guideline,
-      );
-    }
-    final stroke = Paint()
-      ..color = lineColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round;
-    final dots = Paint()..color = lineColor;
-    if (points.length > 1) {
-      final path = Path()..moveTo(at(0).dx, at(0).dy);
-      for (var i = 1; i < points.length; i++) {
-        path.lineTo(at(i).dx, at(i).dy);
-      }
-      canvas.drawPath(path, stroke);
-    }
-    if (selectedPointIndex >= 0 && selectedPointIndex < points.length) {
-      final p = at(selectedPointIndex);
-      canvas.drawLine(Offset(p.dx, inset),
-          Offset(p.dx, size.height - inset), guideline);
-    }
-    for (var i = 0; i < points.length; i++) {
-      final focused = i == selectedPointIndex;
-      final point = at(i);
-      canvas.drawCircle(point, focused ? 7.5 : 4.3, dots);
-      if (focused) {
-        canvas.drawCircle(point, 3.5, Paint()..color = Colors.white);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ExerciseTrendPainter old) =>
-      old.lineColor != lineColor ||
-      old.selectedPointIndex != selectedPointIndex ||
-      old.points != points;
 }
 
 class _InfoMessage extends StatelessWidget {

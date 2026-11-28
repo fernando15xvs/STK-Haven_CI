@@ -95,7 +95,7 @@ class VolumeChart extends StatelessWidget {
     return Semantics(
       label: 'Volumen de entrenamiento: ${_dateLabel(first, detailed: true)}'
           ' a ${_dateLabel(last, detailed: true)}. '
-          'Máximo mostrado: ${ProgressChartStyle.measurement(peak.volume, weightUnit)}'
+          'Máximo mostrado: ${ProgressChartStyle.volume(peak.volume, weightUnit)}'
           ' en ${_dateLabel(peak.date, detailed: true)}.',
       child: SizedBox(
         height: 200,
@@ -127,7 +127,7 @@ class VolumeChart extends StatelessWidget {
                         final selected = displayData[spot.spotIndex];
                         return LineTooltipItem(
                           '${_dateLabel(selected.date, detailed: true)}\n'
-                          '${ProgressChartStyle.measurement(selected.volume, weightUnit)}',
+                          '${ProgressChartStyle.volume(selected.volume, weightUnit)}',
                           ProgressChartStyle.tooltipText(context),
                         );
                       }).toList(growable: false),
@@ -141,7 +141,7 @@ class VolumeChart extends StatelessWidget {
                       strokeWidth: 1,
                     ),
                   ),
-                  titlesData: const FlTitlesData(show: false),
+                  titlesData: ProgressChartStyle.numericTitles(context, yBounds),
                   borderData: FlBorderData(show: false),
                   minX: -xPadding,
                   maxX: maxX + xPadding,

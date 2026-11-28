@@ -37,7 +37,7 @@ void main() {
         ));
         await tester.pumpAndSettle();
         expect(find.text('149.801'), findsOneWidget);
-        expect(find.text('KG'), findsOneWidget);
+        expect(find.text('kg·reps'), findsOneWidget);
         expect(find.text('+22,8%'), findsOneWidget);
         final rect =
             tester.getRect(find.byKey(const ValueKey('progress_total_volume_value')));
@@ -59,7 +59,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('LB'), findsOneWidget);
+    expect(find.text('lb·reps'), findsOneWidget);
     expect(find.textContaining('.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

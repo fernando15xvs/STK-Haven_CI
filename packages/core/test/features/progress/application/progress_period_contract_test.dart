@@ -15,11 +15,11 @@ void main() {
       expect(item.filter.label, item.label);
       expect(
         item.filter.startDateAt(reference),
-        reference.subtract(Duration(days: item.days)),
+        DateTime(reference.year, reference.month, reference.day - item.days + 1),
       );
       expect(
-        item.filter.startDateAt(reference).add(Duration(days: item.days)),
-        reference,
+        item.filter.previousStartDateAt(reference),
+        DateTime(reference.year, reference.month, reference.day - item.days * 2 + 1),
       );
     }
   });

@@ -336,7 +336,7 @@ class ExerciseOneRmChart extends StatelessWidget {
                       dashArray: const [4, 4],
                     ),
                   ),
-                  titlesData: const FlTitlesData(show: false),
+                  titlesData: ProgressChartStyle.numericTitles(context, bounds),
                   borderData: FlBorderData(show: false),
                   minX: -xPadding,
                   maxX: maxX + xPadding,
