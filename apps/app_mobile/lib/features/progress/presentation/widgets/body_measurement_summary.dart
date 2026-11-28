@@ -22,9 +22,10 @@ class MeasurementSummaryData {
   const MeasurementSummaryData._();
 
   static SummaryObservation? latest(
-    Iterable<BodyMeasurement> measurements, BodyValueSelector valueOf,
-    {BodyValueValidator? valid},
-  ) => fromHistory(BodyMeasurementHistory(measurements),valueOf,valid:valid);
+    Iterable<BodyMeasurement> measurements,
+    BodyValueSelector valueOf, {
+    BodyValueValidator? valid,
+  }) => fromHistory(BodyMeasurementHistory(measurements), valueOf, valid: valid);
 
   static SummaryObservation? fromHistory(BodyMeasurementHistory history,
       BodyValueSelector valueOf,{BodyValueValidator? valid}) {
