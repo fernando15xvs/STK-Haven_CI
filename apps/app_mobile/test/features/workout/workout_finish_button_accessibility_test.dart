@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gym_tracker/core/theme/components/primary_button.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/workout_finish_action.dart';
 
 void main() {
   for (final scale in [1.0, 1.6, 2.0]) {
@@ -27,11 +27,7 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: PrimaryButton(
-                    height: 48,
-                    label: 'Finalizar entrenamiento',
-                    onPressed: () => completed++,
-                  ),
+                  child: WorkoutFinishAction(onPressed: () => completed++),
                 ),
               ),
             ),
@@ -40,14 +36,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final height = tester.getSize(find.byType(FilledButton)).height;
-      if (scale == 1.0) {
-        expect(height, 48);
-      } else {
-        expect(height, greaterThan(48));
-      }
+      final height = tester.getSize(find.byKey(const ValueKey('workout_finish_header'))).height;
+      expect(height, greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('FINALIZAR ENTRENAMIENTO'));
+      await tester.tap(find.text('Finalizar'));
       await tester.pumpAndSettle();
       expect(completed, 1);
       expect(tester.takeException(), isNull);
@@ -59,7 +51,9 @@ void main() {
       'lib/features/workout/presentation/active_workout_page_content.dart',
     ).readAsStringSync();
 
-    expect(source, contains('height: 48,'));
+    expect(source, contains('WorkoutFinishAction(onPressed:'));
+    expect(source, contains('useSideValues:true'));
+    expect(source, contains('editUnilateralSide('));
     expect(source, contains("accessibilityLabel: 'Peso de la serie"));
     expect(source, contains("accessibilityLabel: 'Repeticiones de la serie"));
     expect(source, contains("accessibilityLabel: 'Repeticiones en reserva"));

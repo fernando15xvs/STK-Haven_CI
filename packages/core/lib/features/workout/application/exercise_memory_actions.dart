@@ -3,14 +3,15 @@ import 'package:core/domain/models/workout_session.dart';
 /// Pure helpers for applying Exercise Memory values to an active workout.
 ///
 /// They never mark work as completed and they preserve the current routine's
-/// set type/rest configuration. Historical side-specific values are normalized
-/// to the conservative performance fields when used as a shared prefill.
+/// set type/rest configuration. Shared/bilateral values remain conservative;
+/// unilateral targets also keep independent pending side values.
 class ExerciseMemoryActions {
   const ExerciseMemoryActions._();
 
   static WorkoutExercise applyPreviousExercise({
     required WorkoutExercise current,
     required WorkoutExercise previousAligned,
+    bool sameWeightForBothSides = false,
   }) {
     final nextSets = <WorkoutSet>[];
 
@@ -35,8 +36,7 @@ class ExerciseMemoryActions {
         continue;
       }
 
-      nextSets.add(
-        target.copyWith(
+      var prefilled = target.copyWith(
           weight: source.performanceWeight,
           reps: source.performanceReps,
           rir: source.performanceRir,
@@ -46,11 +46,32 @@ class ExerciseMemoryActions {
           rightCompleted: false,
           clearLeftPerformance: true,
           clearRightPerformance: true,
-        ),
-      );
+        );
+      if (current.usesUnilateralTracking(target)) {
+        prefilled = _withSideDrafts(prefilled,source,sameWeightForBothSides: sameWeightForBothSides);
+      }
+      nextSets.add(prefilled);
     }
 
     return current.copyWith(sets: nextSets);
+  }
+
+  static WorkoutSet _withSideDrafts(WorkoutSet target,WorkoutSet source,{
+    required bool sameWeightForBothSides,
+  }) {
+    // Never fabricate distinct history from a bilateral/legacy shared record.
+    if (!source.hasDetailedSideData) return target;
+    final shared = source.performanceWeight;
+    return target.copyWith(
+      leftWeight:sameWeightForBothSides?shared:source.weightForSide(WorkoutSide.left),
+      leftReps:source.repsForSide(WorkoutSide.left),
+      leftRir:source.rirForSide(WorkoutSide.left),
+      clearLeftRir:source.rirForSide(WorkoutSide.left)==null,
+      rightWeight:sameWeightForBothSides?shared:source.weightForSide(WorkoutSide.right),
+      rightReps:source.repsForSide(WorkoutSide.right),
+      rightRir:source.rirForSide(WorkoutSide.right),
+      clearRightRir:source.rirForSide(WorkoutSide.right)==null,
+    );
   }
 
   /// Copies values from the nearest previous set of the same type in the
@@ -58,6 +79,7 @@ class ExerciseMemoryActions {
   static WorkoutExercise copyPreviousSet({
     required WorkoutExercise current,
     required int setIndex,
+    bool sameWeightForBothSides = false,
   }) {
     if (setIndex <= 0 || setIndex >= current.sets.length) return current;
 
@@ -76,7 +98,7 @@ class ExerciseMemoryActions {
     }
     if (source == null) return current;
 
-    final copied = target.copyWith(
+    var copied = target.copyWith(
       weight: source.weight,
       reps: source.reps,
       rir: source.rir,
@@ -88,6 +110,9 @@ class ExerciseMemoryActions {
       clearRightPerformance: true,
     );
 
+    if (current.usesUnilateralTracking(target)) {
+      copied = _withSideDrafts(copied,source,sameWeightForBothSides: sameWeightForBothSides);
+    }
     final nextSets = List<WorkoutSet>.from(current.sets);
     nextSets[setIndex] = copied;
     return current.copyWith(sets: nextSets);

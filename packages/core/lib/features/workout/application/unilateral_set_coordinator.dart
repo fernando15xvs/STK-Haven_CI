@@ -13,20 +13,49 @@ class UnilateralSideToggleResult {
 /// Pure state transition for recording one side of a unilateral set.
 ///
 /// The shared weight/reps/RIR fields are treated as the values currently typed
-/// by the user. When a side is selected they are snapshotted into that side;
-/// when it is unselected, only that side's snapshot is cleared.
+/// by legacy callers. Mobile uses explicit pending side values and retains
+/// them on reopening; completion flags separate actual work from drafts.
 class UnilateralSetCoordinator {
   const UnilateralSetCoordinator._();
+
+  /// Pending values use the existing side slots; completion flags alone
+  /// determine whether they are performed work. No second storage model.
+  static WorkoutSet editSide(WorkoutSet current, WorkoutSide side, {
+    required double weight, required int reps, required int? rir,
+    bool sameWeightForBothSides = false,
+  }) {
+    if (current.completedForSide(side)) return current;
+    final other = side == WorkoutSide.left ? WorkoutSide.right : WorkoutSide.left;
+    final locked = sameWeightForBothSides && current.completedForSide(other);
+    final load = locked ? current.weightForSide(other) : weight;
+    if(!load.isFinite||load<0||reps<0||(rir!=null&&rir<0))return current;
+    if(current.weightForSide(side)==load&&current.repsForSide(side)==reps&&current.rirForSide(side)==rir&&
+      (!sameWeightForBothSides||current.weightForSide(other)==load))return current;
+    var next = side == WorkoutSide.left
+      ? current.copyWith(leftWeight:load,leftReps:reps,leftRir:rir,clearLeftRir:rir==null)
+      : current.copyWith(rightWeight:load,rightReps:reps,rightRir:rir,clearRightRir:rir==null);
+    if (sameWeightForBothSides && !current.completedForSide(other)) {
+      next = other == WorkoutSide.left
+        ? next.copyWith(leftWeight:load,leftReps:current.repsForSide(other),
+            leftRir:current.rirForSide(other),clearLeftRir:current.rirForSide(other)==null)
+        : next.copyWith(rightWeight:load,rightReps:current.repsForSide(other),
+            rightRir:current.rirForSide(other),clearRightRir:current.rirForSide(other)==null);
+    }
+    return next;
+  }
 
   static UnilateralSideToggleResult toggleSide(
     WorkoutSet current,
     WorkoutSide side, {
     bool sameWeightForBothSides = false,
+    bool useSideValues = false,
   }) {
     final wasSelected = current.completedForSide(side);
     final select = !wasSelected;
 
-    double snapshotWeight = current.weight;
+    double snapshotWeight = useSideValues ? current.weightForSide(side) : current.weight;
+    final snapshotReps = useSideValues ? current.repsForSide(side) : current.reps;
+    final snapshotRir = useSideValues ? current.rirForSide(side) : current.rir;
     if (select && sameWeightForBothSides) {
       if (side == WorkoutSide.left && current.rightCompleted) {
         snapshotWeight = current.weightForSide(WorkoutSide.right);
@@ -35,20 +64,21 @@ class UnilateralSetCoordinator {
       }
     }
 
-    late final WorkoutSet next;
+    late WorkoutSet next;
     switch (side) {
       case WorkoutSide.left:
         next = current.copyWith(
           weight: select && sameWeightForBothSides && current.rightCompleted
               ? snapshotWeight
               : current.weight,
+          clearRecordedOutcome: select,
           leftCompleted: select,
           rightCompleted: current.rightCompleted,
-          leftWeight: select ? snapshotWeight : null,
-          leftReps: select ? current.reps : null,
-          leftRir: select ? current.rir : null,
-          clearLeftRir: select && current.rir == null,
-          clearLeftPerformance: !select,
+          leftWeight: select || useSideValues ? snapshotWeight : null,
+          leftReps: select || useSideValues ? snapshotReps : null,
+          leftRir: select || useSideValues ? snapshotRir : null,
+          clearLeftRir: (select || useSideValues) && snapshotRir == null,
+          clearLeftPerformance: !select && !useSideValues,
           completed: select && current.rightCompleted,
         );
         break;
@@ -58,17 +88,27 @@ class UnilateralSetCoordinator {
               ? snapshotWeight
               : current.weight,
           leftCompleted: current.leftCompleted,
+          clearRecordedOutcome: select,
           rightCompleted: select,
-          rightWeight: select ? snapshotWeight : null,
-          rightReps: select ? current.reps : null,
-          rightRir: select ? current.rir : null,
-          clearRightRir: select && current.rir == null,
-          clearRightPerformance: !select,
+          rightWeight: select || useSideValues ? snapshotWeight : null,
+          rightReps: select || useSideValues ? snapshotReps : null,
+          rightRir: select || useSideValues ? snapshotRir : null,
+          clearRightRir: (select || useSideValues) && snapshotRir == null,
+          clearRightPerformance: !select && !useSideValues,
           completed: current.leftCompleted && select,
         );
         break;
     }
 
+    if (select && useSideValues && sameWeightForBothSides && !next.completed) {
+      final other = side == WorkoutSide.left ? WorkoutSide.right : WorkoutSide.left;
+      next = editSide(next,other,weight:snapshotWeight,reps:next.repsForSide(other),
+        rir:next.rirForSide(other),sameWeightForBothSides:true);
+    }
+    if(useSideValues&&next.completed){
+      next=next.copyWith(weight:next.performanceWeight,reps:next.performanceReps,
+        rir:next.performanceRir,clearRir:next.performanceRir==null);
+    }
     return UnilateralSideToggleResult(
       set: next,
       shouldStartInterSideRest:

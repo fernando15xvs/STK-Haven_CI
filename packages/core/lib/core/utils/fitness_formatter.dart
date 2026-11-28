@@ -2,6 +2,7 @@ import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/personal_record.dart';
 import 'package:core/domain/models/progression_suggestion.dart';
 import 'package:core/domain/models/settings_state.dart';
+import 'package:core/domain/models/workout_session.dart';
 
 /// Centralises ALL user-facing formatting of physical quantities.
 class FitnessFormatter {
@@ -9,6 +10,23 @@ class FitnessFormatter {
 
   static String formatWeight(double weightKg, WeightUnit unit) {
     return WeightConverter.formatWeight(weightKg, unit);
+  }
+
+  /// Historical side values require actual completion and detail; legacy
+  /// shared records must not masquerade as independent side evidence.
+  static String? formatRecordedSide(WorkoutSet set,WorkoutSide side,WeightUnit unit) {
+    if(!set.completedForSide(side) ||
+        !(side==WorkoutSide.left?set.hasLeftSideData:set.hasRightSideData))return null;
+    final rir=set.rirForSide(side);
+    return '${side.shortLabel}: ${formatWeight(set.weightForSide(side),unit)} × ${set.repsForSide(side)}${rir==null?'':' · RIR $rir'}';
+  }
+
+  static String formatRecordedSet(WorkoutSet set,WeightUnit unit) {
+    final sides=[for(final side in WorkoutSide.values)
+      if(formatRecordedSide(set,side,unit) case final String label)label];
+    if(sides.isNotEmpty)return sides.join(' · ');
+    final rir=set.performanceRir;
+    return '${formatWeight(set.performanceWeight,unit)} × ${set.performanceReps}${rir==null?'':' · RIR $rir'}';
   }
 
   static String formatVolume(double volumeKg, WeightUnit unit) {

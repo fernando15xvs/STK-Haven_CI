@@ -1,10 +1,12 @@
+import 'package:gym_tracker/core/theme/app_card_surface.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/workout_finish_action.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/unilateral_pause_duration_field.dart';
-import 'package:gym_tracker/core/theme/components/primary_button.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
@@ -578,7 +580,10 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
               ),
             ],
           ),
+          titleSpacing: 0,
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(56).clamp(56.0,112.0).toDouble(),
           actions: [
+            WorkoutFinishAction(onPressed: _isFinishing ? null : () => _finish(context)),
             IconButton(
               icon: Icon(
                 _focusMode
@@ -610,21 +615,9 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                   case 'plates':
                     BarbellCalculatorModal.show(context);
                     break;
-                  case 'focus':
-                    _toggleFocus(session);
-                    break;
                 }
               },
               itemBuilder: (context) => [
-                PopupMenuItem<String>(
-                  value: 'focus',
-                  enabled: session.exercises.isNotEmpty,
-                  child: AppMenuLabel(
-                    icon: _focusMode ? Icons.view_agenda_outlined : Icons.center_focus_strong_outlined,
-                    label: _focusMode ? 'Ver todos los ejercicios' : 'Modo enfoque',
-                    enabled: session.exercises.isNotEmpty,
-                  ),
-                ),
                 PopupMenuItem<String>(
                   value: 'supersets',
                   enabled: session.exercises.length >= 2,
@@ -656,7 +649,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                   activeWorkoutProvider.select((state) => state.restTimerSeconds),
                 );
                 return AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
                   child: isResting
                       ? WorkoutRestControls(
                           remainingSeconds: remaining,
@@ -685,7 +678,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           : null,
                     )
                   : ReorderableListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                      padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top: 8, bottom: 12)),
                       itemCount: session.exercises.length,
                       onReorder: (oldIndex, newIndex) {
                         ref
@@ -748,7 +741,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
 
                         return Padding(
                           key: ValueKey('workout_${session.exercises[exIndex].instanceId}'),
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
                           child: _ExerciseBlock(
                             exIndex: exIndex,
                             workoutExercise: session.exercises[exIndex],
@@ -759,16 +752,6 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                     ),
             ),
           ],
-        ),
-        // Reserve space for the finish CTA: never cover editable sets.
-        bottomNavigationBar: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: PrimaryButton(
-            label: 'Finalizar entrenamiento',
-            height: 48,
-            onPressed: _isFinishing ? null : () => _finish(context),
-          ),
         ),
       );
   }
@@ -828,50 +811,14 @@ class _FocusedWorkoutView extends StatelessWidget {
   Widget build(BuildContext context) {
     final exercise = session.exercises[focusIndex];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+      padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top: 8, bottom: 12)),
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.of(context).primaryFaded,
-            borderRadius: AppRadius.md_,
-            border: Border.all(
-              color: AppColors.of(context).primary.withValues(alpha: 0.25),
-            ),
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: onPrevious,
-                icon: const Icon(Icons.chevron_left),
-                tooltip: 'Ejercicio anterior',
-              ),
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      'MODO ENFOQUE',
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.of(context).primary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${focusIndex + 1} de ${session.exercises.length}',
-                      style: AppTypography.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onNext,
-                icon: const Icon(Icons.chevron_right),
-                tooltip: 'Ejercicio siguiente',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
+        Row(children: [
+          IconButton(onPressed:onPrevious, icon:const Icon(Icons.chevron_left),tooltip:'Ejercicio anterior'),
+          Expanded(child:Text('Ejercicio ${focusIndex + 1} de ${session.exercises.length}',
+            textAlign:TextAlign.center,style:AppTypography.labelMedium)),
+          IconButton(onPressed:onNext, icon:const Icon(Icons.chevron_right),tooltip:'Ejercicio siguiente'),
+        ]),
         _ExerciseBlock(
           key: ValueKey('focus_${exercise.instanceId}'),
           exIndex: focusIndex,
@@ -1240,26 +1187,21 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
         '${WeightConverter.displayWeight(totalVolume, settings.weightUnit).toStringAsFixed(1)} ${settings.weightUnit.label}';
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      decoration: BoxDecoration(
-        color: expanded
-            ? AppColors.of(context).surface
-            : AppColors.of(context).surfaceHigh,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(
-          color: completed
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+      decoration: AppCardSurface.decoration(context,
+        background: expanded ? AppColors.of(context).surface : AppColors.of(context).surfaceHigh,
+        border: completed
               ? AppColors.of(context).success.withValues(alpha: 0.3)
               : widget.workoutExercise.isInSuperset
               ? AppColors.of(context).primary.withValues(alpha: 0.5)
               : widget.isCurrent
               ? AppColors.of(context).primary.withValues(alpha: 0.32)
               : AppColors.of(context).surfaceBorder,
-        ),
       ),
       child: Column(
         children: [
           InkWell(
-            borderRadius: AppRadius.lg_,
+            borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
             onTap: widget.forceExpanded
                 ? null
                 : () => setState(() => _manuallyExpanded = !expanded),
@@ -1800,20 +1742,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
     return _fmt(WeightConverter.displayWeight(canonicalKg, widget.weightUnit));
   }
 
-  String _sidePerformanceLabel(WorkoutSide side) {
-    final short = side.shortLabel;
-    if (!widget.initialSet.completedForSide(side)) {
-      return side.label;
-    }
-    final displayedWeight = WeightConverter.displayWeight(
-      widget.initialSet.weightForSide(side),
-      widget.weightUnit,
-    );
-    final reps = widget.initialSet.repsForSide(side);
-    final rir = widget.initialSet.rirForSide(side);
-    return '$short ${_fmt(displayedWeight)}×$reps${rir == null ? '' : '@$rir'}';
-  }
-
   @override
   void initState() {
     super.initState();
@@ -1914,14 +1842,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
         );
   }
 
-  void _toggleSide(bool left) {
-    _flushDebounce();
-    if (widget.vibrationEnabled) HapticFeedback.selectionClick();
-    ref
-        .read(activeWorkoutProvider.notifier)
-        .toggleUnilateralSide(widget.exIndex, widget.setIndex, left: left);
-  }
-
   Future<void> _confirmRemoveSet() async {
     final session = ref.read(activeWorkoutProvider).session;
     if (session == null ||
@@ -1968,11 +1888,91 @@ class _SetRowState extends ConsumerState<_SetRow> {
         .removeSet(widget.exIndex, widget.setIndex);
   }
 
+  Widget _outcomeMenu(bool done) => PopupMenuButton<String>(
+                        key: ValueKey('set_outcome_${widget.exIndex}_${widget.setIndex}'),
+                        tooltip: 'Acciones de la serie',
+                        icon: Icon(Icons.more_horiz,
+                          color: switch (widget.initialSet.recordedOutcome) {
+                            'skipped' => AppColors.of(context).warning,
+                            'failed' => AppColors.of(context).error,
+                            _ => AppColors.of(context).textSecondary,
+                          },
+                        ),
+                        iconSize: 21,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                        onSelected: (outcome) {
+                          if (outcome == 'delete') {
+                            _confirmRemoveSet();
+                            return;
+                          }
+                          if (done || widget.initialSet.leftCompleted ||
+                              widget.initialSet.rightCompleted) return;
+                          final updated = (widget.unilateral ? widget.initialSet : _setFromFields(completed: false)).copyWith(
+                            recordedOutcome: outcome == 'pending' ? null : outcome,
+                            clearRecordedOutcome: outcome == 'pending',
+                          );
+                          ref.read(activeWorkoutProvider.notifier).updateSet(
+                            widget.exIndex, widget.setIndex, updated,
+                          );
+                        },
+                        itemBuilder: (_) => [
+                          if (!done && !widget.initialSet.leftCompleted &&
+                              !widget.initialSet.rightCompleted) ...[
+                            const PopupMenuItem(value: 'pending', child: AppMenuLabel(icon: Icons.radio_button_unchecked, label: 'Pendiente')),
+                            const PopupMenuItem(value: 'skipped', child: AppMenuLabel(icon: Icons.remove_circle_outline, label: 'Omitida')),
+                            const PopupMenuItem(value: 'failed', child: AppMenuLabel(icon: Icons.flag_outlined, label: 'Fallida')),
+                          ],
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: AppMenuLabel(icon: Icons.delete_outline, label: 'Eliminar serie', destructive: true),
+                          ),
+                        ],
+                      );
+
+  Widget _unilateralRow(BuildContext context) {
+    final set=widget.initialSet;
+    final settings=ref.watch(settingsProvider.select((s)=>s.unilateralSameWeightByDefault));
+    final order=widget.preferredStartSide==PreferredWorkoutSide.right
+      ? const [WorkoutSide.right,WorkoutSide.left] : const [WorkoutSide.left,WorkoutSide.right];
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        _SetTypeBadge(type:set.setType),
+        const SizedBox(width:4),
+        Text('${widget.setIndex+1}',style:AppTypography.labelSmall),
+        const SizedBox(width:8),
+        Expanded(child:Text('Unilateral · ${(set.leftCompleted?1:0)+(set.rightCompleted?1:0)}/2',
+          style:AppTypography.labelSmall)),
+        _outcomeMenu(set.completed),
+      ]),
+      if(widget.prevSet case final previous? when previous.completed && !previous.hasDetailedSideData)
+        Text('Anterior compartido: ${FitnessFormatter.formatRecordedSet(previous,widget.weightUnit)}',style:AppTypography.labelSmall),
+      for(final side in order)
+        _UnilateralSideRow(
+          key:ValueKey(side),
+          side:side,set:set,previous:widget.prevSet,
+          exerciseIndex:widget.exIndex,setIndex:widget.setIndex,
+          weightUnit:widget.weightUnit,showRir:widget.showRirColumn,
+          enableRir:widget.isRirEnabled,sameWeight:settings,
+          vibration:widget.vibrationEnabled,
+        ),
+      Text(set.sideRestSeconds==0?'Cambio directo al otro lado':'Entre lados: ${set.sideRestSeconds}s',
+        style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
+      if(!set.leftCompleted&&!set.rightCompleted&&widget.preferredStartSide!=PreferredWorkoutSide.automatic)
+        Text('Empieza por ${widget.preferredStartSide.label.toLowerCase()}',style:AppTypography.labelSmall),
+      if(set.recordedOutcome=='skipped'||set.recordedOutcome=='failed')
+        Text(set.recordedOutcome=='skipped'?'Serie omitida':'Serie fallida',
+          style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
+      const SizedBox(height:8),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final done = widget.initialSet.completed;
+    if (widget.unilateral) return GestureDetector(onLongPress: _confirmRemoveSet, child: _unilateralRow(context));
     String prevText = '-';
-    if (widget.prevSet != null) {
+    if (widget.prevSet?.completed == true) {
       final prevW = WeightConverter.displayWeight(
         widget.prevSet!.weight,
         widget.weightUnit,
@@ -1983,7 +1983,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
     return GestureDetector(
       onLongPress: _confirmRemoveSet,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
         margin: const EdgeInsets.only(bottom: 5),
         padding: const EdgeInsets.symmetric(vertical: 3),
         decoration: BoxDecoration(
@@ -2063,15 +2063,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      if (widget.unilateral)
-                        Tooltip(
-                          message: 'Registra izquierda y derecha abajo',
-                          child: Icon(Icons.compare_arrows, size: 20,
-                            color: done
-                                ? AppColors.of(context).success
-                                : AppColors.of(context).textSecondary),
-                        )
-                      else
                         IconButton(
                           key: ValueKey('workout_set_toggle_${widget.exIndex}_${widget.setIndex}'),
                           tooltip: done ? 'Marcar serie pendiente' : 'Completar serie',
@@ -2087,54 +2078,14 @@ class _SetRowState extends ConsumerState<_SetRow> {
                                 : AppColors.of(context).textSecondary,
                           ),
                         ),
-                      PopupMenuButton<String>(
-                        key: ValueKey('set_outcome_${widget.exIndex}_${widget.setIndex}'),
-                        tooltip: 'Acciones de la serie',
-                        icon: Icon(Icons.more_horiz,
-                          color: switch (widget.initialSet.recordedOutcome) {
-                            'skipped' => AppColors.of(context).warning,
-                            'failed' => AppColors.of(context).error,
-                            _ => AppColors.of(context).textSecondary,
-                          },
-                        ),
-                        iconSize: 21,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                        onSelected: (outcome) {
-                          if (outcome == 'delete') {
-                            _confirmRemoveSet();
-                            return;
-                          }
-                          if (done || widget.initialSet.leftCompleted ||
-                              widget.initialSet.rightCompleted) return;
-                          final updated = _setFromFields(completed: false).copyWith(
-                            recordedOutcome: outcome == 'pending' ? null : outcome,
-                            clearRecordedOutcome: outcome == 'pending',
-                          );
-                          ref.read(activeWorkoutProvider.notifier).updateSet(
-                            widget.exIndex, widget.setIndex, updated,
-                          );
-                        },
-                        itemBuilder: (_) => [
-                          if (!done && !widget.initialSet.leftCompleted &&
-                              !widget.initialSet.rightCompleted) ...[
-                            const PopupMenuItem(value: 'pending', child: AppMenuLabel(icon: Icons.radio_button_unchecked, label: 'Pendiente')),
-                            const PopupMenuItem(value: 'skipped', child: AppMenuLabel(icon: Icons.remove_circle_outline, label: 'Omitida')),
-                            const PopupMenuItem(value: 'failed', child: AppMenuLabel(icon: Icons.flag_outlined, label: 'Fallida')),
-                          ],
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: AppMenuLabel(icon: Icons.delete_outline, label: 'Eliminar serie', destructive: true),
-                          ),
-                        ],
-                      ),
+                      _outcomeMenu(done),
                     ],
                   ),
                 ),
               ],
             ),
             if (MediaQuery.sizeOf(context).width < 460 &&
-                widget.prevSet != null)
+                widget.prevSet?.completed == true)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -2165,58 +2116,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
                   ),
                 ),
               ),
-            if (widget.unilateral) ...[
-              const SizedBox(height: 5),
-              Builder(
-                builder: (context) {
-                  final rightFirst =
-                      widget.preferredStartSide == PreferredWorkoutSide.right;
-                  final firstSide = rightFirst
-                      ? WorkoutSide.right
-                      : WorkoutSide.left;
-                  final secondSide = rightFirst
-                      ? WorkoutSide.left
-                      : WorkoutSide.right;
-
-                  Widget buttonFor(WorkoutSide side) => Expanded(
-                    child: _SideButton(
-                      label: _sidePerformanceLabel(side),
-                      selected: widget.initialSet.completedForSide(side),
-                      onTap: () => _toggleSide(side == WorkoutSide.left),
-                    ),
-                  );
-
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 4),
-                    child: Row(
-                      children: [
-                        buttonFor(firstSide),
-                        const SizedBox(width: 7),
-                        buttonFor(secondSide),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 5),
-              Text(
-                widget.initialSet.sideRestSeconds == 0
-                    ? 'Cambio directo al otro lado'
-                    : 'Descanso entre lados: ${widget.initialSet.sideRestSeconds}s',
-                style: AppTypography.labelSmall.copyWith(
-                  color: AppColors.of(context).textSecondary,
-                ),
-              ),
-              if (!widget.initialSet.leftCompleted &&
-                  !widget.initialSet.rightCompleted &&
-                  widget.preferredStartSide != PreferredWorkoutSide.automatic)
-                Text(
-                  'Empieza por ${widget.preferredStartSide.label.toLowerCase()}',
-                  style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.of(context).primary,
-                  ),
-                ),
-            ],
           ],
         ),
       ),
@@ -2224,60 +2123,105 @@ class _SetRowState extends ConsumerState<_SetRow> {
   }
 }
 
-class _SideButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SideButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
+/// The same row is used by both workout modes; Core owns edits/completion.
+class _UnilateralSideRow extends ConsumerStatefulWidget {
+  const _UnilateralSideRow({super.key,required this.side,required this.set,
+    required this.previous,required this.exerciseIndex,required this.setIndex,
+    required this.weightUnit,required this.showRir,required this.enableRir,
+    required this.sameWeight,required this.vibration});
+  final WorkoutSide side;
+  final WorkoutSet set;
+  final WorkoutSet? previous;
+  final int exerciseIndex,setIndex;
+  final WeightUnit weightUnit;
+  final bool showRir,enableRir,sameWeight,vibration;
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadius.sm_,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.of(context).successFaded
-              : AppColors.of(context).surface,
-          borderRadius: AppRadius.sm_,
-          border: Border.all(
-            color: selected
-                ? AppColors.of(context).success
-                : AppColors.of(context).surfaceBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected
-                  ? AppColors.of(context).success
-                  : AppColors.of(context).textSecondary,
-              size: 16,
-            ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                label,
-                semanticsLabel: label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.labelMedium,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  ConsumerState<_UnilateralSideRow> createState()=>_UnilateralSideRowState();
+}
+
+class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
+  final _weight=TextEditingController(),_reps=TextEditingController(),_rir=TextEditingController();
+  final _focused=[false,false,false];
+  String _format(double v)=>v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'),'').replaceFirst(RegExp(r'\.$'),'');
+  String _load(WorkoutSet s)=>_format(WeightConverter.displayWeight(s.weightForSide(widget.side),widget.weightUnit));
+  List<String> _values()=>[
+    _load(widget.set), '${widget.set.repsForSide(widget.side)}',
+    widget.set.rirForSide(widget.side)?.toString()??'',
+  ];
+  void _sync({bool force=false}){
+    final values=_values(),controllers=[_weight,_reps,_rir];
+    for(var i=0;i<controllers.length;i++){
+      if((force||!_focused[i])&&controllers[i].text!=values[i])controllers[i].text=values[i];
+    }
+  }
+  @override
+  void initState(){super.initState();_sync(force:true);}
+  @override
+  void didUpdateWidget(_UnilateralSideRow oldWidget){
+    super.didUpdateWidget(oldWidget);
+    _sync(force:oldWidget.weightUnit!=widget.weightUnit ||
+      oldWidget.set.completedForSide(widget.side)!=widget.set.completedForSide(widget.side));
+    final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
+    if(widget.sameWeight&&widget.set.completedForSide(other)&&_weight.text!=_load(widget.set)){
+      _weight.text=_load(widget.set);
+    }
+  }
+  @override
+  void dispose(){_weight.dispose();_reps.dispose();_rir.dispose();super.dispose();}
+  void _save(){
+    if(widget.set.completedForSide(widget.side))return;
+    final typed=double.tryParse(_weight.text.replaceAll(',','.'));
+    final reps=int.tryParse(_reps.text);
+    if(typed==null||!typed.isFinite||typed<0||reps==null||reps<0)return;
+    final weight=_weight.text==_load(widget.set)?widget.set.weightForSide(widget.side):
+      WeightConverter.toCanonicalKg(typed,widget.weightUnit);
+    final rir=widget.enableRir?int.tryParse(_rir.text):widget.set.rirForSide(widget.side);
+    ref.read(activeWorkoutProvider.notifier).editUnilateralSide(
+      widget.exerciseIndex,widget.setIndex,widget.side,weight:weight,reps:reps,rir:rir);
+  }
+  void _complete(){
+    if(!widget.set.completedForSide(widget.side)){
+      final w=double.tryParse(_weight.text.replaceAll(',','.'));
+      final r=int.tryParse(_reps.text);
+      if(w==null||!w.isFinite||w<0||r==null||r<=0){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ingresa peso y repeticiones válidos.')));
+        return;
+      }
+      _save();
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    if(widget.vibration)HapticFeedback.selectionClick();
+    ref.read(activeWorkoutProvider.notifier).toggleUnilateralSide(
+      widget.exerciseIndex,widget.setIndex,left:widget.side==WorkoutSide.left,useSideValues:true);
+  }
+  @override
+  Widget build(BuildContext context){
+    final done=widget.set.completedForSide(widget.side);
+    final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
+    final weightLocked=widget.sameWeight&&widget.set.completedForSide(other);
+    final previous=widget.previous;
+    final history=previous==null||!previous.completed?null:FitnessFormatter.formatRecordedSide(previous,widget.side,widget.weightUnit);
+    Widget cell(TextEditingController controller,int index,String label,{bool integer=false,bool enabled=true})=>
+      _MinimalCell(controller:controller,accessibilityLabel:'$label · ${widget.side.label} · serie ${widget.setIndex+1}',
+        integerOnly:integer,enabled:enabled&&!done,done:done,onChanged:(_)=>_save(),
+        onEditingComplete:_save,onFocusChanged:(v)=>_focused[index]=v);
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Expanded(flex:3,child:Text(widget.side.shortLabel,semanticsLabel:widget.side.label,style:AppTypography.labelMedium)),
+        if(MediaQuery.sizeOf(context).width>=460)const Expanded(flex:3,child:SizedBox()),
+        Expanded(flex:2,child:cell(_weight,0,'Peso en ${widget.weightUnit.label}',enabled:!weightLocked)),
+        Expanded(flex:2,child:cell(_reps,1,'Repeticiones',integer:true)),
+        if(widget.showRir)Expanded(flex:2,child:widget.enableRir?cell(_rir,2,'RIR',integer:true):const SizedBox()),
+        Expanded(flex:5,child:Align(alignment:Alignment.centerRight,child:IconButton(
+          tooltip:done?'Reabrir ${widget.side.label}':'Completar ${widget.side.label}',
+          onPressed:_complete,
+          constraints:const BoxConstraints(minWidth:44,minHeight:44),
+          icon:Icon(done?Icons.check_circle_rounded:Icons.radio_button_unchecked,
+            color:done?AppColors.of(context).success:AppColors.of(context).textSecondary),
+        ))),
+      ]),
+      if(history!=null)Text('Anterior $history',style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
+    ]);
   }
 }
 

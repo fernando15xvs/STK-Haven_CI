@@ -304,6 +304,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               return ExerciseMemoryActions.applyPreviousExercise(
                 current: currentExercise,
                 previousAligned: aligned,
+                sameWeightForBothSides: settings.unilateralSameWeightByDefault,
               );
             })
             .toList(growable: false);
@@ -426,6 +427,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final updated = ExerciseMemoryActions.applyPreviousExercise(
       current: current,
       previousAligned: previousAligned,
+      sameWeightForBothSides: ref.read(settingsProvider).unilateralSameWeightByDefault,
     );
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
@@ -447,6 +449,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final updated = ExerciseMemoryActions.copyPreviousSet(
       current: current,
       setIndex: setIndex,
+      sameWeightForBothSides: ref.read(settingsProvider).unilateralSameWeightByDefault,
     );
     if (identical(updated, current)) return false;
 
@@ -460,6 +463,21 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     return true;
   }
 
+  void editUnilateralSide(int exerciseIndex,int setIndex,WorkoutSide side,{
+    required double weight,required int reps,required int? rir,
+  }) {
+    final session=state.session;
+    if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return;
+    final exercise=session.exercises[exerciseIndex];
+    if(setIndex<0||setIndex>=exercise.sets.length)return;
+    final current=exercise.sets[setIndex];
+    if(!exercise.usesUnilateralTracking(current))return;
+    final updated=UnilateralSetCoordinator.editSide(current,side,
+      weight:weight,reps:reps,rir:rir,
+      sameWeightForBothSides:ref.read(settingsProvider).unilateralSameWeightByDefault);
+    if(!identical(updated,current))updateSet(exerciseIndex,setIndex,updated);
+  }
+
   /// Snapshots the current shared inputs into the selected unilateral side.
   /// When same-weight mode is enabled, the second side inherits the first
   /// side's actual load while reps/RIR may still differ.
@@ -467,9 +485,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     int exerciseIndex,
     int setIndex, {
     required bool left,
+    bool useSideValues = false,
   }) {
     if (state.session == null) return;
+    if(exerciseIndex<0||exerciseIndex>=state.session!.exercises.length)return;
     final exercise = state.session!.exercises[exerciseIndex];
+    if(setIndex<0||setIndex>=exercise.sets.length)return;
     final current = exercise.sets[setIndex];
     if (!exercise.usesUnilateralTracking(current)) return;
     final settings = ref.read(settingsProvider);
@@ -477,6 +498,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       current,
       left ? WorkoutSide.left : WorkoutSide.right,
       sameWeightForBothSides: settings.unilateralSameWeightByDefault,
+      useSideValues: useSideValues,
     );
 
     _captureUndo();

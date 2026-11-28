@@ -31,7 +31,7 @@ void main() {
     expect(source, contains('if (_showGuidance) ...['));
     expect(source, contains("Text('Añadir serie')"));
     expect(source, contains("tooltip: 'Acciones de la serie'"));
-    expect(source, contains("label: 'Finalizar entrenamiento'"));
+    expect(source, contains('WorkoutFinishAction(onPressed:'));
   });
 
   test('memory is contextual, never a floating obstruction', () {
@@ -66,7 +66,7 @@ void main() {
       'lib/features/workout/presentation/active_workout_page_content.dart',
     ).readAsStringSync();
     final row = src.substring(src.indexOf('class _SetRowState'),
-        src.indexOf('class _SideButton'));
+        src.indexOf('class _UnilateralSideRow'));
     expect(row, contains("'Completar serie'"));
     expect(row, contains("tooltip: 'Acciones de la serie'"));
     expect(row, contains('if (MediaQuery.sizeOf(context).width < 460'));

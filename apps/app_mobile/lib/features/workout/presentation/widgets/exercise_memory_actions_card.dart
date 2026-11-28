@@ -147,11 +147,6 @@ class ExerciseMemoryActionsCard extends ConsumerWidget {
 
     if (latest == null) return 'Última vez: $day/$month · $routine';
 
-    final weight = FitnessFormatter.formatWeight(
-      latest.performanceWeight,
-      unit,
-    );
-    final rir = latest.performanceRir;
-    return 'Última vez: $day/$month · $routine · $weight × ${latest.performanceReps}${rir == null ? '' : ' @RIR $rir'}';
+    return 'Última vez: $day/$month · $routine · ${FitnessFormatter.formatRecordedSet(latest,unit)}';
   }
 }

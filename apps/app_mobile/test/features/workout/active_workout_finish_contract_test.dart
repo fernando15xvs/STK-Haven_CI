@@ -4,8 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('finalize CTA always exists and is not duplicated in the menu', () {
     final page = File('lib/features/workout/presentation/active_workout_page_content.dart').readAsStringSync();
-    expect(page, contains('bottomNavigationBar: SafeArea('));
-    expect(page, contains("label: 'Finalizar entrenamiento'"));
+    expect(page, isNot(contains('bottomNavigationBar: SafeArea(')));
+    expect(page, contains('WorkoutFinishAction(onPressed:'));
+    expect(page.split('WorkoutFinishAction(').length-1,1);
+    expect(page, contains('SecondaryScreenInsets.scrollPadding('));
+    expect(page,isNot(contains("'MODO ENFOQUE'")));
+    final action=File('lib/features/workout/presentation/widgets/workout_finish_action.dart').readAsStringSync();
+    expect(action,contains("semanticsLabel:'Finalizar entrenamiento'"));
     expect(page, isNot(contains('floatingActionButton: allExercisesCompleted')));
     expect(page, isNot(contains("value: 'finish'")));
     expect(page, contains("child: const Text('Guardar sesión parcial')"));

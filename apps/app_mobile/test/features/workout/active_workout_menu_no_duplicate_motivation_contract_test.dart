@@ -19,7 +19,8 @@ void main() {
     expect(menu, isNot(contains("value: 'motivation'")));
     expect(menu, isNot(contains("title: Text('STK Motivation')")));
     expect(menu, isNot(contains("case 'motivation':")));
-    expect(source, contains("label: 'Finalizar entrenamiento'"));
+    expect(source, contains('WorkoutFinishAction(onPressed:'));
+    expect(menu, isNot(contains("value: 'focus'")));
   });
 
   test('Motivation remains accessible from plus and playing mini-player', () {

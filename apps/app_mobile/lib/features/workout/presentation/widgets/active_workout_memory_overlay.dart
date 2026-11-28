@@ -254,7 +254,7 @@ class _ActiveWorkoutMemoryOverlayState
                     ),
                   ),
                 ],
-                IconButton(
+                if (QuickSetEntryDialog.canOpen(exercise)) IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Entrada rápida peso → reps → RIR',
                   onPressed: exercise.completed
@@ -356,8 +356,6 @@ class _ActiveWorkoutMemoryOverlayState
         : entry.routineName.trim();
     if (latest == null) return 'Última vez $day/$month · $routine';
 
-    final weight = FitnessFormatter.formatWeight(latest.performanceWeight, unit);
-    final rir = latest.performanceRir;
-    return 'Última vez $day/$month · $routine · $weight × ${latest.performanceReps}${rir == null ? '' : ' @RIR $rir'}';
+    return 'Última vez $day/$month · $routine · ${FitnessFormatter.formatRecordedSet(latest,unit)}';
   }
 }

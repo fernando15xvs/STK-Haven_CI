@@ -8,6 +8,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class QuickSetEntryDialog {
   const QuickSetEntryDialog._();
 
+  static int nextPendingIndex(WorkoutExercise exercise) {
+    final working=exercise.sets.indexWhere((s)=>s.setType==WorkoutSetType.working&&!s.completed);
+    return working>=0?working:exercise.sets.indexWhere((s)=>!s.completed);
+  }
+
+  static bool canOpen(WorkoutExercise exercise) {
+    final index=nextPendingIndex(exercise);
+    return index>=0&&!exercise.usesUnilateralTracking(exercise.sets[index]);
+  }
+
   static Future<void> show(
     BuildContext context,
     WidgetRef ref, {
@@ -15,13 +25,8 @@ class QuickSetEntryDialog {
     required WorkoutExercise exercise,
     required SettingsState settings,
   }) async {
-    var setIndex = exercise.sets.indexWhere(
-      (set) => set.setType == WorkoutSetType.working && !set.completed,
-    );
-    if (setIndex < 0) {
-      setIndex = exercise.sets.indexWhere((set) => !set.completed);
-    }
-    if (setIndex < 0) return;
+    if(!canOpen(exercise))return;
+    final setIndex=nextPendingIndex(exercise);
 
     await showDialog<void>(
       context: context,
@@ -147,12 +152,6 @@ class _QuickSetEntryDialogBodyState
                   decoration: const InputDecoration(labelText: 'RIR'),
                 ),
               ],
-              if (exercise.unilateral) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'En unilateral estos valores quedan como entrada base. Marca Izquierda/Derecha en el editor para guardar el rendimiento real de cada lado.',
-                ),
-              ],
               if (_validationMessage != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -171,12 +170,8 @@ class _QuickSetEntryDialogBodyState
         ),
         FilledButton.icon(
           onPressed: _save,
-          icon: Icon(
-            exercise.unilateral ? Icons.save_outlined : Icons.check_rounded,
-          ),
-          label: Text(
-            exercise.unilateral ? 'Guardar valores' : 'Completar serie',
-          ),
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('Completar serie'),
         ),
       ],
     );
@@ -199,15 +194,20 @@ class _QuickSetEntryDialogBodyState
       return;
     }
 
+    final session=ref.read(activeWorkoutProvider).session;
+    if(session==null||widget.exerciseIndex>=session.exercises.length)return;
+    final live=session.exercises[widget.exerciseIndex];
+    if(live.instanceId!=widget.exercise.instanceId||widget.setIndex>=live.sets.length||
+      live.sets[widget.setIndex].completed||live.usesUnilateralTracking(live.sets[widget.setIndex]))return;
     ref.read(activeWorkoutProvider.notifier).updateSet(
           widget.exerciseIndex,
           widget.setIndex,
-          widget.initial.copyWith(
+          live.sets[widget.setIndex].copyWith(
             weight: canonicalWeight,
             reps: typedReps,
             rir: typedRir,
             clearRir: _rir.text.trim().isEmpty,
-            completed: widget.exercise.unilateral ? false : true,
+            completed: true,
           ),
         );
     Navigator.pop(context);
