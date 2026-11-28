@@ -51,6 +51,13 @@ class PersonalReadingDocument {
     return (remaining / (goalDays-elapsed).clamp(1,365)).ceil();
   }
 
+  /// Renaming or editing the author cannot silently restart a reading goal.
+  PersonalReadingDocument editMetadata({required String title, required String author,
+      required int goalDays, required DateTime now}) => copyWith(
+    title:title,author:author,goalDays:goalDays,
+    goalStartedAt:goalDays==this.goalDays?this.goalStartedAt:now,
+  );
+
   PersonalReadingDocument copyWith({
     String? title,
     DateTime? lastReadAt,

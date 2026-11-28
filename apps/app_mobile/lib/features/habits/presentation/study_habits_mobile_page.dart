@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/app_section_selector.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,6 +39,8 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   final _search=TextEditingController();
   final _covers=<String,Future<Uint8List?>>{};
   Timer? _clock;
+  bool _foreground = true;
+  DateTime _day = HabitIntegrityPolicy.day(DateTime.now());
   int _tab=0;
   int _filter=0;
   int _focus=25;
@@ -48,7 +53,11 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   @override
   void initState(){
     super.initState();WidgetsBinding.instance.addObserver(this);
-    _clock=Timer.periodic(const Duration(seconds:30),(_){if(mounted)setState((){});});
+    _clock=Timer.periodic(const Duration(seconds:30),(_){
+      if(!mounted || !_foreground || ModalRoute.of(context)?.isCurrent == false)return;
+      final today=HabitIntegrityPolicy.day(DateTime.now());
+      if(today!=_day)setState(()=>_day=today);
+    });
     unawaited(_reload());
     WidgetsBinding.instance.addPostFrameCallback((_)async{
       if(!mounted)return;
@@ -62,7 +71,8 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state){
-    if(state==AppLifecycleState.resumed&&mounted){setState((){});unawaited(_reload());}
+    _foreground=state==AppLifecycleState.resumed;
+    if(_foreground&&mounted){setState(()=>_day=HabitIntegrityPolicy.day(DateTime.now()));unawaited(_reload());}
   }
   void _message(String message){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));}
   Future<void> _reload()async{
@@ -73,7 +83,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   }
   Future<void> _route(Widget page)async{
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>page));
-    if(mounted){await _reload();if(mounted)setState((){});}
+    if(mounted){await _reload();if(mounted)setState(()=>_day=HabitIntegrityPolicy.day(DateTime.now()));}
   }
   Future<void> _import()async{
     if(_importing)return;
@@ -103,7 +113,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     if(name.isEmpty||days<1||days>365||(doc==null&&count<1)){_message('Revisa el título, las páginas y el plazo (1–365 días).');return;}
     try{
       final book=doc??await _library.addPhysical(name,count,author:writer);
-      await _library.update(book.id,(d)=>d.copyWith(title:name,author:writer,goalDays:days,goalStartedAt:DateTime.now()));
+      await _library.update(book.id,(d)=>d.editMetadata(title:name,author:writer,goalDays:days,now:DateTime.now()));
       await _reload();
     }catch(_){_message('No se pudo guardar el libro.');}
   }
@@ -270,10 +280,14 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
         ),
       ])));
   }
-  Widget _heading(String title,{Widget? action})=>Row(children:[
-    Expanded(child:Text(title,style:Theme.of(context).textTheme.titleLarge)),if(action!=null)action,
-  ]);
-  Widget _gap()=>const SizedBox(height:16);
+  Widget _heading(String title,{Widget? action})=>Padding(
+    padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
+    child: Row(children:[
+      Expanded(child:Semantics(header:true,child:Text(title,style:AppTypography.headlineMedium))),
+      if(action!=null)action,
+    ]),
+  );
+  Widget _gap()=>SizedBox(height:AppUiTokens.of(context).sectionGap);
   Widget _habitRow(HabitTask task,List<HabitTaskCompletion> rows,DateTime now){
     final done=HabitScheduleService.isCompletedOn(task,rows,now);
     final resolved=HabitScheduleService.isResolvedOn(task,rows,now);
@@ -294,33 +308,36 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       onTap:pending?()=>_run(task):null,
       trailing:task.source==HabitTaskSource.coach?IconButton(tooltip:'Abrir Coach',icon:const Icon(Icons.chevron_right),onPressed:()=>_route(const CoachHubPage())):
         PopupMenuButton<String>(onSelected:(v)=>_taskMenu(task,v),itemBuilder:(_)=>[
-          const PopupMenuItem(value:'edit',child:Text('Editar')),
-          const PopupMenuItem(value:'reminder',child:Text('Recordatorio')),
-          if(pending)const PopupMenuItem(value:'skip',child:Text('Omitir hoy')),
-          PopupMenuItem(value:paused?'resume':'pause',child:Text(paused?'Reanudar':'Pausar hasta…')),
-          const PopupMenuItem(value:'archive',child:Text('Archivar')),
+          const PopupMenuItem(value:'edit',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Editar')),
+          const PopupMenuItem(value:'reminder',child:AppMenuLabel(icon:Icons.notifications_none,label:'Recordatorio')),
+          if(pending)const PopupMenuItem(value:'skip',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:'Omitir hoy')),
+          PopupMenuItem(value:paused?'resume':'pause',child:AppMenuLabel(icon:paused?Icons.play_arrow:Icons.pause,label:paused?'Reanudar':'Pausar hasta…')),
+          const PopupMenuItem(value:'archive',child:AppMenuLabel(icon:Icons.archive_outlined,label:'Archivar')),
         ]),
     );
   }
   List<Widget> _habits(List<HabitTask> tasks,List<HabitTaskCompletion> rows,DateTime now){
     final pending=tasks.where((t)=>HabitIntegrityPolicy.pending(t,rows,now)).toList();
-    final done=HabitIntegrityPolicy.completedToday(tasks.where((t)=>HabitScheduleService.isDueOn(t,now)),rows,now);
-    final total=tasks.where((t)=>HabitScheduleService.isDueOn(t,now)&&
-      (HabitIntegrityPolicy.pending(t,rows,now)||HabitScheduleService.isResolvedOn(t,rows,now))).length;
+    final summary=HabitIntegrityPolicy.dailySummary(tasks,rows,now);
+    final done=summary.completed;
+    final total=summary.total;
     final active=ref.watch(habitStudyTimerProvider);
     final activeTask=ref.watch(habitTasksProvider).tasks.where((t)=>t.id==active?.taskId).firstOrNull;
-    final week=HabitIntegrityPolicy.week(now);
+    final counts=HabitIntegrityPolicy.weeklyCounts(tasks,rows,now);
     return [
       _heading('Mi día',action:TextButton.icon(onPressed:()=>_editHabit(),icon:const Icon(Icons.add),label:const Text('Nuevo'))),
       PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('$done/$total',style:Theme.of(context).textTheme.headlineMedium),
-        Text('$done completados · ${pending.length} pendientes'),
-        const SizedBox(height:10),LinearProgressIndicator(value:total==0?0:(done/total).clamp(0.0,1.0).toDouble()),
+        Text(total==0?'Sin hábitos previstos hoy':[summary.pending==1?'1 pendiente':'${summary.pending} pendientes',
+          if(summary.skipped>0)summary.skipped==1?'1 omitido':'${summary.skipped} omitidos'].join(' · '),
+          style:AppTypography.bodySmall),
+        SizedBox(height:AppUiTokens.of(context).itemGap),LinearProgressIndicator(
+          borderRadius:AppRadius.sm_, value:total==0?0:(done/total).clamp(0.0,1.0).toDouble()),
       ])),_gap(),
       if(activeTask!=null)...[PremiumCard(child:ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.timer_outlined),
         title:Text('Sesión activa · ${activeTask.title}'),trailing:const Icon(Icons.chevron_right),onTap:()=>_resumeTask(activeTask))),_gap()],
       _heading('Mis hábitos'),
-      PremiumCard(child:Column(children:[
+      PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Column(children:[
         if(tasks.isEmpty)const ListTile(title:Text('Crea tu primer hábito'),subtitle:Text('Organiza las actividades que quieras mantener.')),
         for(final (i,task) in [...pending,...tasks.where((t)=>!pending.contains(t))].indexed)...[
           if(i>0)const Divider(height:1),
@@ -329,11 +346,11 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       ])),_gap(),
       _heading('Constancia semanal'),
       PremiumCard(child:Row(children:[for(var i=0;i<7;i++)Expanded(child:Builder(builder:(ctx){
-        final d=DateTime(week.year,week.month,week.day+i,23,59,59);
-        final count=HabitIntegrityPolicy.completedToday(tasks,rows,d);
-        return Column(children:[Text(['L','M','X','J','V','S','D'][i]),const SizedBox(height:6),
-          CircleAvatar(radius:15,backgroundColor:count>0?Theme.of(ctx).colorScheme.primaryContainer:Theme.of(ctx).colorScheme.surfaceContainerHighest,
-            child:Text('$count',style:Theme.of(ctx).textTheme.labelSmall))]);
+        final count=counts[i];
+        return Column(children:[Text(['L','M','X','J','V','S','D'][i],style:AppTypography.labelSmall),const SizedBox(height:6),
+          Semantics(label:count==null?'Día futuro':'$count completados',
+            child:CircleAvatar(radius:15,backgroundColor:(count??0)>0?Theme.of(ctx).colorScheme.primaryContainer:AppColors.of(ctx).surfaceHigh,
+              child:FittedBox(fit:BoxFit.scaleDown,child:Text(count==null?'—':'$count',style:Theme.of(ctx).textTheme.labelSmall))))]);
       }))])),_gap(),
       TextButton.icon(onPressed:()=>_history(ref.read(habitTaskRepositoryProvider).getTasks(includeArchived:true).where((t)=>HabitIntegrityPolicy.isPersonalDashboardTask(t)&&(!t.faithSpecific||tasks.any((x)=>x.faithSpecific))).toList(),rows),icon:const Icon(Icons.history),label:const Text('Historial de hábitos')),
     ];
@@ -362,17 +379,18 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       await dir.delete(recursive:true);
     }catch(_){_message('No se pudo exportar la biblioteca.');}
   }
-  Widget _book(PersonalReadingDocument doc)=>PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+  Widget _book(PersonalReadingDocument doc)=>PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     ListTile(contentPadding:EdgeInsets.zero,leading:SizedBox(width:48,height:64,child:FutureBuilder<Uint8List?>(future:_cover(doc),builder:(ctx,snapshot)=>snapshot.data==null?
       Icon(doc.physical?Icons.menu_book_outlined:Icons.picture_as_pdf_outlined,size:32,color:Theme.of(ctx).colorScheme.primary):Image.memory(snapshot.data!,fit:BoxFit.contain))),
-      title:Text(doc.title),subtitle:Text([if(doc.author.isNotEmpty)doc.author,doc.finished?'Terminado':doc.totalPages==0?'Sin abrir':'Página ${doc.currentPage} de ${doc.totalPages}'].join(' · ')),
+      title:Text(doc.title,maxLines:2,overflow:TextOverflow.ellipsis,semanticsLabel:doc.title,style:AppTypography.bodyLarge),subtitle:Text([if(doc.author.isNotEmpty)doc.author,doc.finished?'Terminado':doc.totalPages==0?'Sin abrir':'Página ${doc.currentPage} de ${doc.totalPages}'].join(' · ')),
       onTap:()=>_openBook(doc),trailing:PopupMenuButton<String>(onSelected:(v)=>_bookMenu(doc,v),itemBuilder:(_)=>[
-        const PopupMenuItem(value:'edit',child:Text('Editar y objetivo')),
-        PopupMenuItem(value:'favorite',child:Text(doc.favorite?'Quitar favorito':'Añadir a favoritos')),
-        PopupMenuItem(value:'finish',child:Text(doc.finished?'Volver a lectura':'Marcar terminado')),
-        const PopupMenuItem(value:'delete',child:Text('Eliminar')),
+        const PopupMenuItem(value:'edit',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Editar y objetivo')),
+        PopupMenuItem(value:'favorite',child:AppMenuLabel(icon:Icons.favorite_border,label:doc.favorite?'Quitar favorito':'Añadir a favoritos')),
+        PopupMenuItem(value:'finish',child:AppMenuLabel(icon:Icons.check_circle_outline,label:doc.finished?'Volver a lectura':'Marcar terminado')),
+        const PopupMenuDivider(height:1),
+        const PopupMenuItem(value:'delete',child:AppMenuLabel(icon:Icons.delete_outline,label:'Eliminar',destructive:true)),
       ])),
-    if(doc.totalPages>0)LinearProgressIndicator(value:doc.progress),
+    if(doc.totalPages>0)LinearProgressIndicator(value:doc.progress,borderRadius:AppRadius.sm_),
     if(!doc.finished&&doc.suggestedPagesPerDay>0)Padding(padding:const EdgeInsets.only(top:8),child:Text('${doc.suggestedPagesPerDay} páginas/día · objetivo de ${doc.goalDays} días',style:Theme.of(context).textTheme.bodySmall)),
   ]));
   List<Widget> _reading(DateTime now){
@@ -383,14 +401,14 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     final habits=ref.watch(habitTasksProvider);
     final seconds=ReadingStatistics.secondsLastSevenDays(_documents,now,tasks:habits.tasks,completions:habits.completions);
     return [
-      if(recent!=null)...[_heading('Continuar leyendo'),_book(recent),_gap()],
-      PremiumCard(child:Row(children:[
+      if(recent!=null&&_filter==0&&query.isEmpty)...[_heading('Continuar leyendo'),_book(recent),_gap()],
+      PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Row(children:[
         Expanded(child:Column(children:[Text('${seconds~/60} min',style:Theme.of(context).textTheme.titleLarge),const Text('Lectura · 7 días')])),
         Expanded(child:Column(children:[Text('${_documents.where((d)=>d.finished).length}',style:Theme.of(context).textTheme.titleLarge),const Text('Terminados')])),
       ])),_gap(),
       _heading('Mi biblioteca',action:PopupMenuButton<String>(tooltip:'Añadir libro',icon:const Icon(Icons.add_circle_outline),
         onSelected:(v){if(v=='pdf'){unawaited(_import());}else{unawaited(_editBook());}},
-        itemBuilder:(_)=>const [PopupMenuItem(value:'pdf',child:Text('Importar PDF')),PopupMenuItem(value:'physical',child:Text('Libro físico'))])),
+        itemBuilder:(_)=>const [PopupMenuItem(value:'pdf',child:AppMenuLabel(icon:Icons.picture_as_pdf_outlined,label:'Importar PDF')),PopupMenuItem(value:'physical',child:AppMenuLabel(icon:Icons.menu_book_outlined,label:'Libro físico'))])),
       TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Buscar título o autor')),
       const SizedBox(height:8),
       Wrap(spacing:6,children:[for(final (i,label) in ['Todos','Leyendo','Por leer','Terminados','Favoritos'].indexed)
@@ -413,11 +431,13 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     await _route(HabitStudyTimerPage(task:task));
   }
   Future<void> _startFocus()async{
+    if(!_busy.add('focus:start'))return;
+    try{
     final active=ref.read(habitStudyTimerProvider);
     final tasks=ref.read(habitTasksProvider).tasks;
     final existing=tasks.where((t)=>t.id==active?.taskId).firstOrNull;
     if(existing!=null){await _resumeTask(existing);return;}
-    try{
+    if(active!=null){_message('Descarta la sesión no disponible antes de iniciar otra.');return;}
       final notifier=ref.read(habitTasksProvider.notifier);
       final pending=tasks.where((t)=>!t.faithSpecific&&t.source!=HabitTaskSource.coach&&
         (t.type==HabitTaskType.studySession||t.type==HabitTaskType.readingTimer)&&HabitIntegrityPolicy.isPersonalDashboardTask(t)&&
@@ -439,6 +459,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
           targetMinutes:_focus,recurrence:HabitRecurrenceType.once,sourceReference:'template:focus:$_focus');
       if(mounted)await _route(HabitStudyTimerPage(task:task,focusMinutes:_focus,notifyOnEnd:_notifyFocus));
     }catch(_){_message('No se pudo iniciar la sesión.');}
+    finally{_busy.remove('focus:start');}
   }
   Future<void> _discardActive()async{
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Descartar sesión activa'),
@@ -453,9 +474,9 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
         const ListTile(title:Text('Tienes una sesión activa'),subtitle:Text('Retómala antes de iniciar otra.')),
         Wrap(spacing:8,children:[TextButton(onPressed:_startFocus,child:const Text('Retomar')),TextButton(onPressed:_discardActive,child:const Text('Descartar'))]),
       ])),_gap(),
-    ],
-    PremiumCard(child:Column(children:[
-      Icon(Icons.timer_outlined,size:36,color:Theme.of(context).colorScheme.primary),
+    ] else ...[
+    PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Column(children:[
+      Icon(Icons.timer_outlined,size:28,color:Theme.of(context).colorScheme.primary),
       const SizedBox(height:8),Text('$_focus:00',style:Theme.of(context).textTheme.displaySmall),
       Wrap(spacing:8,children:[for(final m in [15,25,50])ChoiceChip(label:Text('$m min'),selected:_focus==m,onSelected:(_)=>setState(()=>_focus=m))]),
       Text('Descanso sugerido · ${_focus==50?10:5} min'),
@@ -465,6 +486,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       }),
       const SizedBox(height:12),FilledButton.icon(onPressed:_startFocus,icon:const Icon(Icons.play_arrow),label:const Text('Iniciar concentración')),
     ])),_gap(),
+    ],
     _heading('Bienestar personal'),
     PremiumCard(child:Column(children:[
       ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.bedtime_outlined),title:const Text('Rutina nocturna'),
@@ -488,15 +510,15 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   Widget build(BuildContext context){
     ref.watch(coachTaskLazySyncProvider);
     final tasks=ref.watch(visibleHabitTasksProvider).where(HabitIntegrityPolicy.isPersonalDashboardTask).toList();
-    final rows=ref.watch(habitTasksProvider).completions;
     final now=DateTime.now();
+    final rows=ref.watch(habitTasksProvider.select((s)=>s.completions))
+      .where((c)=>!c.completedAt.isAfter(now)).toList();
     return Scaffold(appBar:AppBar(title:const Text('Hábitos & Lectura')),
       body:Column(children:[
-        Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:Row(children:[
-          for(final (i,label) in ['Hábitos','Lectura','Enfoque'].indexed)Expanded(child:Padding(
-            padding:const EdgeInsets.symmetric(horizontal:2),child:ChoiceChip(label:Text(label),selected:_tab==i,onSelected:(_)=>setState(()=>_tab=i)))),
-        ])),
-        Expanded(child:ListView(key:PageStorageKey('habit_tab_$_tab'),padding:SecondaryScreenInsets.scrollPadding(context,const EdgeInsets.fromLTRB(16,8,16,24)),
+        Padding(padding:AppUiTokens.of(context).pageInsets(top:8,bottom:8),
+          child:AppSectionSelector(labels:const ['Hábitos','Lectura','Enfoque'],
+            selected:_tab,onChanged:(i)=>setState(()=>_tab=i))),
+        Expanded(child:ListView(key:PageStorageKey('habit_tab_$_tab'),padding:SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
           children:_tab==0?_habits(tasks,rows,now):_tab==1?_reading(now):_focusPanel())),
       ]),
     );

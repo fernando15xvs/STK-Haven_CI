@@ -44,6 +44,38 @@ abstract final class HabitIntegrityPolicy {
     return tasks.where((t)=>HabitScheduleService.isCompletedOn(t,actual,now)).map((t)=>t.id).toSet().length;
   }
 
+  /// Shared eligibility for the Home preview and the personal dashboard.
+  static List<HabitTask> dailyTasks(Iterable<HabitTask> tasks,
+      Iterable<HabitTaskCompletion> rows,DateTime now) => tasks.where((task)=>
+        HabitScheduleService.isDueOn(task,now) &&
+        (pending(task,rows,now)||HabitScheduleService.isResolvedOn(task,rows,now))).toList();
+
+  /// Counts today using one cutoff; skipped work is resolved, not completed.
+  static ({int completed,int pending,int skipped,int total}) dailySummary(
+      Iterable<HabitTask> tasks, Iterable<HabitTaskCompletion> rows, DateTime now) {
+    final actual=rows.where((c)=>!c.completedAt.isAfter(now)).toList();
+    var done=0, waiting=0, skipped=0;
+    for(final task in dailyTasks(tasks,actual,now)){
+      if(HabitScheduleService.isCompletedOn(task,actual,now)){done++;}
+      else if(HabitScheduleService.isResolvedOn(task,actual,now)){skipped++;}
+      else if(pending(task,actual,now)){waiting++;}
+    }
+    return (completed:done,pending:waiting,skipped:skipped,total:done+waiting+skipped);
+  }
+
+  /// Future days are unknown, not zero. Today never includes future entries.
+  static List<int?> weeklyCounts(Iterable<HabitTask> tasks,
+      Iterable<HabitTaskCompletion> rows,DateTime now){
+    final start=week(now), today=day(now);
+    final actual=rows.where((c)=>!c.completedAt.isAfter(now)).toList();
+    return List.generate(7,(i){
+      final date=DateTime(start.year,start.month,start.day+i);
+      if(date.isAfter(today))return null;
+      final end=DateTime(date.year,date.month,date.day+1).subtract(const Duration(microseconds:1));
+      return completedToday(tasks,actual,end.isAfter(now)?now:end);
+    });
+  }
+
   /// Never export private free text through the general backup. Legacy notes
   /// remain in the local source; previously exported copies are not rewritten.
   static Map<dynamic,dynamic> backupWithoutPrivateNotes(Map<dynamic,dynamic> source) {

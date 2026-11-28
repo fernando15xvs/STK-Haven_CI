@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:async';
 import 'dart:io';
@@ -796,6 +798,7 @@ class _MotivationPageState extends State<MotivationPage> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final ui = AppUiTokens.of(context);
     final tracks = MotivationLibrarySearch.filter(
       library.forSelection(selection),
       query: searchQuery,
@@ -850,23 +853,23 @@ class _MotivationPageState extends State<MotivationPage> {
                 ))
           : ListView(
               key: const ValueKey('motivation_library'),
-              padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(16, 10, 16, 100)),
+              padding: SecondaryScreenInsets.scrollPadding(context, ui.pageInsets(top: 10, bottom: 100)),
               children: [
                 // The active player never duplicates a saved resume card.
                 if (player.currentTrack != null) ...[
                   Text('En reproducción',
                     style: AppTypography.headlineMedium),
-                  const SizedBox(height: AppSpacing.xs),
+                  SizedBox(height: ui.itemGap),
                   _player(),
                   const SizedBox(height: AppSpacing.sm),
                 ] else if (resumeTrack != null) ...[
                   Text('Continuar', style: AppTypography.headlineMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Card(
+                  SizedBox(height: ui.itemGap),
+                  PremiumCard(
                     key: const ValueKey('motivation_resume_last'),
-                    color: colors.surface,
+                    padding: EdgeInsets.zero,
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                      contentPadding: ui.compactCardInsets,
                       leading: _MotivationArtwork(
                         track: resumeTrack, size: 52, library: library),
                       title: Text(MotivationDisplayTitle.of(resumeTrack),
@@ -875,12 +878,13 @@ class _MotivationPageState extends State<MotivationPage> {
                         semanticsLabel: resumeTrack.title),
                       subtitle: Text(
                         (resumeTrack.isVideo ? 'Video' : 'Audio') +
-                        ' · Solo se reproduce cuando tú lo eliges.',
+                        ' · ' + resumeTrack.mode.label,
                         maxLines: 2, overflow: TextOverflow.ellipsis),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.play_arrow_rounded, color: colors.primary),
+                          Tooltip(message: 'Solo se reproduce cuando tú lo eliges.',
+                            child: Icon(Icons.play_arrow_rounded, color: colors.primary)),
                           PopupMenuButton<String>(
                             key: const ValueKey('motivation_resume_options'),
                             tooltip: 'Opciones de la última pista',
@@ -888,7 +892,7 @@ class _MotivationPageState extends State<MotivationPage> {
                               unawaited(_edit(resumeTrack, action)),
                             itemBuilder: (_) => [
                               const PopupMenuItem(
-                                value: 'rename', child: Text('Renombrar')),
+                                value: 'rename', child: AppMenuLabel(icon: Icons.edit_outlined, label: 'Renombrar')),
                             ],
                           ),
                         ],
@@ -915,6 +919,7 @@ class _MotivationPageState extends State<MotivationPage> {
                 ],
                 MotivationResponsiveActionRow(
                   key: const ValueKey('motivation_responsive_import'),
+                  inlineMinWidth: 340,
                   leading: FilledButton.icon(
                     key: const ValueKey('motivation_import'),
                     onPressed: busy ? null
@@ -935,14 +940,14 @@ class _MotivationPageState extends State<MotivationPage> {
                   ),
                 ),
                 if (library.tracks.isEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
+                  SizedBox(height: ui.itemGap),
                   Text(
                     'Importa tus propios audios o videos para empezar.',
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.textSecondary),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.md),
+                SizedBox(height: ui.sectionGap),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -1020,18 +1025,18 @@ class _MotivationPageState extends State<MotivationPage> {
                       ),
                     ],
                   ),
-                const SizedBox(height: AppSpacing.md),
+                SizedBox(height: ui.sectionGap),
                 Row(children: [
                   Expanded(
                     child: Text('Biblioteca',
                       key: const ValueKey('motivation_compact_library_title'),
                       style: AppTypography.headlineMedium),
                   ),
-                  Text(tracks.length.toString()+' archivos',
+                  Text('${tracks.length} ${tracks.length == 1 ? 'archivo' : 'archivos'}',
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.textSecondary)),
                 ]),
-                const SizedBox(height: AppSpacing.xs),
+                SizedBox(height: ui.itemGap),
                 TextField(
                   key: const ValueKey('motivation_local_search'),
                   controller: searchController,
@@ -1041,7 +1046,6 @@ class _MotivationPageState extends State<MotivationPage> {
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'Buscar audio o video',
                     isDense: true,
-                    border: const OutlineInputBorder(),
                     suffixIcon: searchQuery.isEmpty ? null : IconButton(
                       tooltip: 'Borrar búsqueda',
                       onPressed: () {
@@ -1126,7 +1130,7 @@ class _MotivationPageState extends State<MotivationPage> {
                       child: const Text('Quitar'),
                     ),
                   ]),
-                const SizedBox(height: AppSpacing.xs),
+                SizedBox(height: ui.itemGap),
                 if (tracks.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 18),
@@ -1148,13 +1152,13 @@ class _MotivationPageState extends State<MotivationPage> {
                     ),
                   ),
                 for (final track in tracks) ...[
-                  Semantics(
+                  PremiumCard(padding: EdgeInsets.zero, child: Semantics(
                     button: true,
                     label: 'Reproducir '+track.title,
                     child: ListTile(
                       key: ValueKey('track_'+track.id),
                       contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 2, vertical: 2),
+                        horizontal: 8, vertical: 2),
                       leading: _MotivationArtwork(
                         track: track, size: 52, library: library),
                       title: Text(MotivationDisplayTitle.of(track),
@@ -1177,31 +1181,32 @@ class _MotivationPageState extends State<MotivationPage> {
                           _edit(track, action)),
                         itemBuilder: (_) => [
                           PopupMenuItem(value: 'favorite',
-                            child: Text(track.favorite
+                            child: AppMenuLabel(icon: Icons.favorite_border, label: track.favorite
                               ? 'Quitar de favoritos'
                               : 'Añadir a favoritos')),
                           const PopupMenuItem(value: 'rename',
-                            child: Text('Renombrar')),
+                            child: AppMenuLabel(icon: Icons.edit_outlined, label: 'Renombrar')),
                           const PopupMenuItem(value: 'cover',
-                            child: Text('Cambiar portada')),
+                            child: AppMenuLabel(icon: Icons.image_outlined, label: 'Cambiar portada')),
                           if (track.artworkFileName != null)
                             const PopupMenuItem(value: 'clearCover',
-                              child: Text('Quitar portada')),
+                              child: AppMenuLabel(icon: Icons.image_not_supported_outlined, label: 'Quitar portada')),
                           if (track.isVideo &&
                               track.thumbnailFileName == null)
                             const PopupMenuItem(value: 'thumbnail',
-                              child: Text('Generar miniatura del video')),
+                              child: AppMenuLabel(icon: Icons.movie_outlined, label: 'Generar miniatura del video')),
                           const PopupMenuItem(value: 'mode',
-                            child: Text('Cambiar modo')),
+                            child: AppMenuLabel(icon: Icons.tune_rounded, label: 'Cambiar modo')),
                           const PopupMenuItem(value: 'list',
-                            child: Text('Playlists')),
+                            child: AppMenuLabel(icon: Icons.playlist_add_rounded, label: 'Playlists')),
+                          const PopupMenuDivider(height: 1),
                           const PopupMenuItem(value: 'delete',
-                            child: Text('Eliminar copia')),
+                            child: AppMenuLabel(icon: Icons.delete_outline, label: 'Eliminar copia', destructive: true)),
                         ],
                       ),
                     ),
-                  ),
-                  Divider(height: 1, color: colors.surfaceBorder),
+                  )),
+                  SizedBox(height: ui.itemGap),
                 ],
               ],
             ),

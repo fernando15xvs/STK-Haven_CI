@@ -29,8 +29,8 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
   Widget build(BuildContext context){
     final tasks=ref.watch(visibleHabitTasksProvider);
     final completions=ref.watch(habitTasksProvider.select((s)=>s.completions));
-    final rows=tasks.where(HabitIntegrityPolicy.isPersonalDashboardTask).where((t)=>HabitIntegrityPolicy.pending(t,completions,widget.now)||
-      (HabitScheduleService.isDueOn(t,widget.now)&&HabitScheduleService.isResolvedOn(t,completions,widget.now))).toList();
+    final rows=HabitIntegrityPolicy.dailyTasks(
+      tasks.where(HabitIntegrityPolicy.isPersonalDashboardTask),completions,widget.now);
     bool done(HabitTask task)=>HabitScheduleService.isCompletedOn(task,completions,widget.now);
     final count=rows.where(done).length;
     final colors=AppColors.of(context);

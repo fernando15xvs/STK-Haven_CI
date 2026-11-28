@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:core/core/services/hydration_reminder_service.dart';
 import 'package:gym_tracker/features/home/application/home_refresh_policy.dart';
 import 'package:core/features/home/application/hydration_provider.dart';
@@ -200,8 +201,8 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
                   icon: Icon(Icons.more_horiz, color: colors.textSecondary),
                   onSelected: _addWater,
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 500, child: Text('Añadir 500 ml')),
-                    PopupMenuItem(value: 750, child: Text('Añadir 750 ml')),
+                    PopupMenuItem(value: 500, child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Añadir 500 ml')),
+                    PopupMenuItem(value: 750, child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Añadir 750 ml')),
                   ],
                 ),
               ],

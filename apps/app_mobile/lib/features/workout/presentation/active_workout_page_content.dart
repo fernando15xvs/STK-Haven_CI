@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -618,46 +619,27 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                 PopupMenuItem<String>(
                   value: 'focus',
                   enabled: session.exercises.isNotEmpty,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(_focusMode
-                        ? Icons.view_agenda_outlined
-                        : Icons.center_focus_strong_outlined),
-                    title: Text(_focusMode
-                        ? 'Ver todos los ejercicios'
-                        : 'Modo enfoque'),
+                  child: AppMenuLabel(
+                    icon: _focusMode ? Icons.view_agenda_outlined : Icons.center_focus_strong_outlined,
+                    label: _focusMode ? 'Ver todos los ejercicios' : 'Modo enfoque',
+                    enabled: session.exercises.isNotEmpty,
                   ),
                 ),
                 PopupMenuItem<String>(
                   value: 'supersets',
                   enabled: session.exercises.length >= 2,
-                  child: const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.link),
-                    title: Text('Superseries'),
-                  ),
+                  child: AppMenuLabel(icon: Icons.link, label: 'Superseries',
+                    enabled: session.exercises.length >= 2),
                 ),
                 const PopupMenuItem<String>(
                   value: 'plates',
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.calculate_outlined),
-                    title: Text('Calculadora de discos'),
-                  ),
+                  child: AppMenuLabel(icon: Icons.calculate_outlined, label: 'Calculadora de discos'),
                 ),
-                PopupMenuItem<String>(
+                const PopupMenuDivider(height: 1),
+                const PopupMenuItem<String>(
                   value: 'discard',
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.delete_outline,
-                      color: AppColors.of(context).error,
-                    ),
-                    title: Text(
-                      'Descartar entrenamiento',
-                      style: TextStyle(color: AppColors.of(context).error),
-                    ),
-                  ),
+                  child: AppMenuLabel(icon: Icons.delete_outline,
+                    label: 'Descartar entrenamiento', destructive: true),
                 ),
               ],
             ),
@@ -1421,14 +1403,14 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         itemBuilder: (_) => [
                           const PopupMenuItem<String>(
                             value: 'technique',
-                            child: _WorkoutExerciseActionLabel(
+                            child: AppMenuLabel(
                               icon: Icons.menu_book_outlined,
                               label: 'Técnica y ficha',
                             ),
                           ),
                           PopupMenuItem<String>(
                             value: 'note',
-                            child: _WorkoutExerciseActionLabel(
+                            child: AppMenuLabel(
                               icon: Icons.edit_note_outlined,
                               label: 'Nota rápida',
                               active: widget.workoutExercise.notes.trim().isNotEmpty,
@@ -1436,22 +1418,22 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           ),
                           const PopupMenuItem<String>(
                             value: 'replace',
-                            child: _WorkoutExerciseActionLabel(
+                            child: AppMenuLabel(
                               icon: Icons.swap_horiz,
                               label: 'Sustituir ejercicio',
                             ),
                           ),
                           if(toolAdvice.contains(TrainingToolKind.plates))
                             const PopupMenuItem<String>(
-                              value:'exercise_plates',child:_WorkoutExerciseActionLabel(
+                              value:'exercise_plates',child:AppMenuLabel(
                                 icon:Icons.fitness_center,label:'Calculadora de discos')),
                           if(toolAdvice.contains(TrainingToolKind.timer))
                             const PopupMenuItem<String>(
-                              value:'exercise_timer',child:_WorkoutExerciseActionLabel(
+                              value:'exercise_timer',child:AppMenuLabel(
                                 icon:Icons.timer_outlined,label:'Temporizador')),
                           PopupMenuItem<String>(
                             value: 'unilateral',
-                            child: _WorkoutExerciseActionLabel(
+                            child: AppMenuLabel(
                               icon: Icons.compare_arrows,
                               label: widget.workoutExercise.unilateral
                                   ? 'Unilateral: ${widget.workoutExercise.unilateralTarget.label}'
@@ -1729,47 +1711,6 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                   ],
                 ],
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fixed-width popup content prevents long labels from pushing the action
-/// menu beyond narrow mobile screens at enlarged text sizes.
-class _WorkoutExerciseActionLabel extends StatelessWidget {
-  const _WorkoutExerciseActionLabel({
-    required this.icon,
-    required this.label,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 208,
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            size: 20,
-            color: active
-                ? AppColors.of(context).primary
-                : AppColors.of(context).textSecondary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.bodyMedium,
             ),
           ),
         ],
@@ -2177,13 +2118,13 @@ class _SetRowState extends ConsumerState<_SetRow> {
                         itemBuilder: (_) => [
                           if (!done && !widget.initialSet.leftCompleted &&
                               !widget.initialSet.rightCompleted) ...[
-                            const PopupMenuItem(value: 'pending', child: Text('Pendiente')),
-                            const PopupMenuItem(value: 'skipped', child: Text('Omitida')),
-                            const PopupMenuItem(value: 'failed', child: Text('Fallida')),
+                            const PopupMenuItem(value: 'pending', child: AppMenuLabel(icon: Icons.radio_button_unchecked, label: 'Pendiente')),
+                            const PopupMenuItem(value: 'skipped', child: AppMenuLabel(icon: Icons.remove_circle_outline, label: 'Omitida')),
+                            const PopupMenuItem(value: 'failed', child: AppMenuLabel(icon: Icons.flag_outlined, label: 'Fallida')),
                           ],
                           const PopupMenuItem(
                             value: 'delete',
-                            child: Text('Eliminar serie'),
+                            child: AppMenuLabel(icon: Icons.delete_outline, label: 'Eliminar serie', destructive: true),
                           ),
                         ],
                       ),

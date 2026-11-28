@@ -9,6 +9,7 @@ class MotivationResponsiveActionRow extends StatelessWidget {
     required this.leading,
     required this.action,
     this.compactAction,
+    this.inlineMinWidth = 360,
   });
 
   final Widget leading;
@@ -17,12 +18,13 @@ class MotivationResponsiveActionRow extends StatelessWidget {
   /// icon here preserves the full label instead of shrinking accessibility
   /// text or hiding a primary action behind horizontal scrolling.
   final Widget? compactAction;
+  final double inlineMinWidth;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
-      final compact = constraints.maxWidth < 360 || largeText;
+      final compact = constraints.maxWidth < inlineMinWidth || largeText;
       if (compact) {
         return Column(
           key: const ValueKey('motivation_action_row_stacked'),

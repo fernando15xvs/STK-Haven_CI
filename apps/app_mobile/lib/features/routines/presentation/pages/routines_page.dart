@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'dart:async';
 import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
 import 'package:core/features/programs/application/training_day_decision.dart';
@@ -249,28 +250,13 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   }
 
   Widget _routineMenu(BuildContext context, WidgetRef ref, Routine routine) {
-    final colors = AppColors.of(context);
-    final tokens = AppUiTokens.of(context);
     PopupMenuItem<String> item(String value, String label, IconData icon,
-        {bool destructive = false}) {
-      final color = destructive ? colors.error : colors.textPrimary;
-      return PopupMenuItem<String>(
-        value: value,
-        child: Row(children: [
-          Icon(icon, size: 20, color: destructive ? color : colors.textSecondary),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(child: Text(label,
-            style: AppTypography.bodyMedium.copyWith(color: color))),
-        ]),
-      );
-    }
+        {bool destructive = false}) => PopupMenuItem<String>(
+      value: value,
+      child: AppMenuLabel(icon: icon, label: label, destructive: destructive),
+    );
 
     return PopupMenuButton<String>(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.buttonRadius),
-        side: BorderSide(color: colors.surfaceBorder, width: tokens.borderWidth),
-      ),
       style: IconButton.styleFrom(
         minimumSize: const Size(48, 48),
         fixedSize: const Size(48, 48),

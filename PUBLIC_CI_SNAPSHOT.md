@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: e2b6ffa2cc4624f293df109d91f7e6658ffc11fc
-Delivery 4/4: L–P, shared profile/settings surfaces, Nutrition wellness ownership, selective rebuilds and semantic card actions.
-Product files: 1679; manifest: ci/public/product_snapshot.json.
-CI pending after unused import correction. No Web validation, private data or credentials copied.
+Canonical main: 6cd7814be0028e3edfaad775b654e1936ced79ca
+Delivery 1/3: A–K, shared menus and secondary UX, Motivation and habits/reading/focus integrity.
+Product files: 1683; manifest: ci/public/product_snapshot.json.
+CI pending. Web paused; no private docs or credentials copied.

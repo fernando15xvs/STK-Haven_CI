@@ -38,6 +38,20 @@ void main(){
     expect(HabitIntegrityPolicy.pending(p,[],DateTime(2026,11,24)),isTrue);
     expect(HabitIntegrityPolicy.pending(p,[],DateTime(2026,11,28)),isFalse);
   });
+  test('dashboard separates skipped, pending and completed and excludes future evidence',(){
+    final daily=task.copyWith(recurrence:HabitRecurrenceType.daily,clearWeeklyGoal:true);
+    final skipped=daily.copyWith(id:'skip'),waiting=daily.copyWith(id:'wait');
+    final now=DateTime(2026,11,23,12);
+    final rows=[
+      HabitTaskCompletion(id:'done',taskId:daily.id,completedAt:monday),
+      HabitTaskCompletion(id:'skip',taskId:skipped.id,completedAt:monday,status:HabitTaskCompletionStatus.skipped),
+      HabitTaskCompletion(id:'future',taskId:waiting.id,completedAt:DateTime(2026,11,23,18)),
+    ];
+    final summary=HabitIntegrityPolicy.dailySummary([daily,skipped,waiting],rows,now);
+    expect(summary,(completed:1,pending:1,skipped:1,total:3));
+    expect(HabitIntegrityPolicy.weeklyCounts([daily,skipped,waiting],rows,now),
+      [1,null,null,null,null,null,null]);
+  });
   test('backup strips private and orphan notes without altering local data',(){
     final local={'task::reading':task.toJson(),'completion::a':{'taskId':'reading','note':'private'},
       'completion::b':{'taskId':'unknown','note':'secret'},'runtime::timer':{}};

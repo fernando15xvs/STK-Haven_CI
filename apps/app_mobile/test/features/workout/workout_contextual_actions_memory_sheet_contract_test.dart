@@ -22,9 +22,10 @@ void main() {
     expect(source, contains("label: 'Nota rápida'"));
     expect(source, contains("label: 'Sustituir ejercicio'"));
     expect(source, contains("'Configurar unilateral'"));
-    expect(source, contains('class _WorkoutExerciseActionLabel'));
-    expect(source, contains('width: 208'));
-    expect(source, contains('maxLines: 3'));
+    final menu = File('lib/core/theme/components/app_menu_label.dart').readAsStringSync();
+    expect(source, contains('AppMenuLabel('));
+    expect(menu, contains('width: 208'));
+    expect(menu, contains('maxLines: 3'));
     expect(source, contains("key: ValueKey('workout_exercise_guidance_"));
     expect(source, contains('_showGuidance = !_showGuidance'));
     expect(source, contains('if (_showGuidance) ...['));
@@ -69,7 +70,7 @@ void main() {
     expect(row, contains("'Completar serie'"));
     expect(row, contains("tooltip: 'Acciones de la serie'"));
     expect(row, contains('if (MediaQuery.sizeOf(context).width < 460'));
-    expect(row, contains("Text('Eliminar serie')"));
+    expect(row, contains("label: 'Eliminar serie'"));
     expect(row, isNot(contains("Text('Acciones')")));
     expect(src, contains('showRirColumn: settings.isRirEnabled'));
     expect(src, contains("Text('SERIE'"));

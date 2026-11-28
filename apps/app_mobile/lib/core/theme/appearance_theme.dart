@@ -63,6 +63,16 @@ class AppearanceTheme {
           side: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
         ),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: p.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ui.buttonRadius),
+          side: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+        ),
+        textStyle: readableText.bodyMedium,
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.surfaceHigh,
         shape: RoundedRectangleBorder(
@@ -91,6 +101,17 @@ class AppearanceTheme {
           borderRadius: BorderRadius.circular(ui.inputRadius),
           borderSide: BorderSide(color: p.surfaceBorder),
         ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ui.buttonRadius),
+        ),
+        side: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+        backgroundColor: p.surface,
+        selectedColor: p.primarySoft,
+        labelStyle: readableText.bodyMedium,
+        secondaryLabelStyle: readableText.bodyMedium?.copyWith(color: p.textPrimary),
+        checkmarkColor: p.textPrimary,
       ),
       dividerTheme: DividerThemeData(
         color: p.surfaceBorder,
