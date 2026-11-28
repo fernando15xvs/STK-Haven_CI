@@ -8,7 +8,21 @@ void main() {
     ).readAsStringSync();
     expect(source, contains("tooltip: 'Acciones de la serie'"));
     expect(source, contains("value: 'delete'"));
-    expect(source, contains("child: Text('Eliminar serie')"));
+    final rowStart = source.indexOf("tooltip: 'Acciones de la serie'");
+    final rowEnd = source.indexOf('if (MediaQuery.sizeOf(context).width < 460', rowStart);
+    expect(rowStart, greaterThanOrEqualTo(0));
+    expect(rowEnd, greaterThan(rowStart));
+    final menu = source.substring(rowStart, rowEnd);
+    expect(menu, matches(RegExp(
+      r"value: 'delete',\s*child: AppMenuLabel\(icon: Icons.delete_outline, label: 'Eliminar serie', destructive: true\)",
+    )));
+    expect(menu, matches(RegExp(
+      r"if \(outcome == 'delete'\)\s*\{\s*_confirmRemoveSet\(\);",
+    )));
+    expect(menu, contains('BoxConstraints(minWidth: 44, minHeight: 44)'));
+    final label = File('lib/core/theme/components/app_menu_label.dart').readAsStringSync();
+    expect(label, contains('semanticsLabel: label'));
+    expect(label, contains('destructive ? colors.error'));
     expect(source, contains('Future<void> _confirmRemoveSet()'));
     expect(source, contains('onLongPress: _confirmRemoveSet'));
     expect(source, contains('live.exercises[widget.exIndex].instanceId'));
