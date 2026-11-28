@@ -523,7 +523,16 @@ void main() {
     expect(scroller,findsNothing);
     expect(tester.getSize(plot).width,lessThanOrEqualTo(320));
     final zoom=find.byKey(const ValueKey('progress_exercise_chart_zoom'));
-    await tester.ensureVisible(zoom);
+    // Scroll the enclosing vertical list, then finish the layout before
+    // dispatching the actual tap. The session selector can move this button
+    // above the viewport when the chart is expanded.
+    await Scrollable.ensureVisible(
+      tester.element(zoom),
+      alignment: 0.25,
+      duration: Duration.zero,
+    );
+    await tester.pumpAndSettle();
+    expect(zoom.hitTestable(), findsOneWidget);
     await tester.tap(zoom);
     await tester.pumpAndSettle();
     await tester.ensureVisible(scroller);
@@ -534,7 +543,16 @@ void main() {
     tester.widget<DropdownButton<String>>(session).onChanged!('long-0');
     await tester.pumpAndSettle();
     expect(tester.widget<DropdownButton<String>>(session).value,'long-0');
-    await tester.ensureVisible(zoom);
+    // Scroll the enclosing vertical list, then finish the layout before
+    // dispatching the actual tap. The session selector can move this button
+    // above the viewport when the chart is expanded.
+    await Scrollable.ensureVisible(
+      tester.element(zoom),
+      alignment: 0.25,
+      duration: Duration.zero,
+    );
+    await tester.pumpAndSettle();
+    expect(zoom.hitTestable(), findsOneWidget);
     await tester.tap(zoom);
     await tester.pumpAndSettle();
     expect(scroller,findsNothing);
