@@ -56,9 +56,21 @@ void main() {
 
   test('B2 responsive library and cinema keep theme tokens and 200% controls', () {
     expect(page,contains('backgroundColor:colors.background,'));
-    // The redesigned library uses compact rows, not elevated nested cards;
-    // visual tokens, separators and readable media actions remain.
-    expect(page,contains('Divider(height: 1, color: colors.surfaceBorder)'));
+    // Each library entry has one shared surface and theme-owned spacing.
+    // Preserve compact, readable actions without hardcoded separators.
+    final start=page.indexOf('for (final track in tracks) ...[');
+    final end=page.indexOf('class _SilentVideoPreview',start);
+    expect(start,greaterThanOrEqualTo(0));
+    expect(end,greaterThan(start));
+    final library=page.substring(start,end);
+    expect(library,contains('PremiumCard(padding: EdgeInsets.zero, child: Semantics('));
+    expect(library,contains('SizedBox(height: ui.itemGap)'));
+    expect(library,contains('semanticsLabel: track.title'));
+    expect(library,contains("tooltip: 'Opciones de archivo'"));
+    expect(library,contains('onTap: () => unawaited(_playTrack(track, tracks))'));
+    expect(library.split('PremiumCard(').length-1,1);
+    final card=File('lib/core/theme/components/premium_card.dart').readAsStringSync();
+    expect(card,contains('AppCardSurface.decoration(context'));
     expect(page,contains('contentPadding: const EdgeInsets.symmetric('));
     expect(page,contains("ValueKey('motivation_secondary_filters')"));
     expect(page,contains("ValueKey('motivation_import_responsive_actions')"));
