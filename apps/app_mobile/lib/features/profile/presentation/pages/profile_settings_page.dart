@@ -47,7 +47,7 @@ class ProfileSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
+    final appearance = ref.watch(settingsProvider.select((s) => s.appearance));
     final faithEnabled = ref.watch(
       userExperienceProfileProvider.select(
         (profile) => profile.value?.faithEnabled ?? false,
@@ -73,21 +73,21 @@ class ProfileSettingsPage extends ConsumerWidget {
                   key: const ValueKey('settings_quick_light'),
                   avatar: const Icon(Icons.light_mode_outlined, size: 18),
                   label: const Text('Claro'),
-                  selected: settings.appearance.mode == AppThemeMode.light,
+                  selected: appearance.mode == AppThemeMode.light,
                   onSelected: (_) => _changeTheme(context, ref, AppThemeMode.light),
                 ),
                 ChoiceChip(
                   key: const ValueKey('settings_quick_dark'),
                   avatar: const Icon(Icons.dark_mode_outlined, size: 18),
                   label: const Text('Oscuro'),
-                  selected: settings.appearance.mode == AppThemeMode.dark,
+                  selected: appearance.mode == AppThemeMode.dark,
                   onSelected: (_) => _changeTheme(context, ref, AppThemeMode.dark),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             Text(
-              settings.appearance.mode == AppThemeMode.system
+              appearance.mode == AppThemeMode.system
                   ? 'Modo automático activo. Puedes cambiarlo en Aspecto.'
                   : 'Puedes activar el modo automático dentro de Aspecto.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -96,7 +96,7 @@ class ProfileSettingsPage extends ConsumerWidget {
             ),
             SizedBox(height: tokens.sectionGap),
             const SectionHeading(title: 'PREFERENCIAS'),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.itemGap),
             _SettingsGroup(entries: [
               _SettingsLink(
                 icon: Icons.palette_outlined,
@@ -119,7 +119,7 @@ class ProfileSettingsPage extends ConsumerWidget {
             ]),
             SizedBox(height: tokens.sectionGap),
             const SectionHeading(title: 'SERVICIOS Y PRIVACIDAD'),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.itemGap),
             _SettingsGroup(entries: [
               _SettingsLink(
                 icon: Icons.sports_outlined,
@@ -143,24 +143,19 @@ class ProfileSettingsPage extends ConsumerWidget {
             if (faithEnabled) ...[
               SizedBox(height: tokens.sectionGap),
               const SectionHeading(title: 'FE'),
-              const SizedBox(height: 10),
-              PremiumCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
+              SizedBox(height: tokens.itemGap),
+              _SettingsGroup(entries: [
                     _SettingsLink(
                       icon: Icons.bookmark_border_rounded,
                       title: 'Versículos favoritos',
                       subtitle: 'Tus versículos guardados',
                       onTap: () => _open(context, const FavoritesPage()),
                     ),
-                  ],
-                ),
-              ),
+              ]),
             ],
             SizedBox(height: tokens.sectionGap),
             const SectionHeading(title: 'APP'),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.itemGap),
             _SettingsGroup(entries: [
               _SettingsLink(
                 icon: Icons.devices_outlined,
@@ -221,7 +216,8 @@ class _SettingsLink extends StatelessWidget {
       contentPadding: EdgeInsets.symmetric(
         horizontal: AppUiTokens.of(context).cardPadding),
       leading: Icon(icon, color: colors.primary, size: 23),
-      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      title: Text(title, style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        fontWeight: FontWeight.w600)),
       subtitle: Text(subtitle,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
           color: colors.textSecondary,

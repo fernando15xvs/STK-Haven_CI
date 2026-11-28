@@ -18,8 +18,7 @@ class ProfileSectionCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final ui = AppUiTokens.of(context);
     return PremiumCard(
-      padding: EdgeInsets.fromLTRB(ui.cardPadding, ui.cardPadding - 2,
-          ui.cardPadding, AppSpacing.xs),
+      padding: ui.compactCardInsets,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -31,7 +30,7 @@ class ProfileSectionCard extends StatelessWidget {
                   fontVariations: const [FontVariation('wght', 700)],
                 ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: ui.itemGap),
           ...children,
         ],
       ),

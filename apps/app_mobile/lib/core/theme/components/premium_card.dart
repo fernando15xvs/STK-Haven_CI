@@ -36,7 +36,6 @@ class _PremiumCardState extends State<PremiumCard> {
   void _handleTapUp(TapUpDetails details) {
     if (widget.onTap != null) {
       setState(() => _isPressed = false);
-      widget.onTap!();
     }
   }
 
@@ -71,12 +70,16 @@ class _PremiumCardState extends State<PremiumCard> {
 
     if (widget.onTap == null) return content;
 
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
       onTapDown: _handleTapDown,
       onTapUp: _handleTapUp,
       onTapCancel: _handleTapCancel,
       child: content,
+      ),
     );
   }
 }

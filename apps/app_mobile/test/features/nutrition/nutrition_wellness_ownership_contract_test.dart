@@ -17,5 +17,10 @@ void main(){
     expect(settings,contains('HydrationReminderService.syncNextReminder('));
     expect(settings,contains('StepGoalReminderService.syncToday('));
     expect(settings,contains('widget.water&&restricted'));
+    final notifications=File('lib/features/profile/presentation/pages/notifications_settings_page.dart').readAsStringSync();
+    expect(notifications,contains('notifications_open_nutrition'));
+    expect(notifications,contains('NutritionIntelligencePageMobile()'));
+    expect(notifications,isNot(contains('HydrationReminderService.syncNextReminder(')));
+    expect(notifications,isNot(contains('StepGoalReminderService.syncToday(')));
   });
 }

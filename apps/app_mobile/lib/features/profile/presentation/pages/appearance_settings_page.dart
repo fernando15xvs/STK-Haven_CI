@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 
@@ -38,7 +39,8 @@ class _AppearanceSettingsPageState
 
   @override
   Widget build(BuildContext context) {
-    final appearance = ref.watch(settingsProvider).appearance;
+    final appearance = ref.watch(settingsProvider.select((s) => s.appearance));
+    final tokens = AppUiTokens.of(context);
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     const labels = {
@@ -75,15 +77,8 @@ class _AppearanceSettingsPageState
                 ),
               ),
               const SizedBox(height: 20),
-              Container(
-                padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
-                  border: Border.all(color: colors.surfaceBorder,
-                      width: AppUiTokens.of(context).borderWidth),
-                  boxShadow: colors.shadows,
-                ),
+              PremiumCard(
+                key: const ValueKey('appearance_card_preview'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -140,7 +135,7 @@ class _AppearanceSettingsPageState
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              SizedBox(height: tokens.sectionGap),
               Text('Modo de pantalla', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               Wrap(
@@ -171,7 +166,7 @@ class _AppearanceSettingsPageState
                 'Automático sigue el modo claro u oscuro de tu dispositivo.',
                 style: theme.textTheme.bodySmall,
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: tokens.sectionGap),
               Text('Color de acento', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               Wrap(
@@ -199,7 +194,7 @@ class _AppearanceSettingsPageState
                     ),
                 ],
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: tokens.sectionGap),
               Text('Estilo de interfaz', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
               Text(
@@ -226,7 +221,7 @@ class _AppearanceSettingsPageState
                     ),
                 ],
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: tokens.sectionGap),
               Text('Tipo de letra', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               Wrap(
@@ -249,7 +244,7 @@ class _AppearanceSettingsPageState
                     ),
                 ],
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: tokens.sectionGap),
               Text('Tamaño de letra', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               Wrap(
@@ -294,11 +289,11 @@ class _AppearanceSettingsPageState
                           )),
                 ),
               ],
-              const SizedBox(height: 24),
+              SizedBox(height: tokens.sectionGap),
               Text('Acabado', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
-              Card(
-                margin: EdgeInsets.zero,
+              PremiumCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     SwitchListTile.adaptive(

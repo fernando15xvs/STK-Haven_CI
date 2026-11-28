@@ -1,5 +1,4 @@
 import 'package:core/domain/models/user_experience_profile.dart';
-import 'package:core/domain/models/gamification_state.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:flutter/material.dart';
@@ -25,13 +24,12 @@ class ProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userExperienceProfileProvider).value;
-    final gamification = ref.watch(gamificationProvider);
     final tokens = AppUiTokens.of(context);
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.symmetric(horizontal: tokens.pageHorizontalPadding),
+          padding: tokens.pageInsets(top: 0, bottom: 0),
           children: [
             Align(alignment: Alignment.centerRight, child: IconButton(
               key: const ValueKey('profile_open_settings'), tooltip: 'Ajustes',
@@ -57,7 +55,7 @@ class ProfilePage extends ConsumerWidget {
                     Text('Puedes completar solo lo que falte. Tus rutinas, '
                         'respuestas anteriores y cuenta se conservan.',
                         style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 8),
+                    SizedBox(height: tokens.itemGap),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -94,19 +92,19 @@ class ProfilePage extends ConsumerWidget {
             SizedBox(height: tokens.sectionGap),
             if (profile?.optionalDemographicsConsented == true) ...[
               const SectionHeading(title: 'DATOS PERSONALES'),
-              const SizedBox(height: 8),
+              SizedBox(height: tokens.itemGap),
               PremiumCard(child: _ProfileFacts(profile: profile, personalOnly: true)),
               SizedBox(height: tokens.sectionGap),
             ],
             const SectionHeading(title: 'PREFERENCIAS DE ENTRENAMIENTO'),
-            const SizedBox(height: 8),
+            SizedBox(height: tokens.itemGap),
             PremiumCard(child: _ProfileFacts(profile: profile)),
             SizedBox(height: tokens.sectionGap),
             const SectionHeading(title: 'RECONOCIMIENTOS'),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.itemGap),
             PremiumCard(
               onTap: () => _open(context, const AchievementsPage()),
-              child: _LevelSummary(gamification: gamification),
+              child: const _LevelSummary(),
             ),
 
             SizedBox(height: tokens.sectionGap + 24),
@@ -155,6 +153,7 @@ class _ProfileFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final tokens = AppUiTokens.of(context);
     final personal = profile;
     final birthDate = personal?.dateOfBirth;
     final gender = switch (personal?.genderIdentity) {
@@ -186,9 +185,9 @@ class _ProfileFacts extends StatelessWidget {
       children: [
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: tokens.itemGap),
             Divider(height: 1, color: colors.surfaceBorder),
-            const SizedBox(height: 8),
+            SizedBox(height: tokens.itemGap),
           ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,15 +214,16 @@ class _ProfileFacts extends StatelessWidget {
   }
 }
 
-class _LevelSummary extends StatelessWidget {
-  const _LevelSummary({required this.gamification});
-  final GamificationState gamification;
+class _LevelSummary extends ConsumerWidget {
+  const _LevelSummary();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = AppColors.of(context);
-    final unlocked = gamification.achievements
-        .where((a) => a.isUnlocked).length;
+    final (level, xp, unlocked) = ref.watch(gamificationProvider.select(
+      (state) => (state.level, state.xp,
+          state.achievements.where((a) => a.isUnlocked).length),
+    ));
     return Row(
       children: [
         Icon(Icons.emoji_events_outlined, color: colors.gold, size: 34),
@@ -232,10 +232,10 @@ class _LevelSummary extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Nivel ${gamification.level}',
+              Text('Nivel $level',
                 style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text('${gamification.xp} XP · $unlocked medallas desbloqueadas',
+              Text('$xp XP · $unlocked medallas desbloqueadas',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: colors.textSecondary)),
             ],

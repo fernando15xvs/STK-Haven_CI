@@ -1,14 +1,14 @@
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/features/nutrition/presentation/pages/nutrition_intelligence_page_mobile.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/measurement_reminder_controls.dart';
-import 'package:core/core/services/hydration_reminder_service.dart';
 import 'package:core/core/services/workout_notification_service.dart';
 import 'package:gym_tracker/features/faith/presentation/verse_notification_settings_page.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
-import 'package:core/core/services/step_goal_reminder_service.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/personal_reminder_page.dart';
-import 'package:core/domain/models/step_goal_preferences.dart';
 import 'package:core/features/home/application/hydration_provider.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
@@ -23,10 +23,9 @@ class NotificationsSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final tokens = AppUiTokens.of(context);
     final settingsNotifier = ref.read(settingsProvider.notifier);
-    final hydration = ref.watch(hydrationProvider);
     final hydrationPrefs = ref.watch(hydrationPreferencesProvider);
-    final stepState = ref.watch(dailyStepsProvider);
     final stepPrefs = ref.watch(stepGoalPreferencesProvider);
     final faithEnabled = ref.watch(
       userExperienceProfileProvider.select(
@@ -37,7 +36,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Notificaciones')),
       body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+        padding: SecondaryScreenInsets.scrollPadding(context, tokens.pageInsets()),
         children: [
           ProfileSectionCard(
             title: 'Mensajes personales',
@@ -59,7 +58,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
             title: 'Entrenamiento',
             children: [
@@ -158,7 +157,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ],
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
             title: 'Medidas corporales',
             children: [
@@ -167,155 +166,46 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
-            title: 'Hidratación',
+            title: 'Bienestar',
             children: [
-              SwitchListTile.adaptive(
+              ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Recordarme si falta agua'),
+                leading: const Icon(Icons.water_drop_outlined),
+                title: const Text('Hidratación'),
                 subtitle: Text(
-                  'Meta actual: ${hydrationPrefs.targetMl} ml · '
-                  'aviso a las ${hydrationPrefs.reminderHour.toString().padLeft(2, '0')}:00.',
+                  'Meta: ${hydrationPrefs.targetMl} ml · '
+                  '${hydrationPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
                 ),
-                value: !kIsWeb && hydrationPrefs.reminderEnabled,
-                onChanged: kIsWeb
-                    ? null
-                    : (enabled) async {
-                        final notifier = ref.read(
-                          hydrationPreferencesProvider.notifier,
-                        );
-                        await notifier.setReminderEnabled(enabled);
-                        final updated = ref.read(hydrationPreferencesProvider);
-                        final granted =
-                            await HydrationReminderService.syncNextReminder(
-                              enabled: updated.reminderEnabled,
-                              currentMl: hydration.waterMl,
-                              targetMl: updated.targetMl,
-                              reminderHour: updated.reminderHour,
-                              requestPermissionIfNeeded: enabled,
-                            );
-                        if (enabled && !granted) {
-                          await notifier.setReminderEnabled(false);
-                          if (context.mounted) {
-                            _showPermissionMessage(context);
-                          }
-                        }
-                      },
               ),
-              if (!kIsWeb) ...[
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.schedule_outlined),
-                  title: const Text('Hora del aviso'),
-                  subtitle: Text(
-                    '${hydrationPrefs.reminderHour.toString().padLeft(2, '0')}:00',
-                  ),
-                  trailing: DropdownButton<int>(
-                    value: hydrationPrefs.reminderHour,
-                    items: const [12, 15, 18, 20, 22]
-                        .map(
-                          (hour) => DropdownMenuItem(
-                            value: hour,
-                            child: Text(
-                              '${hour.toString().padLeft(2, '0')}:00',
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                    onChanged: (hour) async {
-                      if (hour == null) return;
-                      final notifier = ref.read(
-                        hydrationPreferencesProvider.notifier,
-                      );
-                      await notifier.setReminderHour(hour);
-                      final updated = ref.read(hydrationPreferencesProvider);
-                      await HydrationReminderService.syncNextReminder(
-                        enabled: updated.reminderEnabled,
-                        currentMl: hydration.waterMl,
-                        targetMl: updated.targetMl,
-                        reminderHour: updated.reminderHour,
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 14),
-          ProfileSectionCard(
-            title: 'Pasos',
-            children: [
-              SwitchListTile.adaptive(
+              const Divider(height: 1),
+              ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Avisarme si falta completar la meta'),
-                subtitle: Text('Meta actual: ${stepPrefs.targetSteps} pasos.'),
-                value: !kIsWeb && stepPrefs.reminderEnabled,
-                onChanged: kIsWeb
-                    ? null
-                    : (enabled) async {
-                        final notifier = ref.read(
-                          stepGoalPreferencesProvider.notifier,
-                        );
-                        await notifier.setReminderEnabled(enabled);
-                        final updated = ref.read(stepGoalPreferencesProvider);
-                        final granted = await StepGoalReminderService.syncToday(
-                          preferences: updated,
-                          currentSteps: stepState.steps,
-                          lastSyncedAt: stepState.lastSyncedAt,
-                          requestPermissionIfNeeded: enabled,
-                        );
-                        if (enabled && !granted) {
-                          await notifier.setReminderEnabled(false);
-                          if (context.mounted) {
-                            _showPermissionMessage(context);
-                          }
-                        }
-                      },
+                leading: const Icon(Icons.directions_walk_outlined),
+                title: const Text('Pasos'),
+                subtitle: Text(
+                  'Meta: ${stepPrefs.targetSteps} pasos · '
+                  '${stepPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
+                ),
               ),
-              if (!kIsWeb && stepPrefs.reminderEnabled) ...[
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.notifications_active_outlined),
-                  title: const Text('Frecuencia'),
-                  subtitle: Text(
-                    stepPrefs.reminderCadence == StepReminderCadence.balanced
-                        ? 'Inteligente: máximo dos avisos (17:30 y 20:30).'
-                        : 'Suave: un aviso a las 20:00.',
-                  ),
-                  trailing: DropdownButton<StepReminderCadence>(
-                    value: stepPrefs.reminderCadence,
-                    items: const [
-                      DropdownMenuItem(
-                        value: StepReminderCadence.balanced,
-                        child: Text('Inteligente'),
-                      ),
-                      DropdownMenuItem(
-                        value: StepReminderCadence.gentle,
-                        child: Text('Suave'),
-                      ),
-                    ],
-                    onChanged: (cadence) async {
-                      if (cadence == null) return;
-                      final notifier = ref.read(
-                        stepGoalPreferencesProvider.notifier,
-                      );
-                      await notifier.setReminderCadence(cadence);
-                      await StepGoalReminderService.syncToday(
-                        preferences: ref.read(stepGoalPreferencesProvider),
-                        currentSteps: stepState.steps,
-                        lastSyncedAt: stepState.lastSyncedAt,
-                      );
-                    },
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('notifications_open_nutrition'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Configurar en Nutrición'),
+                subtitle: const Text('Metas, horarios y recordatorios de agua y pasos.'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const NutritionIntelligencePageMobile(),
                   ),
                 ),
-              ],
+              ),
             ],
           ),
           if (faithEnabled) ...[
-            const SizedBox(height: 14),
+            SizedBox(height: tokens.sectionGap),
             ProfileSectionCard(
               title: 'Versículos',
               children: [
@@ -339,14 +229,11 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ],
             ),
           ],
-          const SizedBox(height: 14),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'STK Haven usa recordatorios locales del dispositivo. '
-                'La hora se interpreta en la zona horaria actual del teléfono.',
-              ),
+          SizedBox(height: tokens.sectionGap),
+          const PremiumCard(
+            child: Text(
+              'STK Haven usa recordatorios locales del dispositivo. '
+              'La hora se interpreta en la zona horaria actual del teléfono.',
             ),
           ),
         ],

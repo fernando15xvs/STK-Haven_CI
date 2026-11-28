@@ -1,3 +1,5 @@
+import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/faith/data/bible_public_domain_source.dart';
@@ -12,14 +14,15 @@ class PlatformSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final tokens = AppUiTokens.of(context);
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('App y dispositivo')),
       body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+        padding: SecondaryScreenInsets.scrollPadding(context, tokens.pageInsets()),
         children: [
-          _SectionCard(
+          ProfileSectionCard(
             title: 'Rendimiento y accesibilidad',
             children: [
               ListTile(
@@ -36,7 +39,9 @@ class PlatformSettingsPage extends ConsumerWidget {
                       'Reduce animaciones y coste gráfico antes de reducir funcionalidad.',
                   },
                 ),
-                trailing: DropdownButton<PerformanceMode>(
+              ),
+              DropdownButton<PerformanceMode>(
+                  isExpanded: true,
                   value: settings.performanceMode,
                   items: PerformanceMode.values
                       .map(
@@ -49,7 +54,6 @@ class PlatformSettingsPage extends ConsumerWidget {
                   onChanged: (value) {
                     if (value != null) notifier.setPerformanceMode(value);
                   },
-                ),
               ),
               const Divider(height: 1),
               SwitchListTile.adaptive(
@@ -72,8 +76,8 @@ class PlatformSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _SectionCard(
+          SizedBox(height: tokens.sectionGap),
+          ProfileSectionCard(
             title: 'Funciones del dispositivo',
             children: [
               ListTile(
@@ -97,8 +101,8 @@ class PlatformSettingsPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _SectionCard(
+          SizedBox(height: tokens.sectionGap),
+          ProfileSectionCard(
             title: 'Acerca de',
             children: [
               ListTile(
@@ -153,31 +157,3 @@ class PlatformSettingsPage extends ConsumerWidget {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-}

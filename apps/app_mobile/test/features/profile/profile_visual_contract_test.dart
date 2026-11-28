@@ -54,6 +54,25 @@ void main() {
     expect(badges, isNot(contains('Colors.amber')));
     expect(badges, contains('colors.gold'));
   });
+  test('Profile settings share surfaces and adaptive density', () {
+    final root = 'lib/features/profile/presentation/';
+    final appearance = File('${root}pages/appearance_settings_page.dart').readAsStringSync();
+    final device = File('${root}widgets/platform_settings_page.dart').readAsStringSync();
+    final section = File('${root}widgets/profile_section_card.dart').readAsStringSync();
+    expect(appearance, contains("ValueKey('appearance_card_preview')"));
+    expect(appearance, isNot(contains('boxShadow: colors.shadows')));
+    expect(device, contains('ProfileSectionCard('));
+    expect(device, isNot(contains('class _SectionCard')));
+    expect(device, contains('isExpanded: true'));
+    expect(section, contains('ui.compactCardInsets'));
+    expect(section, contains('ui.itemGap'));
+    final profile = File('${root}pages/profile_page.dart').readAsStringSync();
+    expect(profile, contains('gamificationProvider.select('));
+    final card = File('lib/core/theme/components/premium_card.dart').readAsStringSync();
+    expect(card, contains('onTap: widget.onTap'));
+    expect(card, contains('button: true'));
+  });
+
   test('Reduce Motion is configured once and Appearance has no fake button', () {
     final appearance = File(
       'lib/features/profile/presentation/pages/appearance_settings_page.dart',

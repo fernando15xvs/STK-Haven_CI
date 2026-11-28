@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
@@ -14,12 +15,13 @@ class TrainingPreferencesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final tokens = AppUiTokens.of(context);
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Entrenamiento y unidades')),
       body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+        padding: SecondaryScreenInsets.scrollPadding(context, tokens.pageInsets()),
         children: [
           ProfileSectionCard(
             title: 'Unidades y progresión',
@@ -90,7 +92,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
             title: 'Registro y memoria',
             children: [
@@ -115,7 +117,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
             title: 'Descanso y feedback',
             children: [
@@ -185,7 +187,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
             title: 'Unilateral Pro · predeterminados',
             children: [
