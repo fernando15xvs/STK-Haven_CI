@@ -127,12 +127,12 @@ void main() {
       expect(find.byKey(const Key('map_front_leftForearm')),findsNothing);
       expect(find.byKey(const Key('map_front_rightArm')),findsOneWidget);
       expect(find.byKey(const Key('measure_chip_leftCalf')),findsNothing);
-      expect(find.text('101.0 cm'),findsWidgets);
+      expect(find.text('101,0 cm'),findsWidgets);
       await tester.ensureVisible(find.byKey(const Key('measure_chip_chest')));
       await tester.tap(find.byKey(const Key('measure_chip_chest')));
       await tester.pumpAndSettle();
       expect(find.byType(MeasurementMuscleDetailPage),findsOneWidget);
-      expect(find.text('101.0 cm'),findsWidgets);
+      expect(find.text('101,0 cm'),findsWidgets);
       expect(find.byKey(const Key('measurement_detail_chart')),findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -154,8 +154,8 @@ void main() {
       await tester.tap(find.byKey(const Key('measure_chip_rightCalf')));
       await tester.pumpAndSettle();
       expect(selected,MeasurementMetric.rightCalf);
-      expect(find.text('38.0 cm'),findsWidgets);
-      expect(find.text('35.0 cm'),findsWidgets);
+      expect(find.text('38,0 cm'),findsWidgets);
+      expect(find.text('35,0 cm'),findsWidgets);
       expect(find.text('Medida anterior'), findsOneWidget);
       expect(find.text('Cambio vs. anterior'), findsOneWidget);
       expect(tester.takeException(),isNull);

@@ -148,7 +148,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('muscle_inactive_toggle')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Tríceps'), 120);
-    expect(find.textContaining('Indirecto estimado: 0.5'), findsWidgets);
+    expect(find.textContaining('Indirecto estimado: 0,5'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Piernas'), 120);
     expect(find.text('Piernas'), findsOneWidget);
     // The shared provider updates the same compact selector and metrics.
@@ -294,7 +294,7 @@ void main() {
                 expect(tester.getTopLeft(totals[1]).dy,
                     greaterThan(tester.getTopLeft(totals[0]).dy));
               }
-              if (width == 430 && scale == 1.0) {
+              if (width >= 375 && scale == 1.0) {
                 // Three columns must fit inside the card padding.
                 final firstTop = tester.getTopLeft(totals.first).dy;
                 expect(tester.getTopLeft(totals[1]).dy, firstTop);
@@ -305,7 +305,7 @@ void main() {
               expect(find.bySemanticsLabel(
                   RegExp(r'^Trabajados: \d+$')), findsOneWidget);
               expect(find.bySemanticsLabel(
-                  RegExp(r'^Sin actividad: \d+$')), findsOneWidget);
+                  RegExp(r'^Sin trabajo directo: \d+$')), findsOneWidget);
               expect(
                 AppColors.contrast(colors.textSecondary, colors.surface),
                 greaterThanOrEqualTo(4.5),

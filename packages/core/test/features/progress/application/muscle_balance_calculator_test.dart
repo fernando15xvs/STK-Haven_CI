@@ -160,17 +160,33 @@ void main() {
     expect(report.recentWeekStart, DateTime(2026, 10, 5));
   });
 
-  test('planning uses only observed sessions and current routine template', () {
+  test('saved slots are independent of the current routine template', () {
     final report = calculate();
     expect(report.sessionsWithComparablePlan, 3);
-    expect(muscle(report, 'Pecho').plannedSetsInPerformedSessions, 9);
+    expect(muscle(report, 'Pecho').plannedSetsInPerformedSessions, 6);
     expect(muscle(report, 'Pecho').completedSetsInPlannedExercises, 5);
-    expect(muscle(report, 'Bíceps').plannedSetsInPerformedSessions, 6);
+    expect(muscle(report, 'Bíceps').plannedSetsInPerformedSessions, 2);
     expect(muscle(report, 'Bíceps').completedSetsInPlannedExercises, 1);
     expect(muscle(report, 'Piernas').plannedSetsInPerformedSessions, isNull);
-    expect(calculate(routines: []).sessionsWithComparablePlan, 0);
-    expect(muscle(calculate(routines: []), 'Pecho')
-        .plannedSetsInPerformedSessions, isNull);
+    final deleted=calculate(routines: []);
+    expect(deleted.sessionsWithComparablePlan, 3);
+    expect(muscle(deleted,'Pecho').plannedSetsInPerformedSessions,6);
+    final edited=calculate(routines:[routine.copyWith(exercises:[])]);
+    expect(muscle(edited,'Pecho').plannedSetsInPerformedSessions,6);
+    expect(muscle(edited,'Pecho').completedSetsInPlannedExercises,5);
+  });
+
+  test('zero-rep and pending slots do not inflate effective work', () {
+    final report=calculate(sessions:[session(id:'mixed',date:now,pressSets:[
+      work, const WorkoutSet(weight:60,reps:0,completed:true), incomplete,
+    ])]);
+    expect(muscle(report,'Pecho').directSets,1);
+    expect(muscle(report,'Pecho').plannedSetsInPerformedSessions,3);
+    expect(muscle(report,'Pecho').completedSetsInPlannedExercises,1);
+    expect(muscle(report,'Tríceps').estimatedSecondarySets,0.5);
+    final empty=calculate(sessions:[session(id:'empty',date:now,pressSets:[incomplete])]);
+    expect(empty.sessionsWithComparablePlan,0);
+    expect(empty.totalDirectSets,0);
   });
 
   test('empty period keeps catalog groups; future sessions are ignored', () {
@@ -202,6 +218,19 @@ void main() {
     expect(muscle(sameDay, 'Pecho').directSets, 2);
     expect(muscle(sameDay, 'Pecho').trainingDays, 1);
     expect(muscle(sameDay, 'Pecho').recentFullWeekDays, 1);
+  });
+
+  test('unclassified recorded sets remain visible and match summary total',(){
+    final report=calculate(sessions:[WorkoutSession(
+      id:'missing',routineNameSnapshot:'Legacy',startedAt:now,
+      finishedAt:now,durationSeconds:0,exercises:const [
+        WorkoutExercise(exerciseId:'deleted',exerciseNameSnapshot:'Antiguo',
+          muscleGroupSnapshot:'',sets:[work]),
+      ])]);
+    final unknown=muscle(report,'Sin clasificación');
+    expect(unknown.canonicalGroupId,isNull);
+    expect(unknown.directSets,1);
+    expect(report.totalDirectSets,1);
   });
 
   test('historical primary snapshot survives catalog changes', () {

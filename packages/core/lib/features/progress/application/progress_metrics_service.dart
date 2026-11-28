@@ -9,16 +9,12 @@ import 'package:core/features/workout/application/providers/personal_record_prov
 /// exercise, not merely an imported or empty historical row. A partially
 /// finalized workout qualifies once work exists, without granting completion
 /// rewards or changing its persisted state. Bodyweight work (0 kg) qualifies.
-bool hasRecordedTrainingActivity(WorkoutSession session) {
-  return session.exercises.any(
-    (exercise) => exercise.sets.any(
-      (set) =>
-          set.setType == WorkoutSetType.working &&
-          set.completed &&
-          set.performanceReps > 0,
-    ),
-  );
-}
+bool isRecordedWorkingSet(WorkoutSet set) =>
+    set.setType == WorkoutSetType.working &&
+    set.completed && set.performanceReps > 0;
+
+bool hasRecordedTrainingActivity(WorkoutSession session) =>
+    session.exercises.any((exercise) => exercise.sets.any(isRecordedWorkingSet));
 
 /// A calendar day can include records up to the observation instant, not
 /// later today. Preserves the historical row while excluding future-dated
@@ -302,7 +298,7 @@ DashboardMetrics calculateDashboardMetrics(
     double sessionVolume = 0;
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
-        if (set.completed && set.setType == WorkoutSetType.working && set.performanceReps > 0) {
+        if (isRecordedWorkingSet(set)) {
           totalSets++;
           sessionVolume += set.performedVolume;
         }
@@ -325,7 +321,7 @@ DashboardMetrics calculateDashboardMetrics(
   for (final session in previousPeriodSessions) {
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
-        if (set.completed && set.setType == WorkoutSetType.working && set.performanceReps > 0) {
+        if (isRecordedWorkingSet(set)) {
           previousTotalVolume += set.performedVolume;
         }
       }

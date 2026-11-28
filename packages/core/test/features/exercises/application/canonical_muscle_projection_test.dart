@@ -155,7 +155,7 @@ void main() {
     expect(shoulders.directSets, 2);
     expect(shoulders.trainingDays, 1);
     expect(shoulders.estimatedSecondarySets, 0);
-    expect(shoulders.plannedSetsInPerformedSessions, 5);
+    expect(shoulders.plannedSetsInPerformedSessions, 2);
     expect(shoulders.completedSetsInPlannedExercises, 2);
     expect(report.totalDirectSets, 2);
     expect(report.groups.where((e) => e.canonicalGroupId == 'mg_triceps')

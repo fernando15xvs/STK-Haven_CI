@@ -1,6 +1,8 @@
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/body_measurement.dart';
+import 'package:core/features/progress/domain/body_measurement_history.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -20,46 +22,25 @@ class MeasurementSummaryData {
   const MeasurementSummaryData._();
 
   static SummaryObservation? latest(
-    Iterable<BodyMeasurement> measurements,
-    double? Function(BodyMeasurement) valueOf,
-  ) {
-    final entries = <({DateTime date, double value})>[
-      for (final measurement in measurements)
-        if (valueOf(measurement) case final double v
-            when v.isFinite && v > 0)
-          (date: measurement.date, value: v),
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    Iterable<BodyMeasurement> measurements, BodyValueSelector valueOf,
+    {BodyValueValidator? valid},
+  ) => fromHistory(BodyMeasurementHistory(measurements),valueOf,valid:valid);
 
-    if (entries.isEmpty) return null;
-    final current = entries.first;
-    double? previous;
-    for (final entry in entries.skip(1)) {
-      if (entry.date.isBefore(current.date)) {
-        previous = entry.value;
-        break;
-      }
-    }
-    return SummaryObservation(current.value, current.date, previous);
+  static SummaryObservation? fromHistory(BodyMeasurementHistory history,
+      BodyValueSelector valueOf,{BodyValueValidator? valid}) {
+    final value=history.latest(valueOf,valid:valid);
+    return value==null?null:SummaryObservation(value.latest.value,
+      value.latest.date,value.previous?.value);
   }
 
   static SummaryObservation? weight(Iterable<BodyMeasurement> values) =>
       latest(values, (m) => m.weightKg);
   static SummaryObservation? fat(Iterable<BodyMeasurement> values) =>
-      latest(values, (m) => m.bodyFatPercentage);
+      latest(values, (m) => m.bodyFatPercentage,valid:BodyMeasurementHistory.bodyFat);
   static SummaryObservation? height(Iterable<BodyMeasurement> values) =>
       latest(values, (m) => m.heightCm);
-
-  /// Compute the ratio only from a single recording, never by joining a
-  /// waist from one date to hips from a different date.
   static SummaryObservation? waistHipRatio(Iterable<BodyMeasurement> values) =>
-      latest(values, (m) {
-        final waist = m.waistCm, hips = m.hipsCm;
-        if (waist == null || hips == null || !waist.isFinite ||
-            !hips.isFinite || waist <= 0 || hips <= 0) {
-          return null;
-        }
-        return waist / hips;
-      });
+      latest(values, BodyMeasurementHistory.waistHipRatio);
 }
 
 /// Reference-style dashboard beneath the front/back muscle figure.
@@ -77,28 +58,28 @@ class BodyMeasurementSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final weight = MeasurementSummaryData.weight(measurements);
-    final fat = MeasurementSummaryData.fat(measurements);
-    final ratio = MeasurementSummaryData.waistHipRatio(measurements);
-    final height = MeasurementSummaryData.height(measurements);
+    final history=BodyMeasurementHistory(measurements);
+    final weight=MeasurementSummaryData.fromHistory(history,(m)=>m.weightKg);
+    final fat=MeasurementSummaryData.fromHistory(history,(m)=>m.bodyFatPercentage,
+      valid:BodyMeasurementHistory.bodyFat);
+    final ratio=MeasurementSummaryData.fromHistory(history,BodyMeasurementHistory.waistHipRatio);
+    final height=MeasurementSummaryData.fromHistory(history,(m)=>m.heightCm);
 
     String weightValue(SummaryObservation? v) => v == null
         ? '—'
         : WeightConverter.displayWeight(v.value, weightUnit)
-            .toStringAsFixed(1);
-    String change(SummaryObservation? v, {double Function(double)? convert}) {
+            .toStringAsFixed(1).replaceAll('.', ',');
+    String change(SummaryObservation? v, {double Function(double)? convert, required String unit}) {
       if (v?.difference == null) return 'Sin comparación';
       final delta = convert == null ? v!.difference! : convert(v!.difference!);
-      if (delta == 0) return 'Sin cambio';
-      return '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)}';
+      if (delta.abs()<0.05) return 'Sin cambio';
+      return '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1).replaceAll('.', ',')} $unit';
     }
 
-    return Card(
+    return PremiumCard(
       key: const Key('measurement_summary'),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Column(
+      padding: AppUiTokens.of(context).compactCardInsets,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
@@ -109,12 +90,11 @@ class BodyMeasurementSummary extends StatelessWidget {
             ]),
             const SizedBox(height: AppSpacing.sm),
             LayoutBuilder(builder: (context, constraints) {
-              final tileWidth = (constraints.maxWidth - AppSpacing.sm) / 2;
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  SizedBox(width: tileWidth, child: _SummaryTile(
+              final gap = AppSpacing.sm;
+              final scale=MediaQuery.textScalerOf(context).scale(14)/14;
+              final columns=constraints.maxWidth >= 236*scale ? 2 : 1;
+              final tiles = <Widget>[
+                  _SummaryTile(
                     testKey: 'summary_weight',
                     icon: Icons.monitor_weight_outlined,
                     title: 'Peso',
@@ -124,44 +104,57 @@ class BodyMeasurementSummary extends StatelessWidget {
                       ? 'Sin registro'
                       : weight.difference == null
                           ? 'Sin comparación'
-                          : '${change(weight,
-                                convert: (v) => WeightConverter.displayWeight(v, weightUnit))} ${weightUnit.label}',
+                          : change(weight,unit:weightUnit.label,
+                                convert: (v) => WeightConverter.displayWeight(v, weightUnit)),
                     colors: colors,
-                  )),
-                  SizedBox(width: tileWidth, child: _SummaryTile(
+                  ),
+                  _SummaryTile(
                     testKey: 'summary_fat',
                     icon: Icons.percent_rounded,
                     title: 'Grasa corporal',
-                    value: fat == null ? '—' : fat.value.toStringAsFixed(1),
+                    value: fat == null ? '—' : fat.value.toStringAsFixed(1).replaceAll('.', ','),
                     suffix: fat == null ? '' : '%',
                     supporting: fat == null ? 'Sin registro'
                       : fat.difference == null
                           ? 'Sin comparación'
-                          : '${change(fat)} puntos',
+                          : change(fat,unit:'puntos'),
                     colors: colors,
-                  )),
-                  SizedBox(width: tileWidth, child: _SummaryTile(
+                  ),
+                  _SummaryTile(
                     testKey: 'summary_waist_hip',
                     icon: Icons.accessibility_new_rounded,
                     title: 'Cintura / cadera',
-                    value: ratio == null ? '—' : ratio.value.toStringAsFixed(2),
+                    value: ratio == null ? '—' : ratio.value.toStringAsFixed(2).replaceAll('.', ','),
                     suffix: '',
                     supporting: ratio == null
                         ? 'Registra ambas juntas' : 'Misma fecha',
                     colors: colors,
-                  )),
-                  SizedBox(width: tileWidth, child: _SummaryTile(
+                  ),
+                  _SummaryTile(
                     testKey: 'summary_height',
                     icon: Icons.height_rounded,
                     title: 'Altura',
-                    value: height == null ? '—' : height.value.toStringAsFixed(1),
+                    value: height == null ? '—' : height.value.toStringAsFixed(1).replaceAll('.', ','),
                     suffix: height == null ? '' : 'cm',
                     supporting: height == null
                       ? 'Agrégala en Nueva medida' : 'Última altura registrada',
                     colors: colors,
+                  ),
+                ];
+              return Column(children:[
+                for(var i=0;i<tiles.length;i+=columns)...[
+                  if(i>0)SizedBox(height:gap),
+                  IntrinsicHeight(child:Row(
+                    crossAxisAlignment:CrossAxisAlignment.stretch,
+                    children:[
+                      for(var j=i;j<i+columns && j<tiles.length;j++)...[
+                        if(j>i)SizedBox(width:gap),
+                        Expanded(child:tiles[j]),
+                      ],
+                    ],
                   )),
                 ],
-              );
+              ]);
             }),
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -172,7 +165,6 @@ class BodyMeasurementSummary extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -197,17 +189,7 @@ class _SummaryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A fixed 119px tile clipped values and supporting labels with large text.
-    // Grow both columns equally and let long labels wrap instead of shrinking.
-    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-        .clamp(1.0, 2.0).toDouble();
-    // Show more of the anatomy on the same screen while allowing each
-    // summary metric to grow when the OS requests a larger font.
-    // Preserve readable title and value at 200% without a fixed-height
-    // support line crowding them; its details remain in Semantics.
-    // Leave space for two-line labels; Flutter measures their baselines
-    // differently at 320dp and in OLED, so retain an 8dp safety margin.
-    final tileHeight = 144.0 + 60.0 * (scale - 1.0);
+    // Equal-height rows grow naturally with the selected text size.
     final spokenValue = value == '—'
         ? 'Sin registro'
         : '$value${suffix.isEmpty ? '' : ' $suffix'}';
@@ -217,11 +199,10 @@ class _SummaryTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: Container(
           key: Key(testKey),
-          height: tileHeight,
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: EdgeInsets.all(AppUiTokens.of(context).compactPadding.clamp(8.0,12.0).toDouble()),
           decoration: BoxDecoration(
             color: colors.surfaceHigh,
-            borderRadius: AppRadius.md_,
+            borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius),
             border: Border.all(color: colors.surfaceBorder),
           ),
           child: Column(
@@ -231,8 +212,6 @@ class _SummaryTile extends StatelessWidget {
             Icon(icon, color: colors.primary, size: 18),
             const SizedBox(width: AppSpacing.xxs),
             Expanded(child: Text(title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: AppTypography.labelMedium.copyWith(
                 color: colors.textSecondary),
             )),
@@ -240,24 +219,15 @@ class _SummaryTile extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             '$value${suffix.isEmpty ? '' : ' $suffix'}',
-            maxLines: 2,
             softWrap: true,
-            overflow: TextOverflow.ellipsis,
             style: AppTypography.monoLarge.copyWith(
               color: colors.textPrimary,
             ),
           ),
-          if (scale <= 1.25) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              supporting,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.labelSmall.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
-          ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(supporting,style:AppTypography.labelSmall.copyWith(
+            color:colors.textSecondary)),
+
         ],
       ),
     ),

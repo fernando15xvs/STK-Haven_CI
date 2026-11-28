@@ -1,4 +1,5 @@
 import 'package:core/domain/models/body_measurement.dart';
+import 'body_measurement_history.dart';
 
 enum MeasurementMetric {
   weight('Peso', 'kg'),
@@ -52,11 +53,11 @@ class MeasurementProgress {
   MeasurementProgress(
     Iterable<BodyMeasurement> measurements,
     MeasurementMetric metric,
-  ) : points = [
-        for (final m in measurements)
-          if (metric.value(m) case final double v when v.isFinite && v > 0)
-            MeasurementPoint(m.date, v),
-      ]..sort((a, b) => a.date.compareTo(b.date));
+  ) : points = List.unmodifiable(
+        BodyMeasurementHistory(measurements).observations(metric.value,
+          valid: metric == MeasurementMetric.bodyFat ? BodyMeasurementHistory.bodyFat : null)
+        .map((value) => MeasurementPoint(value.date,value.value)),
+      );
   bool get canCompare =>
       points.length >= 2 && points.last.date.isAfter(points.first.date);
   double? get change =>

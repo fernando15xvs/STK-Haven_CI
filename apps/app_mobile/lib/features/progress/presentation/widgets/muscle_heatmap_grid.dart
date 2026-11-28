@@ -2,12 +2,12 @@ import 'package:core/features/exercises/application/providers/exercise_provider.
 import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
 import 'package:core/features/progress/application/muscle_balance_calculator.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
-import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/compact_progress_period_selector.dart';
 
 /// Kept under the historical name for navigation/backup compatibility.
@@ -27,13 +27,11 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
   Widget build(BuildContext context) {
     final history = ref.watch(workoutHistoryProvider);
     final exercises = ref.watch(exerciseListProvider);
-    final routines = ref.watch(routineListProvider);
     final period = ref.watch(timeFilterProvider);
     final now = ref.watch(progressObservationClockProvider);
     final report = MuscleBalanceCalculator.calculate(
       history: history,
       exercises: exercises,
-      routines: routines,
       from: period.startDateAt(now),
       now: now,
     );
@@ -47,7 +45,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     );
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+      padding: AppUiTokens.of(context).pageInsets(top:14,bottom:110),
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(
@@ -98,29 +96,23 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
           'más trabajado.', style: AppTypography.bodySmall.copyWith(
             color: colors.textSecondary)),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border.all(color: colors.surfaceBorder),
-            borderRadius: AppRadius.md_),
+        PremiumCard(
+          padding: EdgeInsets.zero,
           child: SwitchListTile.adaptive(
             key: const ValueKey('muscle_indirect_toggle'),
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             title: const Text('Mostrar trabajo indirecto'),
             subtitle: const Text(
-              'Secundarios estimados a 0,5 por serie; no se suman al directo.'),
+              'Estimación del catálogo actual: 0,5 por serie, separada del trabajo directo.'),
             value: _showIndirect,
             activeThumbColor: colors.primary,
             onChanged: (value) => setState(() => _showIndirect = value),
           ),
         ),
         const SizedBox(height: 12),
-        Container(
+        PremiumCard(
           key: const ValueKey('muscle_week_comparison'),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: colors.surfaceHigh,
-            borderRadius: AppRadius.md_),
+          padding: AppUiTokens.of(context).compactCardInsets,
           child: Row(children: [
             Icon(Icons.calendar_today_outlined, size: 18, color: colors.primary),
             const SizedBox(width: 9),
@@ -178,7 +170,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
                 'Cambia el filtro superior para ver otro período.')),
           for (final muscle in activeGroups)
             Padding(
-              padding: const EdgeInsets.only(bottom: 9),
+              padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
               child: _MuscleCard(
                 key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
                 muscle: muscle,
@@ -191,14 +183,14 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
               icon: Icon(_showInactive
                 ? Icons.expand_less : Icons.expand_more),
               label: Text(_showInactive
-                ? 'Ocultar grupos sin trabajo (${inactiveGroups.length})'
-                : 'Ver grupos sin trabajo (${inactiveGroups.length})'),
+                ? 'Ocultar grupos sin trabajo directo (${inactiveGroups.length})'
+                : 'Ver grupos sin trabajo directo (${inactiveGroups.length})'),
             ),
             if (_showInactive) ...[
               const SizedBox(height: 8),
               for (final muscle in inactiveGroups)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
+                  padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
                   child: _MuscleCard(
                     key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
                     muscle: muscle,
@@ -210,10 +202,9 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
         if (report.sessionsWithComparablePlan > 0) ...[
           const SizedBox(height: 9),
           const Text(
-            'Plan vs. realizado: solo sesiones ya registradas con una '
-            'rutina que todavía existe. Los objetivos se leen de la '
-            'versión actual de esa rutina; podrían diferir de los '
-            'objetivos originales. No incluye sesiones que no se iniciaron.',
+            'Realizadas / registradas: compara series efectivas con las '
+            'series guardadas en cada sesión, incluidas las pendientes. '
+            'No reconstruye el plan original ni incluye sesiones no iniciadas.',
           ),
         ],
       ],
@@ -233,66 +224,27 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final textScale =
-        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0);
-    final longestValue = [total, active, inactive]
-        .map((value) => value.toString().length)
-        .reduce((first, second) => first > second ? first : second);
-    // Allow more space for unusually large real counts instead of hiding
-    // digits or inventing a capped/abbreviated number.
-    final minTileWidth =
-        (112.0 + (longestValue > 4 ? (longestValue - 4) * 13.0 : 0.0)) *
-        textScale;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Account for both horizontal paddings AND the one-pixel border on
-        // either side. Reserve one additional logical pixel so fractional
-        // widths cannot wrap the third item onto an unintended second row.
-        final availableWidth =
-            constraints.maxWidth - 2 * AppSpacing.sm - 3.0;
-        final columns =
-            ((availableWidth + AppSpacing.xs) /
-                (minTileWidth + AppSpacing.xs)).floor().clamp(1, 3);
-        final tileWidth =
-            (availableWidth - AppSpacing.xs * (columns - 1)) / columns;
-
-        return Container(
-          key: const ValueKey('muscle_summary'),
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border.all(color: colors.surfaceBorder),
-            borderRadius: AppRadius.lg_,
-          ),
-          child: Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.sm,
-            children: [
-              SizedBox(
-                key: const ValueKey('muscle_summary_direct'),
-                width: tileWidth,
-                child: _Metric(
-                  label: 'Series directas',
-                  value: '$total',
-                  prominent: true,
-                ),
-              ),
-              SizedBox(
-                key: const ValueKey('muscle_summary_active'),
-                width: tileWidth,
-                child: _Metric(label: 'Trabajados', value: '$active'),
-              ),
-              SizedBox(
-                key: const ValueKey('muscle_summary_inactive'),
-                width: tileWidth,
-                child: _Metric(label: 'Sin actividad', value: '$inactive'),
-              ),
-            ],
-          ),
-        );
-      },
+    final scale = (MediaQuery.textScalerOf(context).scale(14)/14).clamp(1.0,2.0);
+    final longest = [total,active,inactive].map((v)=>v.toString().length)
+      .reduce((a,b)=>a>b?a:b);
+    final minimum=(84.0+(longest>4?(longest-4)*13.0:0))*scale;
+    return PremiumCard(
+      key: const ValueKey('muscle_summary'),
+      padding: AppUiTokens.of(context).compactCardInsets,
+      child: LayoutBuilder(builder:(context,constraints){
+        final gap=AppSpacing.xs.toDouble();
+        // Prefer three equal columns or three complete rows, never 2+1.
+        final horizontal=constraints.maxWidth>=minimum*3+gap*2;
+        final width=horizontal?(constraints.maxWidth-gap*2)/3-0.1:constraints.maxWidth;
+        return Wrap(spacing:gap,runSpacing:AppSpacing.sm,children:[
+          SizedBox(key:const ValueKey('muscle_summary_direct'),width:width,
+            child:_Metric(label:'Series directas',value:'$total',prominent:true)),
+          SizedBox(key:const ValueKey('muscle_summary_active'),width:width,
+            child:_Metric(label:'Trabajados',value:'$active')),
+          SizedBox(key:const ValueKey('muscle_summary_inactive'),width:width,
+            child:_Metric(label:'Sin trabajo directo',value:'$inactive')),
+        ]);
+      }),
     );
   }
 }
@@ -356,19 +308,14 @@ class _MuscleCard extends StatelessWidget {
     final contribution = muscle.directExerciseSets.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final unclassified = muscle.canonicalGroupId == null;
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.md_,
-        side: BorderSide(color: colors.surfaceBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return PremiumCard(
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
         key: ValueKey('muscle_details_${muscle.name.toLowerCase()}'),
-        tilePadding: const EdgeInsets.fromLTRB(14, 6, 10, 8),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        tilePadding: AppUiTokens.of(context).compactCardInsets,
+        childrenPadding: AppUiTokens.of(context).pageInsets(top:0,
+          bottom:AppUiTokens.of(context).cardPadding).copyWith(
+            left:AppUiTokens.of(context).cardPadding,right:AppUiTokens.of(context).cardPadding),
         iconColor: colors.primary,
         collapsedIconColor: colors.textSecondary,
         title: Row(children: [
@@ -405,7 +352,7 @@ class _MuscleCard extends StatelessWidget {
               if (showIndirect && muscle.estimatedSecondarySets > 0) ...[
                 const SizedBox(height: 4),
                 Text('Indirecto estimado: '
-                  '${muscle.estimatedSecondarySets.toStringAsFixed(1)} '
+                  '${muscle.estimatedSecondarySets.toStringAsFixed(1).replaceAll('.', ',')} '
                   'series equivalentes (separado)',
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.textSecondary)),
@@ -437,7 +384,7 @@ class _MuscleCard extends StatelessWidget {
           if (muscle.plannedSetsInPerformedSessions != null) ...[
             const SizedBox(height: 10),
             _MuscleDetailRow(
-              label: 'Realizado / plan actual',
+              label: 'Realizadas / registradas',
               value: '${muscle.completedSetsInPlannedExercises}'
                 '/${muscle.plannedSetsInPerformedSessions} series'),
           ],

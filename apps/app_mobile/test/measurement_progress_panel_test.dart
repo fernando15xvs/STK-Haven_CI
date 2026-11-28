@@ -47,8 +47,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('30.0 → 33.0 cm'), findsOneWidget);
-      expect(find.textContaining('+3.0 cm'), findsOneWidget);
+      expect(find.text('30,0 → 33,0 cm'), findsOneWidget);
+      expect(find.textContaining('+3,0 cm'), findsOneWidget);
       expect(
         find.textContaining('no confirma ganancia muscular'),
         findsOneWidget,

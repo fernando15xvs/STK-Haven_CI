@@ -1,4 +1,5 @@
 import 'package:core/domain/models/body_measurement.dart';
+import 'package:core/features/progress/domain/body_measurement_history.dart';
 
 /// Provenance for a value already entered in Medidas.
 class LatestBodyValue {
@@ -34,42 +35,17 @@ class LatestBodyMeasurements {
   factory LatestBodyMeasurements.fromRecords(
     Iterable<BodyMeasurement> records,
   ) {
-    final ordered = records.toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-    LatestBodyValue? weight;
-    LatestBodyValue? height;
-    LatestBodyValue? bodyFat;
-    for (final entry in ordered) {
-      if (weight == null && entry.weightKg != null &&
-          entry.weightKg!.isFinite &&
-          entry.weightKg! >= 35 && entry.weightKg! <= 300) {
-        weight = LatestBodyValue(
-          value: entry.weightKg!,
-          recordId: entry.id,
-          recordedAt: entry.date,
-        );
-      }
-      if (height == null && entry.heightCm != null &&
-          entry.heightCm!.isFinite &&
-          entry.heightCm! >= 120 && entry.heightCm! <= 230) {
-        height = LatestBodyValue(
-          value: entry.heightCm!,
-          recordId: entry.id,
-          recordedAt: entry.date,
-        );
-      }
-      if (bodyFat == null && entry.bodyFatPercentage != null &&
-          entry.bodyFatPercentage!.isFinite &&
-          entry.bodyFatPercentage! > 0 &&
-          entry.bodyFatPercentage! <= 100) {
-        bodyFat = LatestBodyValue(
-          value: entry.bodyFatPercentage!,
-          recordId: entry.id,
-          recordedAt: entry.date,
-        );
-      }
-      if (weight != null && height != null && bodyFat != null) break;
+    final history = BodyMeasurementHistory(records);
+    LatestBodyValue? read(BodyValueSelector selector,BodyValueValidator valid) {
+      final value=history.latest(selector,valid:valid)?.latest;
+      return value==null?null:LatestBodyValue(value:value.value,
+        recordId:value.recordId,recordedAt:value.date);
     }
+    // Nutrition keeps its own safety/eligibility limits. The history index
+    // is shared with Progreso but descriptive records need not be eligible.
+    final weight=read((m)=>m.weightKg,(v)=>v>=35&&v<=300);
+    final height=read((m)=>m.heightCm,(v)=>v>=120&&v<=230);
+    final bodyFat=read((m)=>m.bodyFatPercentage,BodyMeasurementHistory.bodyFat);
     return LatestBodyMeasurements(
       weightKg: weight, heightCm: height, bodyFatPercentage: bodyFat);
   }

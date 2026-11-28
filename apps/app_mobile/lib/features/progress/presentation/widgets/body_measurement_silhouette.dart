@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
+import 'package:core/features/progress/domain/body_measurement_history.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -44,31 +46,20 @@ class SilhouetteMeasurementData {
   ];
 
   static SilhouetteMeasurement? latest(
-      Iterable<BodyMeasurement> records, MeasurementMetric metric) {
-    final values = <BodyMeasurement>[
-      for (final record in records)
-        if (metric.value(record) case final double value
-            when value.isFinite && value > 0)
-          record,
-    ]..sort((a, b) => b.date.compareTo(a.date));
-    if (values.isEmpty) return null;
-    final newest = values.first;
-    BodyMeasurement? previous;
-    for (final record in values.skip(1)) {
-      if (record.date.isBefore(newest.date)) {
-        previous = record;
-        break;
-      }
-    }
-    return SilhouetteMeasurement(
-      metric, metric.value(newest)!, newest.date,
-      previous == null ? null : metric.value(previous),
-      previous?.date,
-    );
+      Iterable<BodyMeasurement> records, MeasurementMetric metric) =>
+    fromHistory(BodyMeasurementHistory(records),metric);
+
+  static SilhouetteMeasurement? fromHistory(
+      BodyMeasurementHistory history,MeasurementMetric metric) {
+    final value=history.latest(metric.value,
+      valid:metric==MeasurementMetric.bodyFat?BodyMeasurementHistory.bodyFat:null);
+    if(value==null)return null;
+    return SilhouetteMeasurement(metric,value.latest.value,value.latest.date,
+      value.previous?.value,value.previous?.date);
   }
 
   static String formatted(SilhouetteMeasurement? value) =>
-      value == null ? 'Sin registro' : '${value.value.toStringAsFixed(1)} cm';
+      value == null ? 'Sin registro' : '${value.value.toStringAsFixed(1).replaceAll('.', ',')} cm';
 }
 
 /// Geometry is normalized to the whole image area (transparent PNG).
@@ -245,7 +236,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
                     ? accent.primary : accent.textPrimary),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: AppUiTokens.of(context).itemGap),
           // The anatomy and individual badges float directly on the page.
           // Do not paint a rectangular surface behind the entire map:
           // that creates a visible slab in OLED / dark / light themes.
@@ -288,12 +279,13 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
               final figureLeft = (w - figureWidth) / 2;
               final figureTop = (h - figureHeight) / 2;
               final positions = _back ? _rear : _front;
+              final history=BodyMeasurementHistory(widget.measurements);
+              final values={for(final c in positions) c.metric:SilhouetteMeasurementData.fromHistory(history,c.metric)};
               // Only draw leader lines for labels that really exist.
               // Every anatomical point remains interactive, even without data.
               final visible = [
                 for (var i = 0; i < positions.length; i++)
-                  if (SilhouetteMeasurementData.latest(
-                        widget.measurements, positions[i].metric) != null) i,
+                  if (values[positions[i].metric] != null) i,
               ];
               final ink = accent.primary;
               // Compact screens need wider labels when the user requests
@@ -352,8 +344,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
                         key:Key('measure_chip_${positions[visible[j]].metric.name}'),
                         metric:positions[visible[j]].metric,
                         shortName:positions[visible[j]].shortName,
-                        value:SilhouetteMeasurementData.latest(
-                          widget.measurements,positions[visible[j]].metric),
+                        value:values[positions[visible[j]].metric],
                         selected:widget.selected == positions[visible[j]].metric,
                         onPressed:()=>_open(positions[visible[j]].metric),
                       ),
@@ -366,9 +357,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
                       child:Semantics(
                         button:true,
                         label:'${positions[i].metric.label}, '
-                          '${SilhouetteMeasurementData.formatted(
-                            SilhouetteMeasurementData.latest(
-                              widget.measurements,positions[i].metric))}',
+                          '${SilhouetteMeasurementData.formatted(values[positions[i].metric])}',
                         child:InkResponse(
                           radius:22,
                           onTap:()=>_open(positions[i].metric),
@@ -461,7 +450,7 @@ class _MeasureCalloutBadge extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  value == null ? '—' : '${value!.value.toStringAsFixed(1)} cm',
+                  value == null ? '—' : '${value!.value.toStringAsFixed(1).replaceAll('.', ',')} cm',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.bodySmall.copyWith(
@@ -524,12 +513,12 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
     final records = chartPoints.reversed.toList();
     return Scaffold(
       appBar:AppBar(title:Text(metric.label)),
-      body:ListView(padding:const EdgeInsets.all(16),children:[
+      body:ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
         _MeasurementDetailArtwork(metric: metric),
         const SizedBox(height:12),
-        Card(
+        PremiumCard(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -550,7 +539,7 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
                   Text(
                     value.previous == null
                         ? 'Sin comparación'
-                        : '${value.previous!.toStringAsFixed(1)} cm',
+                        : '${value.previous!.toStringAsFixed(1).replaceAll('.', ',')} cm',
                     style: AppTypography.bodyMedium,
                   ),
                   const SizedBox(height: 8),
@@ -559,7 +548,7 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
                   Text(
                     value.delta == null ? 'Sin comparación'
                       : value.delta!.abs() < .05 ? 'Sin cambio'
-                      : '${value.delta! > 0 ? '+' : ''}${value.delta!.toStringAsFixed(1)} cm',
+                      : '${value.delta! > 0 ? '+' : ''}${value.delta!.toStringAsFixed(1).replaceAll('.', ',')} cm',
                     key: const Key('measurement_detail_delta'),
                     style: AppTypography.bodyMedium,
                   ),
@@ -569,9 +558,9 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Card(
+        PremiumCard(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -591,7 +580,7 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      '${records[i].value.toStringAsFixed(1)} cm',
+                      '${records[i].value.toStringAsFixed(1).replaceAll('.', ',')} cm',
                       style: AppTypography.bodyMedium,
                     ),
                     subtitle: Text(
@@ -603,7 +592,7 @@ class MeasurementMuscleDetailPage extends StatelessWidget {
                         ? Text(
                             (records[i].value-records[i + 1].value).abs() < .05
                                 ? 'Sin cambio'
-                                : '${records[i].value > records[i + 1].value ? '+' : ''}${(records[i].value-records[i + 1].value).toStringAsFixed(1)} cm',
+                                : '${records[i].value > records[i + 1].value ? '+' : ''}${(records[i].value-records[i + 1].value).toStringAsFixed(1).replaceAll('.', ',')} cm',
                             style: AppTypography.bodySmall.copyWith(
                               color: AppColors.of(context).textSecondary,
                             ),
@@ -831,7 +820,7 @@ class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
         ),
         const SizedBox(height: 6),
         Text(
-          '${selected.value.toStringAsFixed(1)} cm · ${DateFormat('dd/MM/yyyy').format(selected.date)}',
+          '${selected.value.toStringAsFixed(1).replaceAll('.', ',')} cm · ${DateFormat('dd/MM/yyyy').format(selected.date)}',
           key: const Key('measurement_chart_selected_record'),
           style: AppTypography.labelMedium,
           textAlign: TextAlign.end,

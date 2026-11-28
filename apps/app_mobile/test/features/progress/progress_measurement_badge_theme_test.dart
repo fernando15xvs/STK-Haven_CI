@@ -133,7 +133,7 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
     expect(find.byType(MeasurementMuscleDetailPage), findsOneWidget);
-    expect(find.text('38.0 cm'), findsWidgets);
+    expect(find.text('38,0 cm'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

@@ -101,7 +101,7 @@ class _MeasurementProgressPanelState
     double display(double v) => _metric == MeasurementMetric.weight
         ? WeightConverter.displayWeight(v, weightUnit)
         : v;
-    String signed(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)}';
+    String signed(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1).replaceAll('.', ',')}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -132,7 +132,7 @@ class _MeasurementProgressPanelState
                   )
                 else ...[
                   Text(
-                    '${display(progress.points.first.value).toStringAsFixed(1)} → ${display(progress.points.last.value).toStringAsFixed(1)} $unit',
+                    '${display(progress.points.first.value).toStringAsFixed(1).replaceAll('.', ',')} → ${display(progress.points.last.value).toStringAsFixed(1).replaceAll('.', ',')} $unit',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   Text(

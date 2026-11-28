@@ -2,6 +2,7 @@ import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/canonical_muscle_projection.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
+import 'progress_metrics_service.dart' show isRecordedWorkingSet, hasRecordedTrainingActivity;
 
 /// Read-only training distribution based exclusively on completed working sets.
 /// Indirect exposure is a *separate estimate* based on the CURRENT exercise
@@ -37,8 +38,9 @@ class MuscleBalanceItem {
   final int previousFullWeekDays;
   final int recentFullWeekDays;
 
-  /// Null means there was no comparable performed session associated with
-  /// a currently available routine. This is NOT a historical plan snapshot.
+  /// Compatibility name: counts working slots in the saved session, not
+  /// the current routine nor an immutable original program snapshot.
+  /// Null means there is no recorded session with work and slots for this group.
   final int? plannedSetsInPerformedSessions;
   final int completedSetsInPlannedExercises;
 
@@ -87,7 +89,8 @@ class MuscleBalanceCalculator {
     required DateTime now,
   }) {
     final exerciseMap = {for (final e in exercises) e.id: e};
-    final routineMap = {for (final r in routines) r.id: r};
+    // The routines argument is retained for source compatibility only.
+    // Current templates must never rewrite historical comparisons.
     final groups = <String, _MuscleAccumulator>{};
 
     _MuscleAccumulator ensure(String raw) {
@@ -120,9 +123,9 @@ class MuscleBalanceCalculator {
     // Only COMPLETED Monday–Sunday calendar weeks are compared, never the
     // current partial week. They are independent of the rolling filter.
     final today = day(now);
-    final recentEnd = today.subtract(Duration(days: today.weekday - 1));
-    final recentStart = recentEnd.subtract(const Duration(days: 7));
-    final previousStart = recentStart.subtract(const Duration(days: 7));
+    final recentEnd = DateTime(today.year, today.month, today.day - today.weekday + 1);
+    final recentStart = DateTime(recentEnd.year, recentEnd.month, recentEnd.day - 7);
+    final previousStart = DateTime(recentStart.year, recentStart.month, recentStart.day - 7);
     final fromDate = from;
     var comparableSessions = 0;
 
@@ -130,7 +133,7 @@ class MuscleBalanceCalculator {
       // The last-completed-week comparison may predate the selected window.
       // Never include sessions dated in the future.
       final finished = session.finishedAt;
-      if (finished.isAfter(now)) continue;
+      if (finished.isAfter(now) || !hasRecordedTrainingActivity(session)) continue;
       final inPeriod = !finished.isBefore(fromDate);
       final localDay = day(finished);
       final dateKey = '${localDay.year}-${localDay.month}-${localDay.day}';
@@ -140,40 +143,26 @@ class MuscleBalanceCalculator {
           localDay.isBefore(recentStart);
       if (!inPeriod && !inRecent && !inPrevious) continue;
 
-      // One current routine template per recorded session, not hypothetical
-      // future sessions. This comparison does not reconstruct past edits.
-      final routine = inPeriod && session.routineId != null
-          ? routineMap[session.routineId] : null;
-      final templateTargets = <String, int>{};
-      if (routine != null) {
-        comparableSessions++;
-        for (final target in routine.exercises) {
-          if (target.phase != RoutineExercisePhase.main ||
-              target.targetSets <= 0) continue;
-          templateTargets.update(
-            target.exerciseId,
-            (value) => value + target.targetSets,
-            ifAbsent: () => target.targetSets,
-          );
-          final group = exerciseMap[target.exerciseId]?.muscleGroup.trim();
-          if (group != null && group.isNotEmpty) {
-            final accumulator = ensure(group);
-            accumulator.planned =
-                (accumulator.planned ?? 0) + target.targetSets;
-          }
-        }
-      }
+      // The persisted set list is evidence of the session as saved, including
+      // pending/skipped slots. It is not the original plan at session start.
+      if (inPeriod && session.exercises.any((e) => e.sets.any(
+          (s) => s.setType == WorkoutSetType.working))) comparableSessions++;
 
       for (final exercise in session.exercises) {
-        final primary = exercise.muscleGroupSnapshot.trim().isNotEmpty
+        final rawPrimary = exercise.muscleGroupSnapshot.trim().isNotEmpty
             ? exercise.muscleGroupSnapshot.trim()
             : (exerciseMap[exercise.exerciseId]?.muscleGroup ?? '').trim();
-        if (primary.isEmpty) continue;
-        final validSets = exercise.sets.where((set) =>
-            set.setType == WorkoutSetType.working && set.completed).length;
-        if (validSets == 0) continue;
-
+        final primary = rawPrimary.isEmpty ? 'Sin clasificación' : rawPrimary;
+        final slots = exercise.sets.where((set) =>
+            set.setType == WorkoutSetType.working).length;
+        if (slots == 0) continue;
+        final validSets = exercise.sets.where(isRecordedWorkingSet).length;
         final item = ensure(primary);
+        if (inPeriod) {
+          item.planned = (item.planned ?? 0) + slots;
+          item.completedAgainstPlan += validSets;
+        }
+        if (validSets == 0) continue;
         if (inPeriod) {
           item.directSets += validSets;
           item.trainingDates.add(dateKey);
@@ -189,10 +178,6 @@ class MuscleBalanceCalculator {
             label, (count) => count + validSets,
             ifAbsent: () => validSets,
           );
-          if (templateTargets.containsKey(exercise.exerciseId)) {
-            item.completedAgainstPlan += validSets;
-          }
-
           // Secondary muscles are identified by the current catalogue, not
           // by immutable workout history. Estimate 0.5 per completed set and
           // keep this outside direct counts. Deduplicate each secondary.

@@ -144,8 +144,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('178.0 cm'), findsOneWidget);
-      expect(find.text('85.0 kg'), findsOneWidget);
+      expect(find.text('178,0 cm'), findsOneWidget);
+      expect(find.text('85,0 kg'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

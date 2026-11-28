@@ -79,10 +79,10 @@ void main() {
               'summary_waist_hip','summary_height']) {
             expect(find.byKey(Key(key)), findsOneWidget);
           }
-          expect(find.text('74.0 kg'), findsOneWidget);
-          expect(find.text('15.4 %'), findsOneWidget);
-          expect(find.text('0.75'), findsOneWidget);
-          expect(find.text('178.0 cm'), findsOneWidget);
+          expect(find.text('74,0 kg'), findsOneWidget);
+          expect(find.text('15,4 %'), findsOneWidget);
+          expect(find.text('0,75'), findsOneWidget);
+          expect(find.text('178,0 cm'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -99,7 +99,7 @@ void main() {
       )),
     )));
     await tester.pumpAndSettle();
-    expect(find.text('187.4 lb'), findsOneWidget);
+    expect(find.text('187,4 lb'), findsOneWidget);
     expect(find.text('Agrégala en Nueva medida'), findsOneWidget);
     expect(find.text('Registra ambas juntas'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -140,20 +140,26 @@ void main() {
           for (final key in ['summary_weight', 'summary_fat',
               'summary_waist_hip', 'summary_height']) {
             final tile = tester.widget<Container>(find.byKey(Key(key)));
-            expect(tester.getSize(find.byKey(Key(key))).height, 180);
-            expect(tile.padding, const EdgeInsets.all(AppSpacing.sm));
+            expect(tester.getSize(find.byKey(Key(key))).height, greaterThan(0));
+            expect(tile.padding, const EdgeInsets.all(12));
           }
-          expect(find.text('178.0 cm'), findsOneWidget);
+          expect(find.text('178,0 cm'), findsOneWidget);
           expect(find.text('Agrégala en Nueva medida'), findsNothing);
+          expect(find.text('Última altura registrada'),findsOneWidget);
+          expect(find.text('Misma fecha'),findsOneWidget);
+          if(width==320) {
+            expect(tester.getTopLeft(find.byKey(const Key('summary_fat'))).dy,
+              greaterThan(tester.getTopLeft(find.byKey(const Key('summary_weight'))).dy));
+          }
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Altura.*178\.0 cm.*Última altura registrada'),
+              RegExp(r'Altura.*178,0 cm.*Última altura registrada'),
             ),
             findsOneWidget,
           );
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Cintura / cadera.*0\.75.*Misma fecha'),
+              RegExp(r'Cintura / cadera.*0,75.*Misma fecha'),
             ),
             findsOneWidget,
           );

@@ -68,7 +68,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
             final weightUnit = ref.watch(settingsProvider).weightUnit;
             return Column(children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
                 child: Row(children: [
                   Expanded(child: Text('Historial de registros',
                     style: Theme.of(context).textTheme.titleLarge)),
@@ -88,33 +88,17 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final record = records[index];
+                    final details=[
+                      if(record.weightKg!=null) 'Peso: ${FitnessFormatter.formatWeight(record.weightKg!,weightUnit)}',
+                      if(record.heightCm!=null) 'Altura: ${record.heightCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
+                      if(record.chestCm!=null) 'Tórax: ${record.chestCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
+                      if(record.waistCm!=null) 'Cintura: ${record.waistCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
+                    ].join(' · ');
                     return ListTile(
                       key: ValueKey('measurement_record_${record.id}'),
-                      leading: Icon(Icons.straighten,
-                        color: AppColors.of(context).primary),
-                      title: Text(DateFormat('dd MMM yyyy, HH:mm', 'es')
-                        .format(record.date)),
-                      subtitle: Text([
-                        if (record.weightKg != null)
-                          'Peso: ${FitnessFormatter.formatWeight(record.weightKg!, weightUnit)}',
-                        if (record.heightCm != null)
-                          'Altura: ${record.heightCm!.toStringAsFixed(1)} cm',
-                        if (record.chestCm != null)
-                          'Tórax: ${record.chestCm!.toStringAsFixed(1)} cm',
-                        if (record.waistCm != null)
-                          'Cintura: ${record.waistCm!.toStringAsFixed(1)} cm',
-                      ].join(' · ').isEmpty
-                        ? 'Medidas corporales registradas'
-                        : [
-                          if (record.weightKg != null)
-                            'Peso: ${FitnessFormatter.formatWeight(record.weightKg!, weightUnit)}',
-                          if (record.heightCm != null)
-                            'Altura: ${record.heightCm!.toStringAsFixed(1)} cm',
-                          if (record.chestCm != null)
-                            'Tórax: ${record.chestCm!.toStringAsFixed(1)} cm',
-                          if (record.waistCm != null)
-                            'Cintura: ${record.waistCm!.toStringAsFixed(1)} cm',
-                        ].join(' · ')),
+                      leading: Icon(Icons.straighten,color:AppColors.of(context).primary),
+                      title: Text(DateFormat('dd MMM yyyy, HH:mm','es').format(record.date)),
+                      subtitle:Text(details.isEmpty?'Medidas corporales registradas':details),
                       trailing: Row(mainAxisSize: MainAxisSize.min,children: [
                         IconButton(
                           tooltip: 'Editar registro',
@@ -182,7 +166,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
       backgroundColor: Colors.transparent,
       body: ListView(
         key: const Key('body_measurement_main_list'),
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(16, 12, 16, 100)),
+        padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(bottom:100)),
         children: [
           BodyMeasurementSilhouette(
             onAddMeasurement: () => _showAddMeasurementModal(context),
@@ -480,7 +464,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                 key: const Key('measurement_modal_scroll'),
                 keyboardDismissBehavior:
                   ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+                padding: AppUiTokens.of(context).pageInsets(top:14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
