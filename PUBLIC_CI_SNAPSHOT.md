@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: 509c21982a53870c903c72c8b75b826e27dc541a
-Delivery 2/3: Q–V, compact workout header, focus, independent unilateral draft and memory.
-Product files: 1685; manifest: ci/public/product_snapshot.json.
+Canonical main: d933ebb57fe893b6674d05d73c09f3152a000310
+Delivery 3/3: L–P, nutrition, shared measurements, recorded training context, theme and ownership audit.
+Product files: 1686; manifest: ci/public/product_snapshot.json.
 CI pending. Web paused; no private docs or credentials copied.

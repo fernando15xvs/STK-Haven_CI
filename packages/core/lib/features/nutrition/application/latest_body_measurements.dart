@@ -1,5 +1,6 @@
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/domain/body_measurement_history.dart';
+import 'nutrition_weight_trend.dart';
 
 /// Provenance for a value already entered in Medidas.
 class LatestBodyValue {
@@ -33,9 +34,9 @@ class LatestBodyMeasurements {
       '${heightCm?.recordedAt.microsecondsSinceEpoch}';
 
   factory LatestBodyMeasurements.fromRecords(
-    Iterable<BodyMeasurement> records,
+    Iterable<BodyMeasurement> records, {DateTime? asOf}
   ) {
-    final history = BodyMeasurementHistory(records);
+    final history = BodyMeasurementHistory(records,asOf:asOf);
     LatestBodyValue? read(BodyValueSelector selector,BodyValueValidator valid) {
       final value=history.latest(selector,valid:valid)?.latest;
       return value==null?null:LatestBodyValue(value:value.value,
@@ -43,7 +44,7 @@ class LatestBodyMeasurements {
     }
     // Nutrition keeps its own safety/eligibility limits. The history index
     // is shared with Progreso but descriptive records need not be eligible.
-    final weight=read((m)=>m.weightKg,(v)=>v>=35&&v<=300);
+    final weight=read((m)=>m.weightKg,NutritionWeightTrend.eligibleWeight);
     final height=read((m)=>m.heightCm,(v)=>v>=120&&v<=230);
     final bodyFat=read((m)=>m.bodyFatPercentage,BodyMeasurementHistory.bodyFat);
     return LatestBodyMeasurements(

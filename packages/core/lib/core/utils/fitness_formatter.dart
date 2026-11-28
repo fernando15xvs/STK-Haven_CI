@@ -29,6 +29,20 @@ class FitnessFormatter {
     return '${formatWeight(set.performanceWeight,unit)} × ${set.performanceReps}${rir==null?'':' · RIR $rir'}';
   }
 
+  /// Same fixed decimal convention for dated body measurements on mobile.
+  static String formatMeasuredWeight(double weightKg,WeightUnit unit,{bool includeUnit=true}) {
+    final value=WeightConverter.displayWeight(weightKg,unit).toStringAsFixed(1).replaceAll('.',',');
+    return includeUnit?'$value ${unit.label}':value;
+  }
+
+  /// Rounded display values must not imply a direction when they read zero.
+  static String formatWeightChange(double differenceKg,WeightUnit unit) {
+    final value=WeightConverter.displayWeight(differenceKg,unit);
+    final magnitude=value.abs().toStringAsFixed(1);
+    if(magnitude=='0.0')return 'Sin cambio';
+    return '${value<0?'-':'+'}${magnitude.replaceAll('.',',')} ${unit.label}';
+  }
+
   static String formatVolume(double volumeKg, WeightUnit unit) {
     final converted = WeightConverter.displayWeight(volumeKg, unit);
     final label = unit.label;

@@ -1,5 +1,5 @@
 import 'package:gym_tracker/core/theme/app_palette.dart';
-import 'package:core/core/utils/weight_converter.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/domain/body_measurement_history.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -68,11 +68,10 @@ class BodyMeasurementSummary extends StatelessWidget {
 
     String weightValue(SummaryObservation? v) => v == null
         ? '—'
-        : WeightConverter.displayWeight(v.value, weightUnit)
-            .toStringAsFixed(1).replaceAll('.', ',');
-    String change(SummaryObservation? v, {double Function(double)? convert, required String unit}) {
+        : FitnessFormatter.formatMeasuredWeight(v.value,weightUnit,includeUnit:false);
+    String change(SummaryObservation? v, {required String unit}) {
       if (v?.difference == null) return 'Sin comparación';
-      final delta = convert == null ? v!.difference! : convert(v!.difference!);
+      final delta = v!.difference!;
       if (delta.abs()<0.05) return 'Sin cambio';
       return '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1).replaceAll('.', ',')} $unit';
     }
@@ -105,8 +104,7 @@ class BodyMeasurementSummary extends StatelessWidget {
                       ? 'Sin registro'
                       : weight.difference == null
                           ? 'Sin comparación'
-                          : change(weight,unit:weightUnit.label,
-                                convert: (v) => WeightConverter.displayWeight(v, weightUnit)),
+                          : FitnessFormatter.formatWeightChange(weight.difference!,weightUnit),
                     colors: colors,
                   ),
                   _SummaryTile(

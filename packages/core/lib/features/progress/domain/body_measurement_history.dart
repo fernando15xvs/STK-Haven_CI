@@ -41,6 +41,18 @@ class BodyMeasurementHistory {
           BodyValueObservation(recordId:row.id,date:row.date,value:value),
     ]);
   }
+  /// Last actual observation per local calendar day, using the same stable
+  /// timestamp/record-ID ordering as the field-level history.
+  List<BodyValueObservation> dailyObservations(BodyValueSelector select,
+      {BodyValueValidator? valid}) {
+    final byDay=<DateTime,BodyValueObservation>{};
+    for(final value in observations(select,valid:valid)){
+      final local=value.date.toLocal();
+      byDay[DateTime(local.year,local.month,local.day)]=value;
+    }
+    return List.unmodifiable(byDay.values);
+  }
+
   BodyValueComparison? latest(BodyValueSelector select,{BodyValueValidator? valid}) {
     final values=observations(select,valid:valid);
     if(values.isEmpty)return null;

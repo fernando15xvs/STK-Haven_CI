@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:core/features/nutrition/application/nutrition_access_state.dart';
 import 'package:core/features/nutrition/data/nutrition_adult_access_service.dart';
 import 'package:flutter/material.dart';
@@ -103,14 +105,9 @@ class StkMobileNutritionAccessPanel extends StatelessWidget {
                                 'y medidas se conservan. Food Vision continúa '
                                 'disponible sin cifras.';
 
-    return Container(
+    return PremiumCard(
       key: const ValueKey('stk_mobile_nutrition_access'),
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant),
-      ),
+      padding: AppUiTokens.of(context).compactCardInsets,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:core/features/nutrition/application/stk_age_aware_nutrition_plans.dart';
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,7 @@ class StkMobileNutritionGoalSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final typography = Theme.of(context).textTheme;
+    final ui=AppUiTokens.of(context);
     final guidance = StkAgeAwareNutritionPlans.describe(
       audience: audience,
       intent: selected,
@@ -59,10 +61,10 @@ class StkMobileNutritionGoalSelector extends StatelessWidget {
         Text('Tu objetivo', style: typography.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
         )),
-        const SizedBox(height: 10),
+        SizedBox(height: ui.itemGap),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: ui.itemGap,
+          runSpacing: ui.itemGap,
           children: [
             for (final intent in StkNutritionIntent.values)
               ChoiceChip(
@@ -70,7 +72,7 @@ class StkMobileNutritionGoalSelector extends StatelessWidget {
                 label: Text(StkAgeAwareNutritionPlans.label(intent)),
                 selected: selected == intent,
                 onSelected: (_) => onSelected(intent),
-                showCheckmark: true,
+                showCheckmark: false,
                 selectedColor: colors.primaryContainer,
               ),
           ],

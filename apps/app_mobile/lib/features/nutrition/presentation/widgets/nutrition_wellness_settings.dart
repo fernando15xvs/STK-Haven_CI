@@ -1,3 +1,5 @@
+import 'package:core/core/utils/fitness_formatter.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/core/services/hydration_reminder_service.dart';
@@ -83,25 +85,29 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
   @override
   Widget build(BuildContext context){
     final colors=AppColors.of(context);
+    final ui=AppUiTokens.of(context);
+    final now=DateTime.now();
+    final unit=ref.watch(settingsProvider.select((s)=>s.weightUnit));
+    if(!widget.water)ref.watch(dailyStepsProvider.select((s)=>(s.steps,s.lastSyncedAt,s.deviceSynced)));
     final history=widget.water?null:ref.read(wellnessRepositoryProvider).recentRecordedSteps(days:14);
     final suggestion=history==null||!widget.adultAuthorized?null:
       WellnessGoalSuggestions.stepsFromBaseline(history.where((e)=>e.deviceSynced&&e.lastSyncedAt!=null).map((e)=>e.steps));
     final body=widget.water&&widget.adultAuthorized?
-      LatestBodyMeasurements.fromRecords(ref.watch(bodyMeasurementProvider)):null;
-    final completedMinutes=NutritionDailyContext.completedTrainingMinutes(ref.watch(workoutHistoryProvider),DateTime.now());
+      LatestBodyMeasurements.fromRecords(ref.watch(bodyMeasurementProvider),asOf:now):null;
+    final completedMinutes=widget.water?NutritionDailyContext.completedTrainingMinutes(ref.watch(workoutHistoryProvider),now):0;
     final contextGuide=HydrationContextGuidance(prolongedActivity:prolonged,
       hotEnvironment:hot,heavySweating:sweat,fluidRestriction:restricted);
     return PopScope(canPop:!busy,child:SafeArea(top:false,child:SingleChildScrollView(
-      padding:EdgeInsets.fromLTRB(20,0,20,20+MediaQuery.viewInsetsOf(context).bottom),
+      padding:ui.pageInsets(top:0,bottom:ui.cardPadding+MediaQuery.viewInsetsOf(context).bottom),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
         Text(widget.water?'Hidratación':'Actividad diaria',style:AppTypography.headlineLarge),
         const SizedBox(height:AppSpacing.sm),
         Text(widget.water?'Meta personal de agua':'Meta personal de pasos',style:AppTypography.bodySmall),
         Text(widget.water?'$target ml/día':'$target pasos/día',style:AppTypography.headlineLarge),
-        Slider(value:target.toDouble(),min:1000,max:widget.water?5000:50000,
+        Slider(value:target.toDouble().clamp(1000.0,widget.water?5000.0:50000.0).toDouble(),min:1000,max:widget.water?5000:50000,
           divisions:widget.water?16:98,onChanged:busy||restricted?null:(v)=>setState(()=>target=v.round())),
         if(widget.water)...[
-          if(body?.weightKg case final weight?) Text('Peso de Medidas: ${weight.value.toStringAsFixed(1)} kg · contexto, no fórmula de agua.'),
+          if(body?.weightKg case final weight?) Text('Peso de Medidas: ${FitnessFormatter.formatMeasuredWeight(weight.value,unit)} · contexto, no fórmula de agua.'),
           if(completedMinutes>0) Text('Entrenamiento registrado hoy: $completedMinutes min. Revisa calor y sudoración.'),
           const SizedBox(height:AppSpacing.sm),
           Text('Contexto de hidratación',style:AppTypography.headlineSmall),

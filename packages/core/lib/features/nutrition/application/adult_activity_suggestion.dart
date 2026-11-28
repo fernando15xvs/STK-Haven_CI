@@ -1,3 +1,4 @@
+import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedTrainingActivityAsOf;
 import 'package:core/domain/models/daily_steps_state.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -38,13 +39,14 @@ class AdultActivitySuggestionPolicy {
     required Iterable<WorkoutSession> sessions,
     required DateTime now,
   }) {
-    final today=DateTime(now.year,now.month,now.day);
-    final beginning=today.subtract(const Duration(days:13));
+    final localNow=now.toLocal();
+    final today=DateTime(localNow.year,localNow.month,localNow.day);
+    final beginning=DateTime(today.year,today.month,today.day-13);
     final byDate=<String,int>{};
     for(final reading in recordedSteps){
       final date=DateTime.tryParse(reading.dateString);
       if(date==null || !reading.deviceSynced ||
-         reading.lastSyncedAt==null ||
+         reading.lastSyncedAt==null || reading.lastSyncedAt!.isAfter(now) ||
          reading.steps<1000 || reading.steps>35000)continue;
       final localDate=DateTime(date.year,date.month,date.day);
       if(localDate.isBefore(beginning)||localDate.isAfter(today))continue;
@@ -54,15 +56,12 @@ class AdultActivitySuggestionPolicy {
 
     final exerciseDays=<String>{};
     for(final session in sessions){
-      final start=session.startedAt.toLocal();
-      final day=DateTime(start.year,start.month,start.day);
+      final finish=session.finishedAt.toLocal();
+      final day=DateTime(finish.year,finish.month,finish.day);
       if(day.isBefore(beginning)||day.isAfter(today)||
          session.durationSeconds<600 ||
          session.finishedAt.isBefore(session.startedAt) ||
-         session.finishedAt.isAfter(now) ||
-         !session.exercises.any((exercise)=>
-           exercise.sets.any((set)=>
-             set.completed && set.setType==WorkoutSetType.working)))continue;
+         !isRecordedTrainingActivityAsOf(session,now))continue;
       final key='${day.year}-${day.month.toString().padLeft(2,'0')}-'
         '${day.day.toString().padLeft(2,'0')}';
       exerciseDays.add(key);

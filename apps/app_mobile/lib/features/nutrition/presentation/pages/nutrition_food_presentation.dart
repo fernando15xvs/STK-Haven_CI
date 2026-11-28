@@ -3,11 +3,10 @@ part of 'nutrition_intelligence_page.dart';
 mixin _NutritionFoodPresentation on _NutritionPageStateBase {
   @override
   Widget _buildFoodVision(ColorScheme colors) {
-    return Card(
+    final ui=AppUiTokens.of(context);
+    return PremiumCard(
       key:_foodFormKey,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -19,8 +18,8 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                     'Food Vision',
                     style: Theme.of(context)
                         .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800, fontVariations: const [FontVariation('wght', 800)]),
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 600)]),
                   ),
                 ),
               ],
@@ -58,8 +57,8 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
             ] else
               const SizedBox(height: 12),
             Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: ui.itemGap,
+              runSpacing: ui.itemGap,
               children: [
                 if (widget.cameraAvailable)
                   widget.mobileCompactLayout
@@ -99,7 +98,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
             if (_photo case final photo?) ...[
               const SizedBox(height: 14),
               ClipRRect(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(ui.cardRadius),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 260),
                   child: Image.memory(
@@ -216,7 +215,6 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
             ],
           ],
         ),
-      ),
     );
   }
 }

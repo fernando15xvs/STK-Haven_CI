@@ -1,3 +1,6 @@
+import 'package:core/features/progress/domain/body_measurement_history.dart';
+import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedTrainingActivityAsOf, summarizeRecordedDurations;
+import 'nutrition_weight_trend.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -10,37 +13,37 @@ import 'package:core/features/nutrition/application/stk_age_aware_nutrition_plan
 class NutritionDailyContext {
   const NutritionDailyContext._();
 
-  /// Observed duration of completed sessions only. Missing records do not
-  /// mean the person was inactive or imply that this is a scheduled rest day.
-  static int completedTrainingMinutes(Iterable<WorkoutSession> sessions, DateTime now) =>
-      sessions.where((s)=>SleepDiary.dayKey(s.finishedAt.toLocal())==SleepDiary.dayKey(now)
-        && !s.finishedAt.isAfter(now) && !s.finishedAt.isBefore(s.startedAt)
-        && s.durationSeconds>=600
-        && s.exercises.any((e)=>e.sets.any((set)=>set.completed && set.setType==WorkoutSetType.working)))
-      .fold<int>(0,(sum,s)=>sum+s.durationSeconds)~/60;
+  /// Same recorded-work evidence as Progreso. Partial sessions with completed
+  /// work count as activity, not as completed program sessions or rewards.
+  static ({int count,int minutes}) recordedTrainingToday(
+      Iterable<WorkoutSession> sessions,DateTime now) {
+    final observed=sessions.where((s)=>SleepDiary.dayKey(s.finishedAt.toLocal())==SleepDiary.dayKey(now.toLocal())
+      && isRecordedTrainingActivityAsOf(s,now) && !s.finishedAt.isBefore(s.startedAt)
+      && s.durationSeconds>=0);
+    final result=summarizeRecordedDurations(observed);
+    return (count:result.sessionCount,minutes:result.totalDurationSeconds~/60);
+  }
+
+  static int completedTrainingMinutes(Iterable<WorkoutSession> sessions,DateTime now) =>
+      recordedTrainingToday(sessions,now).minutes;
 
   /// Two seven-day windows with at least three distinct recorded days each.
   /// Returns descriptive evidence only, not a weight-loss rate or an automatic
   /// adjustment. A day with no measurement does not count as zero.
   static ({double earlier,double recent,int earlierDays,int recentDays})? weightReview(
       Iterable<BodyMeasurement> records,DateTime now){
-    final day=DateTime(now.year,now.month,now.day);
+    final localNow=now.toLocal();
+    final day=DateTime(localNow.year,localNow.month,localNow.day);
     final start=DateTime(day.year,day.month,day.day-13);
     final split=DateTime(day.year,day.month,day.day-6);
-    final byDay=<String,BodyMeasurement>{};
-    for(final r in records){
-      final value=r.weightKg;
-      if(value==null||!value.isFinite||value<35||value>300||r.date.isAfter(now))continue;
-      final d=r.date.toLocal();
-      final date=DateTime(d.year,d.month,d.day);
-      if(date.isBefore(start)||date.isAfter(day))continue;
-      final key=SleepDiary.dayKey(date);
-      if(byDay[key]==null||r.date.isAfter(byDay[key]!.date))byDay[key]=r;
-    }
+    final observations=BodyMeasurementHistory(records,asOf:now)
+      .dailyObservations((r)=>r.weightKg,valid:NutritionWeightTrend.eligibleWeight);
     final earlier=<double>[],recent=<double>[];
-    for(final r in byDay.values){
-      final d=r.date.toLocal();
-      (DateTime(d.year,d.month,d.day).isBefore(split)?earlier:recent).add(r.weightKg!);
+    for(final row in observations){
+      final local=row.date.toLocal();
+      final date=DateTime(local.year,local.month,local.day);
+      if(date.isBefore(start)||date.isAfter(day))continue;
+      (date.isBefore(split)?earlier:recent).add(row.value);
     }
     if(earlier.length<3||recent.length<3)return null;
     double median(List<double> values){

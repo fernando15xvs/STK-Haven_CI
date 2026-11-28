@@ -17,7 +17,7 @@ void main() {
 
   test('adult nutrition compares dated Medidas without its own weight storage', () {
     final page=readNutritionPageSource(File('lib/features/nutrition/presentation/pages/nutrition_intelligence_page.dart'));
-    expect(page,contains('NutritionWeightTrend.fromRecords(measurementRecords)'));
+    expect(page,contains('NutritionWeightTrend.fromRecords(measurementRecords,asOf:now)'));
     expect(page,contains('if(trend!=null)'));
     expect(page,contains('Ver historial completo en Medidas'));
     expect(page,contains('No representa por sí sola éxito o fracaso.'));

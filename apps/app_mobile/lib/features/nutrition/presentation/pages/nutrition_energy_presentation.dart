@@ -4,8 +4,10 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
   @override
   Widget _buildEnergyPlanner(ColorScheme colors) {
     final measurementRecords=ref.watch(bodyMeasurementProvider);
-    final body = LatestBodyMeasurements.fromRecords(measurementRecords);
-    final trend=NutritionWeightTrend.fromRecords(measurementRecords);
+    final now=DateTime.now();
+    final unit=ref.watch(settingsProvider.select((s)=>s.weightUnit));
+    final body = LatestBodyMeasurements.fromRecords(measurementRecords,asOf:now);
+    final trend=NutritionWeightTrend.fromRecords(measurementRecords,asOf:now);
     final dateFormat = DateFormat('dd/MM/yyyy');
     final sourceIds = body.fingerprint;
     final demographic = ref.watch(userExperienceProfileProvider).value;
@@ -20,10 +22,11 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
     );
     final review=_activePlan==null?null:
       NutritionPlanMeasurementReview.compare(_activePlan!,body);
-    return Card(
+    return PremiumCard(
       key:_energyFormKey,
+      padding:EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -90,7 +93,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                   Text(
                     body.weightKg == null
                         ? 'Peso: falta un registro válido'
-                        : 'Peso: ${body.weightKg!.value.toStringAsFixed(1)} kg · '
+                        : 'Peso: ${FitnessFormatter.formatMeasuredWeight(body.weightKg!.value,unit)} · '
                             '${dateFormat.format(body.weightKg!.recordedAt)}',
                   ),
                   Text(
@@ -283,7 +286,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                     '${plan.estimate.targetHigh} kcal estimadas',
                 style:Theme.of(context).textTheme.bodyMedium),
               Text('Guardado el ${DateFormat('dd/MM/yyyy').format(plan.savedAt)}. '
-                'Peso ${plan.weightKg.toStringAsFixed(1)} kg y altura '
+                'Peso ${FitnessFormatter.formatMeasuredWeight(plan.weightKg,unit)} y altura '
                 '${plan.heightCm.toStringAsFixed(1)} cm de Medidas.',
                 style:Theme.of(context).textTheme.bodySmall?.copyWith(
                   color:colors.onSurfaceVariant)),
@@ -292,7 +295,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                 tilePadding:EdgeInsets.zero,
                 title:const Text('Origen de mi cálculo'),
                 children:[
-                  Text('Peso: ${plan.weightKg.toStringAsFixed(1)} kg, '
+                  Text('Peso: ${FitnessFormatter.formatMeasuredWeight(plan.weightKg,unit)}, '
                     'registro del ${dateFormat.format(plan.weightRecordedAt)}. '
                     'Altura: ${plan.heightCm.toStringAsFixed(1)} cm, '
                     'registro del ${dateFormat.format(plan.heightRecordedAt)}.'),
@@ -373,11 +376,11 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
               const SizedBox(height:6),
               Text(
                 '${dateFormat.format(trend.previousDate)}: '
-                '${trend.previousWeightKg.toStringAsFixed(1)} kg · '
+                '${FitnessFormatter.formatMeasuredWeight(trend.previousWeightKg,unit)} · '
                 '${dateFormat.format(trend.latestDate)}: '
-                '${trend.latestWeightKg.toStringAsFixed(1)} kg',
+                '${FitnessFormatter.formatMeasuredWeight(trend.latestWeightKg,unit)}',
                 style:Theme.of(context).textTheme.bodyMedium),
-              Text('Diferencia: ${trend.differenceKg.toStringAsFixed(1)} kg. '
+              Text('Diferencia: ${FitnessFormatter.formatWeightChange(trend.differenceKg,unit)}. '
                 'No representa por sí sola éxito o fracaso.',
                 style:Theme.of(context).textTheme.bodySmall?.copyWith(
                   color:colors.onSurfaceVariant)),

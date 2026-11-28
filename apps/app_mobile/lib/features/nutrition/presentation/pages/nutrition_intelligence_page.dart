@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/nutrition_history_entry.dart';
@@ -36,6 +39,7 @@ import 'package:flutter/material.dart';
 import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_wellness_settings.dart';
 import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_overview_sections.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
+import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -298,9 +302,7 @@ abstract class _NutritionPageStateBase
             key: ValueKey(_showMobileHistory
                 ? 'nutrition_mobile_history_view'
                 : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
-            padding: SecondaryScreenInsets.scrollPadding(context, EdgeInsets.fromLTRB(
-              AppUiTokens.of(context).pageHorizontalPadding, 12,
-              AppUiTokens.of(context).pageHorizontalPadding, 32)),
+            padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: _showMobileHistory
                 ? [
                     _buildHistory(colors),
@@ -319,7 +321,7 @@ abstract class _NutritionPageStateBase
                       onSelected: _chooseStkGoal,
                       onOpenAdultPlanner: null,
                     ),
-                    const SizedBox(height: 20),
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
                     if (hasAdultAccess)
                       _buildMobileAdultPlan(colors)
                     else if (widget.mobileAdultCheck case final check?)
@@ -336,13 +338,15 @@ abstract class _NutritionPageStateBase
                         access: access,
                         onRefreshAdultAccess: widget.onRefreshAdultAccess,
                       ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
                     _buildMobileWellness(colors, hasAdultAccess),
-                    const SizedBox(height: 16),
-                    if (hasAdultAccess) _buildMobileFollowUp(colors),
-                    const SizedBox(height: 16),
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
+                    if (hasAdultAccess) ...[
+                      _buildMobileFollowUp(colors),
+                      SizedBox(height: AppUiTokens.of(context).sectionGap),
+                    ],
                     _buildFoodVision(colors),
-                    const SizedBox(height: 14),
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
                     _buildMobileHistorySummary(colors),
                   ],
           ),
@@ -404,19 +408,17 @@ abstract class _NutritionPageStateBase
   }
 
   Widget _buildMobileHistorySummary(ColorScheme colors) {
-    return ListTile(
+    return ActionNavigationGroup(children:[ActionNavigationTile(
       key: const ValueKey('nutrition_mobile_history_summary'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-      leading: Icon(Icons.history_rounded, color: colors.primary),
-      title: const Text('Mis análisis'),
-      subtitle: Text(_history.isEmpty
+      icon: Icons.history_rounded,
+      title: 'Mis análisis',
+      subtitle: _history.isEmpty
           ? (_historyRepository.hasLegacyEntries
               ? 'Hay análisis anteriores que puedes revisar'
               : 'Todavía no tienes análisis guardados')
-          : '${_history.length} análisis guardados en este dispositivo'),
-      trailing: const Icon(Icons.chevron_right_rounded),
+          : '${_history.length} análisis guardados en este dispositivo',
       onTap: () => setState(() => _showMobileHistory = true),
-    );
+    )]);
   }
 
   Widget _buildMobileAdultPlan(ColorScheme colors) => NutritionPlanOverview(
@@ -440,13 +442,13 @@ abstract class _NutritionPageStateBase
     final previous=_planRepository?.previousPlans()??const <NutritionGoalPlan>[];
     await showModalBottomSheet<void>(context:context,isScrollControlled:true,
       useSafeArea:true,showDragHandle:true,builder:(ctx)=>SafeArea(top:false,
-        child:SingleChildScrollView(padding:const EdgeInsets.all(20),
+        child:SingleChildScrollView(padding:AppUiTokens.of(ctx).pageInsets(),
           child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Planes anteriores',style:Theme.of(ctx).textTheme.titleLarge),
             const Text('Referencias históricas, no objetivos activos.'),
             for(final plan in previous) ListTile(contentPadding:EdgeInsets.zero,
               title:Text('${DateFormat('dd/MM/yyyy').format(plan.savedAt)} · ${plan.goal.name}'),
-              subtitle:Text('${plan.estimate.targetLow}–${plan.estimate.targetHigh} kcal/día · ${plan.weightKg.toStringAsFixed(1)} kg')),
+              subtitle:Text('${plan.estimate.targetLow}–${plan.estimate.targetHigh} kcal/día · ${FitnessFormatter.formatMeasuredWeight(plan.weightKg,ref.read(settingsProvider).weightUnit)}')),
           ]))));
   }
 
@@ -1101,7 +1103,7 @@ abstract class _NutritionPageStateBase
         throw const FormatException('Indica tu edad o complétala en Perfil.');
       }
       final body = LatestBodyMeasurements.fromRecords(
-        ref.read(bodyMeasurementProvider),
+        ref.read(bodyMeasurementProvider),asOf:DateTime.now(),
       );
       final height = body.heightCm?.value;
       final weight = body.weightKg?.value;
@@ -1363,7 +1365,7 @@ abstract class _NutritionPageStateBase
       return;
     }
     final current=LatestBodyMeasurements.fromRecords(
-      ref.read(bodyMeasurementProvider));
+      ref.read(bodyMeasurementProvider),asOf:DateTime.now());
     if(current.fingerprint!=_calculationMeasurementIds){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:Text('Han cambiado tus medidas. Calcula de nuevo antes de guardar.')));
@@ -1397,7 +1399,7 @@ abstract class _NutritionPageStateBase
       return;
     }
     if(!identical(profile,_calculatedProfile) || !identical(estimate,_energyEstimate) ||
-        LatestBodyMeasurements.fromRecords(ref.read(bodyMeasurementProvider)).fingerprint!=_calculationMeasurementIds){
+        LatestBodyMeasurements.fromRecords(ref.read(bodyMeasurementProvider),asOf:DateTime.now()).fingerprint!=_calculationMeasurementIds){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('El cálculo cambió. Revísalo antes de guardar.')));
       return;
     }
