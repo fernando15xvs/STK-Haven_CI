@@ -23,14 +23,14 @@ class HomeSleepCard extends ConsumerWidget {
     final colors=AppColors.of(context);
     return PremiumCard(
       key:const ValueKey('home_sleep_card'),
-      padding: const EdgeInsets.symmetric(horizontal:AppSpacing.md,vertical:AppSpacing.sm),
+      padding: AppUiTokens.of(context).compactCardInsets,
       onTap:()=>showSleepDiarySheet(context,now),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[
           Icon(Icons.bedtime_outlined,color:colors.primary,size:24),
           const SizedBox(width:AppSpacing.sm),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('Descanso nocturno',style:AppTypography.bodyMedium.copyWith(fontWeight:FontWeight.w600)),
+            Text('Descanso nocturno',style:AppTypography.headlineSmall),
             Text(minutes==null?'Registrar horas de sueño':[
               _duration(minutes),if(goal!=null)'Meta: ${_duration(goal)}','Registro manual',
             ].join(' · '),style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
@@ -131,7 +131,7 @@ class _SleepSheetState extends ConsumerState<_SleepSheet> {
     final average=diary.average(widget.today,_days);
     return SafeArea(top:false,child:ConstrainedBox(
       constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height*.8),
-      child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(16,0,16,24),child:Column(
+      child:SingleChildScrollView(padding:AppUiTokens.of(context).pageInsets(top:0),child:Column(
         mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('Sueño y descanso',style:AppTypography.headlineLarge),
           Text('Registra duración y calidad en la fecha de despertar.',

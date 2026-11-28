@@ -46,6 +46,13 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
       Theme.of(context).extension<AppUiTokens>() ??
       AppUiTokens.from(AppUiStyle.classic);
 
+  double get itemGap => cardPadding <= 12 ? 8 : 12;
+  double get compactPadding => cardPadding - 4;
+  EdgeInsets get compactCardInsets => EdgeInsets.symmetric(
+    horizontal: cardPadding, vertical: compactPadding);
+  EdgeInsets pageInsets({double top = 12, double bottom = 24}) =>
+      EdgeInsets.fromLTRB(pageHorizontalPadding, top, pageHorizontalPadding, bottom);
+
   @override
   AppUiTokens copyWith({
     double? cardRadius,

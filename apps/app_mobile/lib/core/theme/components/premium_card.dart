@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../app_colors.dart';
-import '../app_ui_styles.dart';
+import '../app_card_surface.dart';
 
 class PremiumCard extends StatefulWidget {
   final Widget child;
@@ -64,12 +64,8 @@ class _PremiumCardState extends State<PremiumCard> {
         1.0,
       ),
       padding: widget.padding ?? EdgeInsets.all(ui.cardPadding),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(ui.cardRadius),
-        border: Border.all(color: bColor, width: ui.borderWidth),
-        boxShadow: AppColors.of(context).shadows,
-      ),
+      decoration: AppCardSurface.decoration(context,
+        background: bgColor, border: bColor),
       child: widget.child,
     );
 

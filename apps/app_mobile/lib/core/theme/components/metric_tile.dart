@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
+import '../app_card_surface.dart';
 
 class MetricTile extends StatelessWidget {
   final String label;
@@ -20,13 +21,7 @@ class MetricTile extends StatelessWidget {
     final ui = AppUiTokens.of(context);
     return Container(
       padding: EdgeInsets.all(ui.cardPadding),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: BorderRadius.circular(ui.cardRadius),
-        border: Border.all(
-          color: AppColors.of(context).surfaceBorder, width: ui.borderWidth),
-        boxShadow: AppColors.of(context).shadows,
-      ),
+      decoration: AppCardSurface.decoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

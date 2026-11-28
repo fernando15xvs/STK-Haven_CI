@@ -40,8 +40,7 @@ final legacyTodaySessionProvider = Provider<LegacyTodaySession?>((ref) {
     legacy: ref.watch(settingsProvider).activeProgram,
   );
   if (legacy == null) return null;
-  ref.watch(trainingDayClockProvider);
-  final weekday = DateTime.now().weekday;
+  final weekday = ref.watch(trainingDayClockProvider).weekday;
   for (final routine in ref.watch(routineListProvider)) {
     if (legacy.generatedRoutineIds.contains(routine.id) &&
         routine.scheduledDays.contains(weekday)) {
@@ -140,8 +139,7 @@ class _NextTrainingSessionHeroState
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    ref.watch(trainingDayClockProvider);
-    final now = DateTime.now();
+    final now = ref.watch(trainingDayClockProvider);
     final active = ref.watch(activeWorkoutProvider);
     final next = ref.watch(nextProgramSessionProvider);
     final currentProgram = ref.watch(activeTrainingProgramProvider);
@@ -257,8 +255,7 @@ class _NextTrainingSessionHeroState
         key: const ValueKey('train_next_session_hero'),
         backgroundColor: background,
         borderColor: tint.withValues(alpha: 0.38),
-        padding: EdgeInsets.symmetric(horizontal: ui.cardPadding,
-          vertical: ui.cardPadding - AppSpacing.xxs),
+        padding: ui.compactCardInsets,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           LayoutBuilder(builder: (context, constraints) {
             final actions = <Widget>[if (menu != null) menu, if (action != null) action];

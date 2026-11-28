@@ -248,10 +248,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
 
     return PremiumCard(
       key: const ValueKey('home_steps_card'),
-      padding: widget.compact ? EdgeInsets.symmetric(
-        horizontal: AppUiTokens.of(context).cardPadding,
-        vertical: AppUiTokens.of(context).cardPadding - AppSpacing.xxs,
-      ) : null,
+      padding: widget.compact ? AppUiTokens.of(context).compactCardInsets : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

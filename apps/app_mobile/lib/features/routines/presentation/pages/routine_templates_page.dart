@@ -29,7 +29,7 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Plantillas', style: AppTypography.displaySmall),
+        title: Text('Plantillas', style: AppTypography.headlineLarge),
         centerTitle: false,
       ),
       body: ListView(

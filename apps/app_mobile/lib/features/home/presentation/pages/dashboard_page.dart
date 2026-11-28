@@ -191,7 +191,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                     .lastActivityAt,
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
+            SizedBox(height: AppUiTokens.of(context).sectionGap),
             Text(
               'RECUPERACIÓN',
               style: AppTypography.labelLarge.copyWith(
@@ -211,7 +211,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
               const SizedBox(height: AppSpacing.sm),
               HomeSleepCard(now: _observedAt),
             ],
-            const SizedBox(height: AppSpacing.lg),
+            SizedBox(height: AppUiTokens.of(context).sectionGap),
             Row(
               children: [
                 Expanded(child:Text(
@@ -251,11 +251,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
               ),
             ),
             if (homePreferences?.habitsEnabled == true) ...[
-              const SizedBox(height: AppSpacing.lg),
+              SizedBox(height: AppUiTokens.of(context).sectionGap),
               HomeHabitsCard(now: _observedAt),
             ],
             if (recentWorkout != null || recentPR != null) ...[
-              const SizedBox(height: AppSpacing.lg),
+              SizedBox(height: AppUiTokens.of(context).sectionGap),
               Text(
                 'NOVEDADES',
                 style: AppTypography.labelLarge.copyWith(
@@ -467,15 +467,13 @@ class _RecentGrid extends StatelessWidget {
     ];
 
     if (cards.isEmpty) return const SizedBox.shrink();
-    if (cards.length == 1) return cards.first;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        cards[0],
-        const SizedBox(height: AppSpacing.sm),
-        cards[1],
-      ],
+    return PremiumCard(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (var i = 0; i < cards.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          cards[i],
+        ]]),
     );
   }
 }
@@ -492,9 +490,7 @@ class _LastWorkoutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return PremiumCard(
-      padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).cardPadding,
-        vertical: AppUiTokens.of(context).cardPadding - AppSpacing.xxs),
+    return _HomeRecentRow(
       onTap: () => RecentWorkoutDetails.show(context, lastWorkout, weightUnit),
       child: Row(
         children: [
@@ -507,7 +503,7 @@ class _LastWorkoutCard extends StatelessWidget {
                 Text('Último entrenamiento',
                     style: AppTypography.labelMedium.copyWith(
                         color: colors.textSecondary)),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: AppSpacing.xxs),
                 Text(
                   lastWorkout.routineNameSnapshot.isEmpty
                       ? 'Entrenamiento libre'
@@ -545,9 +541,7 @@ class _RecentPRCard extends ConsumerWidget {
         .where((item) => item.id == pr.exerciseId)
         .firstOrNull;
     final colors = AppColors.of(context);
-    return PremiumCard(
-      padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).cardPadding,
-        vertical: AppUiTokens.of(context).cardPadding - AppSpacing.xxs),
+    return _HomeRecentRow(
       onTap: exercise == null
           ? null
           : () => Navigator.of(context).push(
@@ -566,7 +560,7 @@ class _RecentPRCard extends ConsumerWidget {
                 Text('Récord reciente',
                     style: AppTypography.labelMedium.copyWith(
                         color: colors.textSecondary)),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: AppSpacing.xxs),
                 Text(
                   pr.exerciseNameSnapshot,
                   maxLines: 2,
@@ -592,4 +586,28 @@ class _RecentPRCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _HomeRecentRow extends StatelessWidget {
+  const _HomeRecentRow({required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: onTap != null,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: AppUiTokens.of(context).compactCardInsets,
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
 }

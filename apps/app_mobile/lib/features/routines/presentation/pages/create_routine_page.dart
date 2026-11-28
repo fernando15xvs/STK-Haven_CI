@@ -915,7 +915,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
         ],
       ),
       body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, AppSpacing.pagePadding),
+        padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top: 0, bottom: 0)),
         children: [
           PremiumCard(
             padding: const EdgeInsets.symmetric(

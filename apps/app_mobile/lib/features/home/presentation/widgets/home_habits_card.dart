@@ -38,10 +38,13 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
       Row(children:[
         Expanded(child:Text('MIS HÁBITOS',style:AppTypography.labelLarge.copyWith(color:colors.textSecondary))),
         if(rows.isNotEmpty)Text('$count/${rows.length}',style:AppTypography.labelMedium.copyWith(color:colors.primary)),
+        IconButton(tooltip:'Gestionar hábitos',onPressed:_open,
+          icon:Icon(Icons.chevron_right,color:colors.primary)),
       ]),
       const SizedBox(height:AppSpacing.xs),
       PremiumCard(key:const ValueKey('home_habits_card'),
-        padding:const EdgeInsets.symmetric(horizontal:AppSpacing.md,vertical:AppSpacing.xs),
+        padding:EdgeInsets.symmetric(horizontal:AppUiTokens.of(context).cardPadding,
+          vertical:AppSpacing.xxs),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           if(rows.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:12),
             child:Text('Sin hábitos previstos para hoy. Puedes crear los tuyos.')),
@@ -59,8 +62,7 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
                 subtitle:Text(done(task)?'Completado':HabitScheduleService.isResolvedOn(task,completions,widget.now)
                   ?'Omitido': 'Abrir tarea'),trailing:const Icon(Icons.chevron_right),onTap:_open),
           if(rows.length>3)Text('+${rows.length-3} hábitos más',style:AppTypography.bodySmall),
-          const Divider(height:1),
-          TextButton(onPressed:_open,child:const Text('Gestionar hábitos')),
+          if(rows.isEmpty) TextButton(onPressed:_open,child:const Text('Gestionar hábitos')),
         ]),
       ),
     ]);

@@ -120,7 +120,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
             Expanded(
               child: SingleChildScrollView(
                 key: const Key('exercise_selection_preview'),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -355,7 +355,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
             if (!typing)
               SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
               child: Row(children: [
                 chip('Favoritos', _favoritesOnly,
                     () => setState(() => _favoritesOnly = !_favoritesOnly),
@@ -371,7 +371,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
             if (!typing && facets.isNotEmpty)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
                 child: Row(children: [
                   for (final facet in facets)
                     Padding(
@@ -386,7 +386,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
               ),
             if (!typing)
               Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
               child: Row(children: [
                 Expanded(child: Text(
                   '${filtered.length} ejercicios',

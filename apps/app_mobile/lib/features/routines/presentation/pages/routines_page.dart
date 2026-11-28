@@ -7,6 +7,7 @@ import 'package:gym_tracker/features/programs/presentation/widgets/adaptive_plan
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
 import 'package:gym_tracker/features/exercises/presentation/pages/exercise_library_page.dart';
 import 'package:core/domain/models/routine.dart';
+import 'package:core/features/routines/application/routine_muscle_summary.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
@@ -87,8 +88,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       activeWorkoutProvider.select((state) => state.isActive),
     );
     final history = ref.watch(workoutHistoryProvider);
-    ref.watch(trainingDayClockProvider);
-    final now = DateTime.now();
+    final now = ref.watch(trainingDayClockProvider);
     final plan = activeProgram == null ? null : ProgramWeekPlan.calculate(
       program: ProgramRotationCoordinator.reconcile(activeProgram, history), routines: routines, now: now);
     final day = TrainingDayDecision.resolve(
@@ -107,15 +107,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     final eligibleRoutines = routines
         .where((routine) => routine.id != featuredRoutineId)
         .toList(growable: false);
-    List<String> musclesFor(Routine routine) {
-      final unique = <String>{};
-      for (final item in routine.exercises) {
-        final raw = exerciseMap[item.exerciseId]?.muscleGroup.trim();
-        if (raw == null || raw.isEmpty) continue;
-        unique.add(_canonicalMuscleLabel(raw));
-      }
-      return unique.take(2).toList(growable: false);
-    }
+    List<String> musclesFor(Routine routine) =>
+        RoutineMuscleSummary.primaryLabels(routine, exerciseMap);
     // A single pass over history replaces repeated per-card calculations.
     final usageByRoutine = RoutineCardEvidence.fromHistory(
       history, asOf: now,
@@ -762,21 +755,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   }
 }
 
-String _canonicalMuscleLabel(String raw) {
-  final clean = raw.trim();
-  const synonyms = <String, String>{
-    'hombro': 'Hombros', 'hombros': 'Hombros',
-    'pierna': 'Piernas', 'piernas': 'Piernas',
-    'pantorrilla': 'Pantorrillas', 'pantorrillas': 'Pantorrillas',
-    'brazo': 'Brazos', 'brazos': 'Brazos',
-    'pectoral': 'Pecho', 'pecho': 'Pecho',
-    'espalda': 'Espalda',
-    'glúteo': 'Glúteos', 'glúteos': 'Glúteos',
-    'abdominal': 'Abdominales', 'abdominales': 'Abdominales',
-  };
-  return synonyms[clean.toLowerCase()] ?? clean;
-}
-
 /// Light quick links, with adaptive wrapping instead of a blocky 2x2 grid.
 class _TrainingQuickLink extends StatelessWidget {
   const _TrainingQuickLink({
@@ -802,7 +780,11 @@ class _TrainingQuickLink extends StatelessWidget {
           child:Column(mainAxisSize:MainAxisSize.min,children:[
             Icon(icon,color:AppColors.of(context).primary,size:24),
             const SizedBox(height:4),
-            Text(label=='Biblioteca de ejercicios'?'Biblioteca':label,
+            Text(switch(label) {
+              'Biblioteca de ejercicios' => 'Biblioteca',
+              'Gestionar programa' => 'Gestión',
+              _ => label,
+            },
               textAlign:TextAlign.center,style:AppTypography.bodySmall),
           ])),
       ),
@@ -822,8 +804,7 @@ class _ProgramOrganizerCard extends ConsumerWidget {
     final active = ref.watch(activeTrainingProgramProvider);
     final programs = ref.watch(trainingProgramListProvider);
     final history = ref.watch(workoutHistoryProvider);
-    ref.watch(trainingDayClockProvider);
-    final now = DateTime.now();
+    final now = ref.watch(trainingDayClockProvider);
     final plan = active == null ? null : ProgramRotationCoordinator.reconcile(active, history);
     final insights = plan == null ? null : ProgramPlanInsights.calculate(
       program: plan, routines: routines, now: now);
@@ -891,8 +872,7 @@ class _RoutineCard extends StatelessWidget {
           icon: Icon(Icons.play_circle_outline_rounded, color: colors.primary)),
     ];
     return PremiumCard(
-      padding: EdgeInsets.symmetric(horizontal: ui.cardPadding,
-          vertical: ui.cardPadding - AppSpacing.xxs),
+      padding: ui.compactCardInsets,
       child: LayoutBuilder(builder: (context, constraints) {
         final labels = InkWell(
           onTap: onEdit,

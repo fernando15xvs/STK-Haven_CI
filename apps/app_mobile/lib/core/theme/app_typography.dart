@@ -107,4 +107,26 @@ class AppTypography {
     fontVariations: const [FontVariation('wght', 600)],
     fontFeatures: [const FontFeature.tabularFigures()],
   );
+  /// Preserve the selected family, fallback and inherited Material colors.
+  static TextTheme materialTextTheme(TextTheme base) {
+    TextStyle role(TextStyle? inherited, TextStyle token) =>
+        (inherited ?? const TextStyle()).merge(token);
+    return base.copyWith(
+      displayLarge: role(base.displayLarge, displayLarge),
+      displayMedium: role(base.displayMedium, displayMedium),
+      displaySmall: role(base.displaySmall, displaySmall),
+      headlineLarge: role(base.headlineLarge, displaySmall),
+      headlineMedium: role(base.headlineMedium, headlineLarge),
+      headlineSmall: role(base.headlineSmall, headlineMedium),
+      titleLarge: role(base.titleLarge, headlineLarge),
+      titleMedium: role(base.titleMedium, headlineSmall),
+      titleSmall: role(base.titleSmall, headlineSmall),
+      bodyLarge: role(base.bodyLarge, bodyLarge),
+      bodyMedium: role(base.bodyMedium, bodyMedium),
+      bodySmall: role(base.bodySmall, bodySmall),
+      labelLarge: role(base.labelLarge, labelLarge),
+      labelMedium: role(base.labelMedium, labelMedium),
+      labelSmall: role(base.labelSmall, labelSmall),
+    );
+  }
 }

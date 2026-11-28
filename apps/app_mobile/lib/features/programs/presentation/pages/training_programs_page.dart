@@ -17,6 +17,7 @@ import 'package:core/features/programs/application/providers/training_program_pr
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 String _friendlyProgramName(String value) {
@@ -106,12 +107,12 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
       body: Column(children:[
         if(youthGuidance!=null)
           Padding(
-            padding:const EdgeInsets.fromLTRB(16,12,16,0),
+            padding:AppUiTokens.of(context).pageInsets(bottom:0),
             child:Card(
               key:ValueKey(isMinor?'training_youth_guidance':
                 'training_age_unknown_guidance'),
               child:Padding(
-                padding:const EdgeInsets.all(14),
+                padding:EdgeInsets.all(AppUiTokens.of(context).cardPadding),
                 child:Column(
                   crossAxisAlignment:CrossAxisAlignment.start,
                   children:[
@@ -153,7 +154,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                 )
               : _EmptyPrograms(hasRoutines: routines.isNotEmpty)
           : ListView.builder(
-              padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(16, 16, 16, 32)),
+              padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:16,bottom:32)),
               itemCount: programs.length,
               itemBuilder: (context, index) {
                 final stored = programs[index];
@@ -166,8 +167,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                   now: now,
                 );
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
                   child: _ProgramCard(
+                    now: now,
                     program: program,
                     routineById: routineById,
                     plannedSessions: insights.weekPlan?.slots ?? const [],
@@ -931,6 +933,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
 
 class _ProgramCard extends StatelessWidget {
   const _ProgramCard({
+    required this.now,
     required this.program,
     required this.routineById,
     required this.plannedSessions,
@@ -945,6 +948,7 @@ class _ProgramCard extends StatelessWidget {
     required this.onDelete,
   });
 
+  final DateTime now;
   final TrainingProgram program;
   final Map<String, Routine> routineById;
   final List<ProgramWeekSlot> plannedSessions;
@@ -960,7 +964,6 @@ class _ProgramCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final week = program.weekAt(now);
     final nextRoutine = routineById[insights.nextScheduledRoutineId];
     final progress = program.durationWeeks <= 0
@@ -970,7 +973,7 @@ class _ProgramCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

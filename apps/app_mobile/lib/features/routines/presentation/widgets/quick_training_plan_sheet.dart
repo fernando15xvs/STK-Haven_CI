@@ -100,7 +100,7 @@ class _QuickTrainingPlanSheetState extends ConsumerState<QuickTrainingPlanSheet>
     final colors = AppColors.of(context);
     return ListView(
       controller: widget.scrollController,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: AppUiTokens.of(context).pageInsets(top: 16, bottom: 32),
       children: [
         Text('Crear mi plan', style: AppTypography.headlineLarge),
         const SizedBox(height: 6),

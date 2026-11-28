@@ -25,7 +25,7 @@ class HomeWellnessLayout extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               hydration,
-              const SizedBox(height: AppSpacing.sm),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               steps,
             ],
           );
@@ -39,7 +39,7 @@ class HomeWellnessLayout extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: hydration),
-              const SizedBox(width: AppSpacing.sm),
+              SizedBox(width: AppUiTokens.of(context).itemGap),
               Expanded(child: steps),
             ],
           ),

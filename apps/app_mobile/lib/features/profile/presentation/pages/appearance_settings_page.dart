@@ -315,7 +315,7 @@ class _AppearanceSettingsPageState
                     SwitchListTile.adaptive(
                       title: const Text('Relieve sutil en tarjetas'),
                       subtitle: const Text(
-                        'Desactívalo para un acabado plano y minimalista.',
+                        'Aplica sombras al estilo elegido, sin cambiar el tamaño de las tarjetas.',
                       ),
                       value: appearance.cardStyle == AppCardStyle.elevated,
                       onChanged: _saving
