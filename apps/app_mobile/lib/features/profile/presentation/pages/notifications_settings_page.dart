@@ -9,7 +9,6 @@ import 'package:core/core/services/workout_notification_service.dart';
 import 'package:gym_tracker/features/faith/presentation/verse_notification_settings_page.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/personal_reminder_page.dart';
-import 'package:core/features/home/application/hydration_provider.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
