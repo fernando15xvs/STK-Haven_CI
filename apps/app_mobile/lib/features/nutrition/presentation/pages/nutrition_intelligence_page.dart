@@ -2279,7 +2279,13 @@ class _EnergyResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final content=Column(
+    return Container(
+      padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
