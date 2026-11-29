@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -6,6 +7,28 @@ import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 
 void main(){
+  testWidgets('integer dialog keeps invalid input open and accepts explicit zero only when allowed', (tester) async {
+    int? result;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () async { result = await NumericDurationDialog.show(context, title: 'Duración', label: 'Minutos', helper: '0 a 1440', maxSeconds: 1440, minValue: 0, unitLabel: 'minutos', actionLabel: 'Registrar'); },
+      child: const Text('Abrir'),
+    )))));
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Introduce entre 0 y 1440 minutos'), findsOneWidget);
+    expect(result, isNull);
+    await tester.enterText(find.byType(TextFormField), '1441');
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NumericDurationDialog), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '0');
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NumericDurationDialog), findsNothing);
+    expect(result, 0);
+  });
   test('numeric formatter rejects invalid paste rather than silently stripping it',(){
     const formatter=NumericDraftFormatter();
     const old=TextEditingValue(text:'45',selection:TextSelection.collapsed(offset:2));

@@ -130,6 +130,7 @@ class _CommentComposerState extends ConsumerState<_CommentComposer> {
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(controller: _text, enabled: !_sending, minLines: 2, maxLines: 5,
+        keyboardType: TextInputType.multiline, textInputAction: TextInputAction.newline,
         decoration: InputDecoration(labelText: 'Nuevo comentario',
           helperText: 'Compartido con el cliente. Máximo 2000 caracteres.',
           helperMaxLines: 3, errorText: _error)),

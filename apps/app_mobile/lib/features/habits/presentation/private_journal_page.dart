@@ -57,8 +57,8 @@ class _PrivateJournalPageState extends State<PrivateJournalPage> with WidgetsBin
   }
   Future<void> _edit([PrivateJournalEntry? entry])async{
     final controller=TextEditingController(text:entry?.text??'');
-    final text=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:Text(entry==null?'Nueva nota':'Editar nota'),
-      content:TextField(controller:controller,autofocus:true,minLines:4,maxLines:10,decoration:const InputDecoration(hintText:'Escribe para ti')),
+    final text=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(scrollable:true,title:Text(entry==null?'Nueva nota':'Editar nota'),
+      content:TextField(controller:controller,autofocus:true,minLines:4,maxLines:10,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Escribe para ti')),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text),child:const Text('Guardar'))]));
     controller.dispose();
     if(text==null||text.trim().isEmpty||!mounted)return;

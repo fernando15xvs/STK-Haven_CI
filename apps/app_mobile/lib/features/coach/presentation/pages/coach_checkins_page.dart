@@ -87,7 +87,7 @@ class _CoachCheckinsPageState extends ConsumerState<CoachCheckinsPage>{
         const Text('Solo se comparte lo que confirmes aquí. El diario de sueño y las molestias privadas no se envían automáticamente.'),
         _Score(label:'Energía percibida',value:energy,onChanged:(v)=>setState(()=>energy=v)),
         _Score(label:'Recuperación percibida',value:recovery,onChanged:(v)=>setState(()=>recovery=v)),
-        TextField(controller:note,maxLength:2000,maxLines:3,decoration:const InputDecoration(labelText:'Nota opcional')),
+        TextField(controller:note,maxLength:2000,maxLines:3,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,decoration:const InputDecoration(labelText:'Nota opcional')),
       ]))),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Compartir'))],
     )));
     if(ok==true&&mounted&&ref.read(appIdentityProvider).userId==_viewerId)await ref.read(coachCheckinProvider.notifier).create(relationshipId:widget.relationshipId,clientUserId:widget.clientUserId,energy:energy,recovery:recovery,note:note.text);
@@ -100,9 +100,9 @@ class _CoachCheckinsPageState extends ConsumerState<CoachCheckinsPage>{
       final comments=ref.watch(coachCheckinProvider).comments[item.id]??const <CoachCheckinComment>[];
       final me=ref.watch(appIdentityProvider).userId;
       if(me!=_viewerId)return AlertDialog(content:const Text('La sesión cambió.'),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cerrar'))]);
-      return AlertDialog(title:const Text('Comentarios'),content:SizedBox(width:520,height:360,child:Column(children:[
-        Expanded(child:comments.isEmpty?const Center(child:Text('Sin comentarios.')):ListView(children:[for(final c in comments)ListTile(title:Text(c.authorUserId==me?'Tú':'Persona vinculada'),subtitle:Text(c.body))])),
-        if(widget.canComment)TextField(controller:ctl,maxLength:2000,decoration:const InputDecoration(labelText:'Comentario')),
+      return AlertDialog(scrollable:true,title:const Text('Comentarios'),content:SizedBox(width:520,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        SizedBox(height:180,child:comments.isEmpty?const Center(child:Text('Sin comentarios.')):ListView(children:[for(final c in comments)ListTile(title:Text(c.authorUserId==me?'Tú':'Persona vinculada'),subtitle:Text(c.body))])),
+        if(widget.canComment)TextField(controller:ctl,maxLength:2000,minLines:1,maxLines:4,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,decoration:const InputDecoration(labelText:'Comentario')),
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cerrar')),if(widget.canComment)FilledButton(onPressed:()async{if(ctl.text.trim().isEmpty)return;if(await ref.read(coachCheckinProvider.notifier).addComment(item.id,ctl.text))ctl.clear();},child:const Text('Enviar'))]);
     }));ctl.dispose();
   }

@@ -156,9 +156,12 @@ class _ReflectionCard extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Nota personal'),
+        scrollable: true,
         content: TextField(
           controller: controller,
           autofocus: true,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
           minLines: 3,
           maxLines: 6,
           maxLength: 500,

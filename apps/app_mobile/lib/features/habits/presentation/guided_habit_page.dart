@@ -151,7 +151,7 @@ class _GuidedHabitPageState extends ConsumerState<GuidedHabitPage> with WidgetsB
         if(widget.kind!=GuidedHabitKind.breathing)...[
           const SizedBox(height:12),
           SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Guardar una nota en el diario privado'),value:_saveNote,onChanged:(v)=>setState(()=>_saveNote=v)),
-          if(_saveNote)TextField(controller:_note,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'Nota opcional')),
+          if(_saveNote)TextField(controller:_note,minLines:3,maxLines:6,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,decoration:const InputDecoration(labelText:'Nota opcional')),
         ],
         if(timer!=null)...[
           const SizedBox(height:16),FilledButton(onPressed:_busy?null:_finish,child:const Text('Finalizar y guardar')),

@@ -60,7 +60,7 @@ class _MotivationNameDialogState extends State<_MotivationNameDialog> {
   Widget build(BuildContext context)=>AlertDialog(
     title:Text(widget.title),
     content:TextField(
-      controller:controller,autofocus:true,maxLength:70,
+      controller:controller,autofocus:true,maxLength:70,textInputAction:TextInputAction.done,
       decoration:const InputDecoration(labelText:'Nombre')),
     actions:[
       TextButton(onPressed:()=>Navigator.pop(context),
@@ -303,9 +303,9 @@ class _MotivationPageState extends State<MotivationPage> {
         showDragHandle:true,
         builder:(ctx)=>StatefulBuilder(
           builder:(ctx,refresh)=>Padding(
-            padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(ctx).bottom),
+            padding:EdgeInsets.only(bottom:MobileKeyboard.sheetBottom(ctx)),
             child:FractionallySizedBox(
-              heightFactor:.75,
+              heightFactor:MobileKeyboard.isVisible(ctx)?1:.75,
               child:Column(children:[
                 ListTile(
                   title:Text('Editar archivo',style:AppTypography.headlineMedium),
@@ -316,7 +316,7 @@ class _MotivationPageState extends State<MotivationPage> {
                   children:[
                     TextField(
                       key:const ValueKey('motivation_import_title'),
-                      controller:controller,maxLength:70,
+                      controller:controller,maxLength:70,textInputAction:TextInputAction.done,
                       decoration:const InputDecoration(
                         labelText:'Nombre (opcional)',
                         border:OutlineInputBorder()),
@@ -1643,7 +1643,7 @@ class _MotivationNowPlayingPageState extends State<MotivationNowPlayingPage> {
     final title=await showDialog<String>(context:context,builder:(ctx)=>
       AlertDialog(
         title:const Text('Nombre del archivo'),
-        content:TextField(controller:ctrl,maxLength:70,autofocus:true,
+        scrollable:true,content:TextField(controller:ctrl,maxLength:70,autofocus:true,textInputAction:TextInputAction.done,
           decoration:const InputDecoration(labelText:'Título')),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(ctx),

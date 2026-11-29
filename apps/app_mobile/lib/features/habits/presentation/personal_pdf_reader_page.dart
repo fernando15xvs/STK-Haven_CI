@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -94,11 +95,8 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
     }catch(_){if(mounted)setState(()=>_error='No se pudo vincular el hábito.');}
   }
   Future<void> _manualReading()async{
-    final controller=TextEditingController();
-    final minutes=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Registrar lectura anterior'),
-      content:TextField(controller:controller,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Minutos reales')),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,int.tryParse(controller.text)),child:const Text('Registrar'))]));
-    controller.dispose();if(minutes==null||minutes<1||minutes>1440||!mounted)return;
+    final minutes=await NumericDurationDialog.show(context,title:'Registrar lectura anterior',label:'Minutos reales',helper:'Entre 1 y 1440 minutos',maxSeconds:1440,unitLabel:'minutos',actionLabel:'Registrar');
+    if(minutes==null||!mounted)return;
     await widget.repository.update(_doc.id,(d)=>d.copyWith(lastReadAt:DateTime.now(),sessions:[...d.sessions,
       ReadingSession(id:const Uuid().v4(),startedAt:DateTime.now(),seconds:minutes*60,pagesAdvanced:0)]));
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Lectura registrada.')));
@@ -106,7 +104,7 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
   Future<void> _searchText()async{
     final controller=TextEditingController();
     final query=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Buscar en PDF'),
-      content:TextField(controller:controller,decoration:const InputDecoration(hintText:'Palabra o frase')),
+      content:TextField(controller:controller,textInputAction:TextInputAction.search,onSubmitted:(value)=>Navigator.pop(ctx,value.trim()),decoration:const InputDecoration(hintText:'Palabra o frase')),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('Buscar'))]));
     controller.dispose();if(query==null||query.isEmpty||!mounted)return;
     setState(()=>_busy=true);
@@ -135,12 +133,7 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
     finally{if(mounted)setState(()=>_busy=false);}
   }
   Future<void> _jump()async{
-    final controller=TextEditingController(text:'${_doc.currentPage}');
-    final page=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('Ir a página'),content:TextField(controller:controller,keyboardType:TextInputType.number),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,int.tryParse(controller.text)),child:const Text('Ir'))]));
-    controller.dispose();
+    final page=await NumericDurationDialog.show(context,title:'Ir a página',label:'Número de página',helper:'Entre 1 y ${_doc.totalPages}',maxSeconds:_doc.totalPages,unitLabel:'páginas',initialSeconds:_doc.currentPage,actionLabel:'Ir');
     if(page!=null&&mounted)await _load(page);
   }
   Future<void> _bookmark()async{
@@ -156,7 +149,7 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
     final page=_doc.currentPage;
     final controller=TextEditingController(text:_doc.pageNotes[page]??'');
     final text=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text('Nota · página $page'),content:TextField(controller:controller,minLines:3,maxLines:7),
+      scrollable:true,title:Text('Nota · página $page'),content:TextField(controller:controller,minLines:3,maxLines:7,keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('Guardar'))]));
     controller.dispose();

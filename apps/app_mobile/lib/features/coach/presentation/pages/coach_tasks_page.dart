@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/coach_assigned_task.dart';
 import 'package:core/domain/models/habit_task.dart';
@@ -190,36 +193,10 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
     int minutes = 0;
     if (status == CoachTaskOccurrenceStatus.completed &&
         task.targetMinutes > 0) {
-      final controller = TextEditingController(
-        text: task.targetMinutes.toString(),
-      );
-      final result = await showDialog<int>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Completar tarea'),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Minutos realizados',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                int.tryParse(controller.text) ?? 0,
-              ),
-              child: const Text('Completar'),
-            ),
-          ],
-        ),
-      );
-      controller.dispose();
+      final result = await NumericDurationDialog.show(context,
+        title: 'Completar tarea', label: 'Minutos realizados',
+        helper: 'Entre 0 y 1440 minutos', maxSeconds: 1440, minValue: 0,
+        unitLabel: 'minutos', initialSeconds: task.targetMinutes, actionLabel: 'Completar');
       if (result == null) return;
       minutes = result.clamp(0, 1440).toInt();
     } else if (status == CoachTaskOccurrenceStatus.skipped) {
@@ -358,6 +335,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                   const SizedBox(height: 12),
                   TextField(
                     controller: minutesController,
+                    inputFormatters: const [NumericDraftFormatter(integer: true)],
                     keyboardType: TextInputType.number,
                     decoration:
                         const InputDecoration(labelText: 'Minutos objetivo'),
@@ -479,6 +457,8 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                   const SizedBox(height: 12),
                   TextField(
                     controller: instructionsController,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     minLines: 2,
                     maxLines: 5,
                     decoration: const InputDecoration(
@@ -510,7 +490,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                     category: categoryController.text,
                     type: type,
                     targetMinutes:
-                        int.tryParse(minutesController.text) ?? 0,
+                        NumericInput.parseInteger(minutesController.text) ?? 0,
                     recurrence: recurrence,
                     weekdays: weekdays,
                     startsOn: startsOn,
@@ -567,13 +547,14 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                   const <CoachTaskComment>[];
           final userId = ref.watch(appIdentityProvider).userId;
           return AlertDialog(
+            scrollable: true,
             title: Text('Comentarios · ${task.title}'),
             content: SizedBox(
               width: 560,
-              height: 420,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
+                  SizedBox(height: 180,
                     child: comments.isEmpty
                         ? const Center(
                             child: Text('Todavía no hay comentarios.'),
@@ -603,6 +584,9 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                     const SizedBox(height: 12),
                     TextField(
                       controller: controller,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      minLines: 1, maxLines: 4,
                       maxLength: 2000,
                       decoration: const InputDecoration(
                         labelText: 'Añadir comentario',

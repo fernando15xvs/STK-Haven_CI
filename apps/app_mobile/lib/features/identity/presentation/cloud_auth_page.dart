@@ -39,6 +39,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
 
   void _switch(CloudAuthMode mode) {
     if (_busy || _mode == mode) return;
+    MobileKeyboard.dismiss();
     setState(() {
       _mode = mode;
       _showPassword = false;
@@ -55,7 +56,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
       _busy = true;
       _feedback = null;
     });
-    FocusScope.of(context).unfocus();
+    MobileKeyboard.dismiss();
     try {
       final notifier = ref.read(cloudSyncProvider.notifier);
       final email = AuthFormValidation.normalizeEmail(_email.text);
@@ -101,6 +102,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
       });
       return;
     }
+    MobileKeyboard.dismiss();
     setState(() {
       _busy = true;
       _feedback = null;

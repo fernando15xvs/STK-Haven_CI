@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -99,19 +101,20 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     final author=TextEditingController(text:doc?.author??'');
     final pages=TextEditingController(text:doc==null?'':'${doc.totalPages}');
     final goal=TextEditingController(text:'${doc?.goalDays??30}');
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+    String? error;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
       title:Text(doc==null?'Añadir libro físico':'Editar libro'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,decoration:const InputDecoration(labelText:'Título')),
-        TextField(controller:author,decoration:const InputDecoration(labelText:'Autor (opcional)')),
-        if(doc==null)TextField(controller:pages,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Páginas totales')),
-        TextField(controller:goal,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Días para terminar')),
+        TextField(controller:title,textInputAction:TextInputAction.next,decoration:const InputDecoration(labelText:'Título')),
+        TextField(controller:author,textInputAction:TextInputAction.next,decoration:const InputDecoration(labelText:'Autor (opcional)')),
+        if(doc==null)TextField(controller:pages,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],decoration:const InputDecoration(labelText:'Páginas totales')),
+        TextField(controller:goal,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],decoration:const InputDecoration(labelText:'Días para terminar')),
+        if(error!=null)Text(error!,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))]));
-    final name=title.text.trim(),writer=author.text.trim(),count=int.tryParse(pages.text)??0,days=int.tryParse(goal.text)??0;
+        FilledButton(onPressed:(){final count=NumericInput.parseInteger(pages.text),days=NumericInput.parseInteger(goal.text);if(title.text.trim().isEmpty||days==null||days<1||days>365||(doc==null&&(count==null||count<1))){change(()=>error='Revisa el título, las páginas y el plazo (1–365 días).');return;}Navigator.pop(ctx,true);},child:const Text('Guardar'))])));
+    final name=title.text.trim(),writer=author.text.trim(),count=NumericInput.parseInteger(pages.text)??0,days=NumericInput.parseInteger(goal.text)??0;
     title.dispose();author.dispose();pages.dispose();goal.dispose();
     if(ok!=true||!mounted)return;
-    if(name.isEmpty||days<1||days>365||(doc==null&&count<1)){_message('Revisa el título, las páginas y el plazo (1–365 días).');return;}
     try{
       final book=doc??await _library.addPhysical(name,count,author:writer);
       await _library.update(book.id,(d)=>d.editMetadata(title:name,author:writer,goalDays:days,now:DateTime.now()));
@@ -146,16 +149,17 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     var target=task?.weeklyGoal??3;
     final weekdays=<int>{...?task?.weekdays};
     if(weekdays.isEmpty)weekdays.add(DateTime.now().weekday);
+    String? error;
     final result=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
       title:Text(task==null?'Nuevo hábito':'Editar hábito'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre')),
+          TextField(controller:name,textInputAction:TextInputAction.next,decoration:const InputDecoration(labelText:'Nombre')),
           TextField(controller:category,decoration:const InputDecoration(labelText:'Categoría')),
           DropdownButton<String>(isExpanded:true,value:kind,items:const [DropdownMenuItem(value:'check',child:Text('Marcar como realizado')),
             DropdownMenuItem(value:'time',child:Text('Medir tiempo')),DropdownMenuItem(value:'quantity',child:Text('Registrar cantidad'))],onChanged:(v)=>change(()=>kind=v??kind)),
-          if(kind=='time')TextField(controller:minutes,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Minutos objetivo')),
+          if(kind=='time')TextField(controller:minutes,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],decoration:const InputDecoration(labelText:'Minutos objetivo')),
           if(kind=='quantity')...[
-            TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Cantidad objetivo')),
+            TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],decoration:const InputDecoration(labelText:'Cantidad objetivo')),
             TextField(controller:unit,decoration:const InputDecoration(labelText:'Unidad (p. ej. páginas, palabras)')),
           ],
           const SizedBox(height:12),const Text('Frecuencia'),
@@ -172,15 +176,15 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
           if(mode=='flex')...[
             Text('$target días por semana'),Slider(value:target.toDouble(),min:1,max:7,divisions:6,onChanged:(v)=>change(()=>target=v.round())),
           ],
+          if(error!=null)Text(error!,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
         ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))])));
-    final title=name.text.trim(),cat=category.text.trim(),mins=int.tryParse(minutes.text)??0;
-    final quantity=double.tryParse(amount.text.replaceAll(',','.')),quantityUnit=unit.text.trim();
+          FilledButton(onPressed:(){final mins=NumericInput.parseInteger(minutes.text),quantity=NumericInput.parseDecimal(amount.text);if(name.text.trim().isEmpty||(kind=='time'&&(mins==null||mins<1||mins>1440))||(kind=='quantity'&&(quantity==null||quantity<=0||unit.text.trim().isEmpty))||(mode=='weekly'&&weekdays.isEmpty)){change(()=>error='Revisa los datos del hábito.');return;}Navigator.pop(ctx,true);},child:const Text('Guardar'))])));
+    final title=name.text.trim(),cat=category.text.trim(),mins=NumericInput.parseInteger(minutes.text)??0;
+    final quantity=NumericInput.parseDecimal(amount.text),quantityUnit=unit.text.trim();
     name.dispose();category.dispose();minutes.dispose();amount.dispose();unit.dispose();
     final timed=kind=='time';
     final type=timed?HabitTaskType.studySession:kind=='quantity'?HabitTaskType.custom:HabitTaskType.checklist;
     if(result!=true||!mounted)return;
-    if(title.isEmpty||(timed&&(mins<1||mins>1440))||(kind=='quantity'&&(quantity==null||!quantity.isFinite||quantity<=0||quantityUnit.isEmpty))||(mode=='weekly'&&weekdays.isEmpty)){_message('Revisa los datos del hábito.');return;}
     final recurrence=mode=='daily'?HabitRecurrenceType.daily:mode=='once'?HabitRecurrenceType.once:HabitRecurrenceType.weekly;
     final notifier=ref.read(habitTasksProvider.notifier);
     try{
@@ -252,9 +256,10 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       if(task.sourceReference=='template:personal_pause'||task.title==HabitTaskTemplates.recoveryPause.title){await _route(const RecoveryPausePage());return;}
       if(task.targetQuantity!=null){
         final controller=TextEditingController();
-        final value=await showDialog<double>(context:context,builder:(ctx)=>AlertDialog(title:Text('Registrar ${task.quantityUnit}'),
-          content:TextField(controller:controller,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Cantidad realizada')),
-          actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,double.tryParse(controller.text.replaceAll(',','.'))),child:const Text('Registrar'))]));
+        String? error;
+        final value=await showDialog<double>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(title:Text('Registrar ${task.quantityUnit}'),
+          content:TextField(controller:controller,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],decoration:InputDecoration(labelText:'Cantidad realizada',errorText:error)),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),FilledButton(onPressed:(){final value=NumericInput.parseDecimal(controller.text);if(value==null||value<=0){change(()=>error='Introduce una cantidad mayor que cero.');return;}Navigator.pop(ctx,value);},child:const Text('Registrar'))])));
         controller.dispose();if(value!=null&&value.isFinite&&value>0&&mounted)await ref.read(habitTasksProvider.notifier).completeTask(taskId:task.id,quantity:value);
         return;
       }

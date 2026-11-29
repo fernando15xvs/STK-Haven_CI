@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/habit_task.dart';
@@ -636,6 +638,7 @@ class StudyHabitsPage extends ConsumerWidget {
                     const SizedBox(height: 12),
                     TextField(
                       controller: minutesController,
+                      inputFormatters: const [NumericDraftFormatter(integer: true)],
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
                         labelText: 'Minutos objetivo',
@@ -729,7 +732,7 @@ class StudyHabitsPage extends ConsumerWidget {
                                 category: categoryController.text,
                                 type: type,
                                 targetMinutes:
-                                    int.tryParse(minutesController.text) ??
+                                    NumericInput.parseInteger(minutesController.text) ??
                                         0,
                                 recurrence: recurrence,
                                 weekdays: weekdays,

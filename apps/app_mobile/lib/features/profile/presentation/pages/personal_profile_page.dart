@@ -242,6 +242,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
                 const SizedBox(height:8),
                 TextFormField(
                   controller: _name,
+                  textInputAction: TextInputAction.done,
                   onChanged: (_) => setState(() {}),
                   maxLength: 40,
                   textCapitalization: TextCapitalization.words,

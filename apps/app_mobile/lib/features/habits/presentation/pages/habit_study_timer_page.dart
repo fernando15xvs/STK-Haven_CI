@@ -210,6 +210,7 @@ class _HabitStudyTimerPageState
                   const SizedBox(height: 24),
                   TextField(
                     controller: _referenceController,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Libro / capítulo o pasaje (opcional)',
                       hintText: 'Ej.: Juan 3 o Salmos 23',
@@ -221,6 +222,8 @@ class _HabitStudyTimerPageState
                 const SizedBox(height: 24),
                 TextField(
                   controller: _noteController,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
                   minLines: 3,
                   maxLines: 6,
                   decoration: const InputDecoration(

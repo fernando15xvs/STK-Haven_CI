@@ -332,6 +332,7 @@ class _RevisionDetailState extends ConsumerState<_RevisionDetail>
                 'ni datos del cliente. No cambiará el programa asignado.'),
             TextField(
               controller: controller,
+              textInputAction: TextInputAction.done,
               maxLength: 120,
               decoration: const InputDecoration(labelText: 'Nombre de plantilla'),
             ),

@@ -7,16 +7,17 @@ import '../../layout/mobile_content_frame.dart';
 /// Each caller supplies its own limits and mutation; Done only hides the IME.
 class NumericDurationDialog extends StatefulWidget {
   const NumericDurationDialog({super.key,required this.title,required this.label,
-    required this.helper,required this.maxSeconds,required this.actionLabel,this.initialSeconds});
+    required this.helper,required this.maxSeconds,required this.actionLabel,this.initialSeconds,this.unitLabel='segundos',this.minValue=1});
   final String title,label,helper,actionLabel;
-  final int maxSeconds;
+  final int maxSeconds,minValue;
+  final String unitLabel;
   final int? initialSeconds;
 
   static Future<int?> show(BuildContext context,{required String title,required String label,
-    required String helper,required int maxSeconds,required String actionLabel,int? initialSeconds}) =>
+    required String helper,required int maxSeconds,required String actionLabel,int? initialSeconds,String unitLabel='segundos',int minValue=1}) =>
     showDialog<int>(context:context,builder:(_)=>NumericDurationDialog(
       title:title,label:label,helper:helper,maxSeconds:maxSeconds,actionLabel:actionLabel,
-      initialSeconds:initialSeconds));
+      initialSeconds:initialSeconds,unitLabel:unitLabel,minValue:minValue));
 
   @override
   State<NumericDurationDialog> createState()=>_NumericDurationDialogState();
@@ -47,7 +48,7 @@ class _NumericDurationDialogState extends State<NumericDurationDialog> {
         decoration:InputDecoration(labelText:widget.label,helperText:widget.helper,helperMaxLines:3),
         validator:(text){
           final value=NumericInput.parseInteger(text??'');
-          return value==null||value<1||value>widget.maxSeconds?'Introduce entre 1 y ${widget.maxSeconds} segundos':null;
+          return value==null||value<widget.minValue||value>widget.maxSeconds?'Introduce entre ${widget.minValue} y ${widget.maxSeconds} ${widget.unitLabel}':null;
         }),
       KeyboardFieldNavigation(fields:[_focus],keyboardVisible:MobileKeyboard.isVisible(context)),
     ])),

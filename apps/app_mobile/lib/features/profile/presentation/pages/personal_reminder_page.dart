@@ -547,6 +547,8 @@ class _PersonalReminderEditorDialogState
             const SizedBox(height: 12),
             TextFormField(
               controller: _message,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
               textCapitalization: TextCapitalization.sentences,
               maxLength: PersonalReminderMessage.maxMessageLength,
               minLines: 5,

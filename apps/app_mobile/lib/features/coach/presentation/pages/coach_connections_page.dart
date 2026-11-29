@@ -589,6 +589,7 @@ class _AcceptInvitationCard extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                textInputAction: TextInputAction.done,
                 enabled: !busy,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(

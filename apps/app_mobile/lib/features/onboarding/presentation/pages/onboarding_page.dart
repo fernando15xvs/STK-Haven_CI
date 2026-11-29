@@ -1,3 +1,6 @@
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
@@ -93,6 +96,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   void _goTo(int index) {
     if (index < 0 || index >= _pageCount) return;
+    MobileKeyboard.dismiss();
     _pageController.animateToPage(
       index,
       duration: const Duration(milliseconds: 240),
@@ -199,8 +203,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     try {
       final rawWeight = _weightController.text.trim();
       final rawHeight = _heightController.text.trim();
-      final weight = double.tryParse(rawWeight.replaceAll(',', '.'));
-      final height = double.tryParse(rawHeight.replaceAll(',', '.'));
+      final weight = NumericInput.parseDecimal(rawWeight);
+      final height = NumericInput.parseDecimal(rawHeight);
       final weightKg = weight == null ? null :
           WeightConverter.toCanonicalKg(weight, _weightUnit);
       if (_saveFirstMeasurement &&
@@ -964,12 +968,16 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         const SizedBox(height: 10),
         TextField(
           controller: _weightController,
+          inputFormatters: const [NumericDraftFormatter()],
+          textInputAction: TextInputAction.next,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(labelText: 'Peso (${_weightUnit.label})'),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _heightController,
+          inputFormatters: const [NumericDraftFormatter()],
+          textInputAction: TextInputAction.done,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'Altura (cm)'),
         ),
