@@ -63,6 +63,8 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                   child: TextField(
                     controller: _ageController,
                     keyboardType: TextInputType.number,
+                    inputFormatters:const [NumericDraftFormatter(integer:true)],
+                    textInputAction:TextInputAction.done,
                     onChanged:(_)=>setState(_invalidateEnergyDraft),
                     decoration: InputDecoration(
                       labelText: 'Edad',

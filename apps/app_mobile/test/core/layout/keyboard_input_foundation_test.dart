@@ -60,6 +60,35 @@ void main(){
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('single dock follows focused group rather than unrelated controls',(tester)async{
+    final a=FocusNode(),b=FocusNode(),c=FocusNode();
+    addTearDown((){a.dispose();b.dispose();c.dispose();});
+    await tester.pumpWidget(MaterialApp(theme:ThemeData(platform:TargetPlatform.iOS),
+      home:Scaffold(body:Column(children:[
+        KeyboardFieldGroup(fields:[a,b],child:Column(children:[
+          TextField(focusNode:a),TextField(focusNode:b),
+        ])),
+        KeyboardFieldGroup(fields:[c],child:TextField(focusNode:c)),
+        const KeyboardFieldNavigation(useActiveGroup:true,keyboardVisible:true),
+      ]))));
+    a.requestFocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Listo'),findsOneWidget);
+    await tester.tap(find.byTooltip('Campo siguiente'));
+    await tester.pumpAndSettle();
+    expect(b.hasFocus,isTrue);
+    expect(tester.widget<IconButton>(find.byTooltip('Campo siguiente')).onPressed,isNull);
+    c.requestFocus();
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(find.byTooltip('Campo anterior')).onPressed,isNull);
+    await tester.tap(find.text('Listo'));
+    await tester.pumpAndSettle();
+    expect(c.hasFocus,isFalse);
+    expect(find.text('Listo'),findsNothing);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('sheet keeps safe inset once and long content reachable with IME',(tester)async{
     tester.view.devicePixelRatio=1;
     tester.view.physicalSize=const Size(320,640);

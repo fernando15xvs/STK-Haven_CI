@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import '../widgets/body_measurement_silhouette.dart';
 import '../widgets/body_measurement_summary.dart';
@@ -32,21 +35,17 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      enableDrag: true,
+      enableDrag: false,
+      isDismissible: false,
       backgroundColor: AppColors.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
       ),
       builder: (sheetContext) {
-        final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        final available = MediaQuery.sizeOf(sheetContext).height - keyboard;
-        return Padding(
-          padding: EdgeInsets.only(bottom: keyboard),
-          child: SizedBox(
-            height: available * .90,
-            child: _AddMeasurementModal(existingMeasurement: existing),
-          ),
-        );
+        return BottomActionSheet.adapt(sheetContext,child:FractionallySizedBox(
+          heightFactor:.90,
+          child:_AddMeasurementModal(existingMeasurement:existing),
+        ));
       },
     );
   }
@@ -199,6 +198,12 @@ class _AddMeasurementModal extends ConsumerStatefulWidget {
 
 class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
   final _formKey = GlobalKey<FormState>();
+  late final WeightUnit _unit;
+  late final Map<TextEditingController,FocusNode> _nodes;
+  late final Map<TextEditingController,GlobalKey<FormFieldState<String>>> _fieldKeys;
+  late final Map<TextEditingController,String> _original;
+  bool _closing=false;
+  bool _allowPop=false;
 
   late TextEditingController _weightCtrl;
   late TextEditingController _fatCtrl;
@@ -224,9 +229,9 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     final m = widget.existingMeasurement;
 
     // Convert weight to display unit
-    final unit = ref.read(settingsProvider).weightUnit;
+    _unit = ref.read(settingsProvider).weightUnit;
     final displayWeight = m?.weightKg != null
-        ? WeightConverter.displayWeight(m!.weightKg!, unit)
+        ? WeightConverter.displayWeight(m!.weightKg!, _unit)
         : null;
 
     _weightCtrl = TextEditingController(
@@ -270,7 +275,18 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     _rightForearmCtrl = TextEditingController(text: m?.rightForearmCm != null ? _fmt(m!.rightForearmCm!) : '');
     _leftCalfCtrl = TextEditingController(text: m?.leftCalfCm != null ? _fmt(m!.leftCalfCm!) : '');
     _rightCalfCtrl = TextEditingController(text: m?.rightCalfCm != null ? _fmt(m!.rightCalfCm!) : '');
+    _nodes={for(final ctrl in _orderedControllers)ctrl:FocusNode()};
+    _fieldKeys={for(final ctrl in _orderedControllers)ctrl:GlobalKey<FormFieldState<String>>()};
+    _original={for(final ctrl in _orderedControllers)ctrl:ctrl.text};
   }
+
+  List<TextEditingController> get _orderedControllers=>[
+    _weightCtrl,_fatCtrl,_heightCtrl,_neckCtrl,_shouldersCtrl,_chestCtrl,_leftArmCtrl,_rightArmCtrl,
+    _leftForearmCtrl,_rightForearmCtrl,_leftLegCtrl,_rightLegCtrl,_waistCtrl,_hipsCtrl,
+    _leftCalfCtrl,_rightCalfCtrl,if(widget.existingMeasurement?.calvesCm!=null)_calvesCtrl,
+  ];
+  List<FocusNode> get _fields=>_orderedControllers.map((ctrl)=>_nodes[ctrl]!).toList();
+  bool get _dirty=>_original.entries.any((e)=>e.key.text!=e.value);
 
   String _fmt(double v) => v % 1 == 0 ? '${v.toInt()}' : '$v';
 
@@ -293,15 +309,39 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     _rightForearmCtrl.dispose();
     _leftCalfCtrl.dispose();
     _rightCalfCtrl.dispose();
+    for(final node in _nodes.values){node.dispose();}
     super.dispose();
   }
 
   bool _saving = false;
-  double? _parse(String value) =>
-      double.tryParse(value.trim().replaceAll(',', '.'));
+  double? _parse(String value) => NumericInput.parseDecimal(value);
+
+  Future<void> _requestClose()async{
+    if(_saving||_closing)return;
+    MobileKeyboard.dismiss();
+    if(_dirty){
+      _closing=true;
+      final discard=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('¿Descartar cambios?'),
+        content:const Text('Las medidas que acabas de escribir no se guardarán.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
+      ));
+      _closing=false;
+      if(!mounted||discard!=true)return;
+    }
+    setState(()=>_allowPop=true);
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)Navigator.of(context).pop();});
+  }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if(_saving)return;
+    if (!_formKey.currentState!.validate()) {
+      for(final ctrl in _orderedControllers){
+        if(_fieldKeys[ctrl]?.currentState?.hasError==true){_nodes[ctrl]!.requestFocus();break;}
+      }
+      return;
+    }
 
     final controllers = [
       _weightCtrl,
@@ -328,11 +368,9 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
       );
       return;
     }
-    final unit = ref.read(settingsProvider).weightUnit;
     final displayWeight = _parse(_weightCtrl.text);
-    final canonicalWeight = displayWeight != null
-        ? WeightConverter.toCanonicalKg(displayWeight, unit)
-        : null;
+    final canonicalWeight = displayWeight == null ? null :
+      displayWeight==_parse(_original[_weightCtrl]!)?widget.existingMeasurement?.weightKg??WeightConverter.toCanonicalKg(displayWeight,_unit):WeightConverter.toCanonicalKg(displayWeight,_unit);
 
     final newMeasurement = BodyMeasurement(
       id: widget.existingMeasurement?.id ?? const Uuid().v4(),
@@ -356,6 +394,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
       rightCalfCm: _parse(_rightCalfCtrl.text),
     );
 
+    MobileKeyboard.dismiss();
     setState(() => _saving = true);
     try {
       final warning = await ref
@@ -388,7 +427,14 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: TextFormField(
+        key:_fieldKeys[controller],
         controller: controller,
+        focusNode:_nodes[controller],
+        inputFormatters:const [NumericDraftFormatter()],
+        textInputAction:controller==_orderedControllers.last?TextInputAction.done:TextInputAction.next,
+        onEditingComplete:()=>KeyboardFieldNavigation.next(_nodes[controller]!,_fields),
+        onChanged:(_)=>setState((){}),
+        scrollPadding:const EdgeInsets.all(72),
         validator: (text) {
           if (text == null || text.trim().isEmpty) return null;
           final value = _parse(text);
@@ -415,30 +461,33 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
           ),
           filled: true,
           fillColor: AppColors.of(context).surface,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            borderSide: BorderSide(color: AppColors.of(context).surfaceBorder),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            borderSide: BorderSide(color: AppColors.of(context).surfaceBorder),
-          ),
+          // Borders inherit the selected appearance and error/focus states.
         ),
       ),
     );
   }
 
+  Widget _pair(BuildContext context,Widget first,Widget second){
+    if(MediaQuery.sizeOf(context).width<360||MediaQuery.textScalerOf(context).scale(16)>22){
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[first,second]);
+    }
+    return Row(children:[Expanded(child:first),const SizedBox(width:AppSpacing.md),Expanded(child:second)]);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final unit = ref.watch(settingsProvider).weightUnit;
-
+    final unit = _unit;
+    final keyboard=MobileKeyboard.isVisible(context);
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving&&(_allowPop||!_dirty),
+      onPopInvokedWithResult:(didPop,_) {if(!didPop)_requestClose();},
       child: SafeArea(
         top: false,
         child: Form(
           key: _formKey,
-          child: Column(children: [
+          child: LayoutBuilder(builder:(context,constraints){
+            final short=constraints.maxHeight<320 || (MediaQuery.textScalerOf(context).scale(16)>25&&constraints.maxHeight<480);
+            final header=<Widget>[
             // A persistent close action: long forms must never trap users.
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 8, 6),
@@ -453,19 +502,13 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                   key: const Key('measurement_modal_close'),
                   tooltip: 'Cerrar sin guardar',
                   icon: const Icon(Icons.close),
-                  onPressed: _saving ? null
-                    : () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : _requestClose,
                 ),
               ]),
             ),
             Divider(height: 1,color:AppColors.of(context).surfaceBorder),
-            Expanded(
-              child: SingleChildScrollView(
-                key: const Key('measurement_modal_scroll'),
-                keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: AppUiTokens.of(context).pageInsets(top:14),
-                child: Column(
+            ];
+            final content=Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text('Registra únicamente las medidas que tomaste.',
@@ -486,34 +529,16 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                     _buildField(context,'Cuello',_neckCtrl,'cm'),
                     _buildField(context,'Hombros',_shouldersCtrl,'cm'),
                     _buildField(context,'Tórax',_chestCtrl,'cm'),
-                    Row(children:[
-                      Expanded(child:_buildField(
-                        context,'Brazo izq.',_leftArmCtrl,'cm')),
-                      const SizedBox(width:AppSpacing.md),
-                      Expanded(child:_buildField(
-                        context,'Brazo der.',_rightArmCtrl,'cm')),
-                    ]),
-                    Row(children:[
-                      Expanded(child:_buildField(context,'Antebrazo izq.',_leftForearmCtrl,'cm')),
-                      const SizedBox(width:AppSpacing.md),
-                      Expanded(child:_buildField(context,'Antebrazo der.',_rightForearmCtrl,'cm')),
-                    ]),
-                    Row(children:[
-                      Expanded(child:_buildField(context,'Muslo izq.',_leftLegCtrl,'cm')),
-                      const SizedBox(width:AppSpacing.md),
-                      Expanded(child:_buildField(context,'Muslo der.',_rightLegCtrl,'cm')),
-                    ]),
+                    _pair(context,_buildField(context,'Brazo izq.',_leftArmCtrl,'cm'),_buildField(context,'Brazo der.',_rightArmCtrl,'cm')),
+                    _pair(context,_buildField(context,'Antebrazo izq.',_leftForearmCtrl,'cm'),_buildField(context,'Antebrazo der.',_rightForearmCtrl,'cm')),
+                    _pair(context,_buildField(context,'Muslo izq.',_leftLegCtrl,'cm'),_buildField(context,'Muslo der.',_rightLegCtrl,'cm')),
                     Divider(height:32,color:AppColors.of(context).surfaceBorder),
                     Text('Espalda · contornos',style:AppTypography.labelLarge.copyWith(
                       color:AppColors.of(context).primary)),
                     const SizedBox(height:12),
                     _buildField(context,'Cintura',_waistCtrl,'cm'),
                     _buildField(context,'Cadera',_hipsCtrl,'cm'),
-                    Row(children:[
-                      Expanded(child:_buildField(context,'Pantorrilla izq.',_leftCalfCtrl,'cm')),
-                      const SizedBox(width:AppSpacing.md),
-                      Expanded(child:_buildField(context,'Pantorrilla der.',_rightCalfCtrl,'cm')),
-                    ]),
+                    _pair(context,_buildField(context,'Pantorrilla izq.',_leftCalfCtrl,'cm'),_buildField(context,'Pantorrilla der.',_rightCalfCtrl,'cm')),
                     if (widget.existingMeasurement?.calvesCm != null) ...[
                       const Text('Registro antiguo general, sin lado. '
                         'No se asigna automáticamente a una pierna.'),
@@ -528,17 +553,16 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                       measurements:ref.watch(bodyMeasurementProvider),
                     ),
                   ],
-                ),
-              ),
-            ),
+                );
+            final accessory=KeyboardFieldNavigation(fields:_fields,keyboardVisible:keyboard);
+            final actions=<Widget>[
             Divider(height:1,color:AppColors.of(context).surfaceBorder),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Row(children:[
                 OutlinedButton(
                   key: const Key('measurement_modal_cancel'),
-                  onPressed: _saving ? null
-                    : () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : _requestClose,
                   child: const Text('Cancelar'),
                 ),
                 const SizedBox(width:12),
@@ -554,7 +578,17 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                 )),
               ]),
             ),
-          ]),
+            ];
+            final padded=Padding(padding:AppUiTokens.of(context).pageInsets(top:14),child:content);
+            if(short)return Column(children:[Expanded(child:SingleChildScrollView(
+              key:const Key('measurement_modal_scroll'),
+              keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+              child:Column(children:[...header,padded,...actions]))),accessory]);
+            return Column(children:[...header,Expanded(child:SingleChildScrollView(
+              key:const Key('measurement_modal_scroll'),
+              keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+              child:padded)),accessory,...actions]);
+          }),
         ),
       ),
     );

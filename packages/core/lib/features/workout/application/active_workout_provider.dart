@@ -1,3 +1,4 @@
+import 'workout_entry_values.dart';
 import 'dart:async';
 import 'package:core/features/recovery/application/recovery_session_snapshot.dart';
 
@@ -364,6 +365,27 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     return true;
   }
 
+  /// Resolve the live set before editing; a stale row/dialog must not write
+  /// into another exercise after a reorder or replace.
+  WorkoutSet? entrySet(int exerciseIndex,int setIndex,{required String instanceId,
+      required bool unilateral}) {
+    final session=state.session;
+    if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return null;
+    final exercise=session.exercises[exerciseIndex];
+    if(exercise.instanceId!=instanceId||setIndex<0||setIndex>=exercise.sets.length)return null;
+    final set=exercise.sets[setIndex];
+    return exercise.usesUnilateralTracking(set)==unilateral?set:null;
+  }
+
+  bool recordBilateralEntry(int exerciseIndex,int setIndex,{
+    required String instanceId,required WorkoutEntryValues entry,
+  }) {
+    final current=entrySet(exerciseIndex,setIndex,instanceId:instanceId,unilateral:false);
+    if(current==null||current.completed||!entry.canComplete)return false;
+    updateSet(exerciseIndex,setIndex,entry.applyTo(current,completed:true));
+    return true;
+  }
+
   void updateSet(int exerciseIndex, int setIndex, WorkoutSet updatedSet) {
     if (state.session == null) return;
     _captureUndo();
@@ -481,25 +503,29 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Snapshots the current shared inputs into the selected unilateral side.
   /// When same-weight mode is enabled, the second side inherits the first
   /// side's actual load while reps/RIR may still differ.
-  void toggleUnilateralSide(
+  bool toggleUnilateralSide(
     int exerciseIndex,
     int setIndex, {
     required bool left,
     bool useSideValues = false,
+    WorkoutEntryValues? entry,
+    String? instanceId,
   }) {
-    if (state.session == null) return;
-    if(exerciseIndex<0||exerciseIndex>=state.session!.exercises.length)return;
+    if (state.session == null) return false;
+    if(exerciseIndex<0||exerciseIndex>=state.session!.exercises.length)return false;
     final exercise = state.session!.exercises[exerciseIndex];
-    if(setIndex<0||setIndex>=exercise.sets.length)return;
+    if(instanceId!=null&&exercise.instanceId!=instanceId)return false;
+    if(setIndex<0||setIndex>=exercise.sets.length)return false;
     final current = exercise.sets[setIndex];
-    if (!exercise.usesUnilateralTracking(current)) return;
+    if (!exercise.usesUnilateralTracking(current)) return false;
     final settings = ref.read(settingsProvider);
-    final result = UnilateralSetCoordinator.toggleSide(
-      current,
-      left ? WorkoutSide.left : WorkoutSide.right,
-      sameWeightForBothSides: settings.unilateralSameWeightByDefault,
-      useSideValues: useSideValues,
-    );
+    final side=left?WorkoutSide.left:WorkoutSide.right;
+    final result = entry==null
+      ? UnilateralSetCoordinator.toggleSide(current,side,
+          sameWeightForBothSides:settings.unilateralSameWeightByDefault,useSideValues:useSideValues)
+      : UnilateralSetCoordinator.completeEntry(current,side,entry,
+          sameWeightForBothSides:settings.unilateralSameWeightByDefault);
+    if(result==null)return false;
 
     _captureUndo();
     _updateSetInternal(exerciseIndex, setIndex, result.set);
@@ -510,6 +536,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         _maybeStartRest(result.set.sideRestSeconds, updatedExercises);
       }
     }
+    return true;
   }
 
   WorkoutSide? recommendedUnilateralFirstSide(int exerciseIndex, int setIndex) {

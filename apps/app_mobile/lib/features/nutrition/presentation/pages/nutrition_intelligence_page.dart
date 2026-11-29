@@ -1,3 +1,5 @@
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
@@ -1098,7 +1100,7 @@ abstract class _NutritionPageStateBase
       final consented=savedDemographics?.optionalDemographicsConsented==true;
       final age = ageText.isEmpty
           ? (consented?savedDemographics?.ageAt(DateTime.now()):null)
-          : int.tryParse(ageText);
+          : NumericInput.parseInteger(ageText);
       if (age == null) {
         throw const FormatException('Indica tu edad o complétala en Perfil.');
       }
@@ -1469,6 +1471,7 @@ abstract class _NutritionPageStateBase
   }
 
   Future<void> _pickAndAnalyze(NutritionPhotoSource source) async {
+    MobileKeyboard.dismiss();
     if (widget.mobileCompactLayout && _pickingPhoto) return;
     final pickSessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(pickSessionAtStart)) return;
@@ -1533,6 +1536,7 @@ abstract class _NutritionPageStateBase
   }
 
   Future<void> _analyzePhoto(NutritionPhoto photo) async {
+    MobileKeyboard.dismiss();
     final sessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(sessionAtStart)) return;
     if (widget.mobileCompactLayout) {
@@ -1650,11 +1654,14 @@ class _FoodVisionCorrectionDialogState
       content: SizedBox(
         width: 620,
         child: SingleChildScrollView(
+          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: _dishName,
+                textInputAction:TextInputAction.next,
+                textCapitalization:TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del plato',
                 ),
@@ -1662,6 +1669,7 @@ class _FoodVisionCorrectionDialogState
               const SizedBox(height: 12),
               for (var i = 0; i < _items.length; i++)
                 Card(
+                  key:ObjectKey(_items[i]),
                   margin: const EdgeInsets.only(bottom: 10),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -1673,6 +1681,7 @@ class _FoodVisionCorrectionDialogState
                             children: [
                               TextField(
                                 controller: _items[i].name,
+                                textInputAction:TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Ingrediente',
                                 ),
@@ -1680,6 +1689,7 @@ class _FoodVisionCorrectionDialogState
                               const SizedBox(height: 8),
                               TextField(
                                 controller: _items[i].portion,
+                                textInputAction:TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Porción / descripción',
                                   hintText: 'Ej.: 1 taza, porción pequeña',
@@ -1690,10 +1700,12 @@ class _FoodVisionCorrectionDialogState
                         ),
                         IconButton(
                           tooltip: 'Eliminar ingrediente',
-                          onPressed: () => setState(() {
-                            final removed = _items.removeAt(i);
-                            removed.dispose();
-                          }),
+                          onPressed: () {
+                            MobileKeyboard.dismiss();
+                            final removed=_items[i];
+                            setState(()=>_items.removeAt(i));
+                            WidgetsBinding.instance.addPostFrameCallback((_)=>removed.dispose());
+                          },
                           icon: const Icon(Icons.delete_outline),
                         ),
                       ],
@@ -1717,6 +1729,9 @@ class _FoodVisionCorrectionDialogState
               const SizedBox(height: 8),
               TextField(
                 controller: _extraContext,
+                keyboardType:TextInputType.multiline,
+                textInputAction:TextInputAction.newline,
+                textCapitalization:TextCapitalization.sentences,
                 maxLines: 3,
                 decoration: const InputDecoration(
                   labelText: 'Contexto adicional',
@@ -1735,6 +1750,7 @@ class _FoodVisionCorrectionDialogState
         ),
         FilledButton(
           onPressed: () {
+            MobileKeyboard.dismiss();
             Navigator.pop(
               context,
               FoodVisionCorrectionDraft(

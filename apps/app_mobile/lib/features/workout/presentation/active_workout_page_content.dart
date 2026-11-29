@@ -1,3 +1,6 @@
+import 'package:core/features/workout/application/workout_entry_values.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
 import 'package:gym_tracker/core/theme/app_card_surface.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/workout_finish_action.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -61,6 +64,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
 
   void _toggleFocus(WorkoutSession session) {
     if (session.exercises.isEmpty) return;
+    MobileKeyboard.dismiss();
     setState(() {
       _focusMode = !_focusMode;
       if (_focusMode) {
@@ -345,6 +349,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
 
   Future<void> _finish(BuildContext context) async {
     if (_isFinishing) return;
+    MobileKeyboard.dismiss();
 
     final session = ref.read(activeWorkoutProvider).session;
     if (session == null) return;
@@ -418,7 +423,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
             ),
             FilledButton(
               onPressed: () {
-                final parsed = int.tryParse(controller.text.trim());
+                final parsed = NumericInput.parseInteger(controller.text);
                 if (parsed != null && parsed >= 1 && parsed <= 720) {
                   Navigator.pop(dialogContext, parsed);
                 }
@@ -473,43 +478,9 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
   }
 
   Future<void> _askAdditionalRestSeconds() async {
-    final controller = TextEditingController();
-    String? error;
-    final additionalSeconds = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, updateDialog) => AlertDialog(
-          backgroundColor: AppColors.of(dialogContext).surfaceHigh,
-          title: Text('Añadir segundos', style: AppTypography.headlineMedium),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Segundos adicionales',
-              helperText: 'Se aplican solo al descanso actual.',
-              errorText: error,
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar')),
-            FilledButton(
-              onPressed: () {
-                final seconds = int.tryParse(controller.text.trim());
-                if (seconds == null || seconds < 1 || seconds > 3600) {
-                  updateDialog(() => error = 'Introduce entre 1 y 3600 segundos');
-                  return;
-                }
-                Navigator.pop(dialogContext, seconds);
-              },
-              child: const Text('Añadir tiempo'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
+    final additionalSeconds=await NumericDurationDialog.show(context,
+      title:'Añadir segundos',label:'Segundos adicionales',
+      helper:'Se aplican solo al descanso actual.',maxSeconds:3600,actionLabel:'Añadir tiempo');
     if (additionalSeconds != null && mounted) _addRestSeconds(additionalSeconds);
   }
 
@@ -548,7 +519,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
         sum + exercise.sets.where((set) =>
             set.setType == WorkoutSetType.working && set.completed).length);
     // Back/minimize returns to the app while the provider keeps the session alive.
-    return Scaffold(
+    return MobileKeyboardScope(visible: MobileKeyboard.isVisible(context),child: Scaffold(
         appBar: AppBar(
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -664,23 +635,25 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
               },
             ),
             // Within the normal layout flow, never over timers or Finish.
-            const MotivationMiniPlayer(showLauncherWhenEmpty: false),
+            Offstage(offstage:MobileKeyboard.isVisible(context),
+              child:const MotivationMiniPlayer(showLauncherWhenEmpty: false)),
             Expanded(
               child: _focusMode && session.exercises.isNotEmpty
                   ? _FocusedWorkoutView(
                       session: session,
                       focusIndex: _focusIndex,
                       onPrevious: _focusIndex > 0
-                          ? () => setState(() => _focusIndex--)
+                          ? () { MobileKeyboard.dismiss(); setState(() => _focusIndex--); }
                           : null,
                       onNext: _focusIndex < session.exercises.length - 1
-                          ? () => setState(() => _focusIndex++)
+                          ? () { MobileKeyboard.dismiss(); setState(() => _focusIndex++); }
                           : null,
                     )
                   : ReorderableListView.builder(
                       padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top: 8, bottom: 12)),
                       itemCount: session.exercises.length,
                       onReorder: (oldIndex, newIndex) {
+                        MobileKeyboard.dismiss();
                         ref
                             .read(activeWorkoutProvider.notifier)
                             .reorderExercises(oldIndex, newIndex);
@@ -751,9 +724,10 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                       },
                     ),
             ),
+            KeyboardFieldNavigation(useActiveGroup:true,keyboardVisible:MobileKeyboard.isVisible(context)),
           ],
         ),
-      );
+      ));
   }
 
   void _showEmptyWorkoutDialog(BuildContext context, WidgetRef ref) {
@@ -1548,9 +1522,10 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         : null;
                     return _SetRow(
                       key: ValueKey(
-                        '${widget.workoutExercise.exerciseId}_${widget.workoutExercise.sets.length}_${set.setType.name}_$setIndex',
+                        '${widget.workoutExercise.instanceId}_${widget.workoutExercise.sets.length}_${set.setType.name}_$setIndex',
                       ),
                       exIndex: widget.exIndex,
+                      instanceId:widget.workoutExercise.instanceId,
                       setIndex: setIndex,
                       initialSet: set,
                       isRirEnabled:
@@ -1694,6 +1669,7 @@ class _SetTypeBadge extends StatelessWidget {
 
 class _SetRow extends ConsumerStatefulWidget {
   final int exIndex;
+  final String instanceId;
   final int setIndex;
   final WorkoutSet initialSet;
   final bool isRirEnabled;
@@ -1708,6 +1684,7 @@ class _SetRow extends ConsumerStatefulWidget {
   const _SetRow({
     super.key,
     required this.exIndex,
+    required this.instanceId,
     required this.setIndex,
     required this.initialSet,
     required this.isRirEnabled,
@@ -1731,6 +1708,9 @@ class _SetRowState extends ConsumerState<_SetRow> {
   bool _weightFocused = false;
   bool _repsFocused = false;
   bool _rirFocused = false;
+  final _bilateralNodes=List.generate(3,(_)=>FocusNode());
+  final _sideNodes={for(final side in WorkoutSide.values)side:List.generate(3,(_)=>FocusNode())};
+  List<FocusNode> get _bilateralFields=>[_bilateralNodes[0],_bilateralNodes[1],if(widget.isRirEnabled)_bilateralNodes[2]];
 
   String _fmt(double value) => value
       .toStringAsFixed(2)
@@ -1738,7 +1718,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
       .replaceFirst(RegExp(r'\.$'), '');
 
   String _displayWeight(double canonicalKg) {
-    if (canonicalKg == 0) return '';
     return _fmt(WeightConverter.displayWeight(canonicalKg, widget.weightUnit));
   }
 
@@ -1791,55 +1770,49 @@ class _SetRowState extends ConsumerState<_SetRow> {
     _weightCtrl.dispose();
     _repsCtrl.dispose();
     _rirCtrl.dispose();
+    for(final node in [..._bilateralNodes,..._sideNodes.values.expand((nodes)=>nodes)]){node.dispose();}
     super.dispose();
   }
 
-  WorkoutSet _setFromFields({bool? completed}) {
-    final displayWeight =
-        double.tryParse(_weightCtrl.text.replaceAll(',', '.')) ?? 0;
-    final canonicalWeight =
-        _weightCtrl.text.trim() == _displayWeight(widget.initialSet.weight)
-        ? widget.initialSet.weight
-        : WeightConverter.toCanonicalKg(displayWeight, widget.weightUnit);
-    final reps = int.tryParse(_repsCtrl.text) ?? 0;
-    final rir = int.tryParse(_rirCtrl.text);
-    return widget.initialSet.copyWith(
-      weight: canonicalWeight,
-      reps: reps,
-      rir: rir,
-      clearRir: _rirCtrl.text.isEmpty,
-      completed: completed,
-    );
-  }
+  WorkoutSet? _liveSet() => ref.read(activeWorkoutProvider.notifier).entrySet(
+    widget.exIndex,widget.setIndex,instanceId:widget.instanceId,unilateral:widget.unilateral);
+
+  WorkoutEntryValues _draft(WorkoutSet current)=>WorkoutEntryValues.draft(
+    previous:WorkoutEntryValues.fromSet(current),weightText:_weightCtrl.text,
+    repsText:_repsCtrl.text,rirText:_rirCtrl.text,
+    displayedPreviousWeight:_displayWeight(current.weight),unit:widget.weightUnit,rirEnabled:widget.isRirEnabled);
 
   void _persistFields() {
-    if (widget.initialSet.completed) return;
-    final updated = _setFromFields();
-    if (updated.weight == widget.initialSet.weight &&
-        updated.reps == widget.initialSet.reps &&
-        updated.rir == widget.initialSet.rir) return;
-    // Commit to active state and its serialized Hive draft immediately.
-    // Reordering, deleting, navigating or disposing cannot drop a keystroke.
-    ref.read(activeWorkoutProvider.notifier).updateSet(
-      widget.exIndex, widget.setIndex, updated,
-    );
+    if(widget.unilateral)return;
+    final current=_liveSet();
+    if(current==null||current.completed)return;
+    final updated=_draft(current).applyTo(current);
+    if(updated.weight==current.weight&&updated.reps==current.reps&&updated.rir==current.rir)return;
+    ref.read(activeWorkoutProvider.notifier).updateSet(widget.exIndex,widget.setIndex,updated);
   }
 
-  void _flushDebounce() => _persistFields();
-
+  void _flushDebounce()=>_persistFields();
   void _onFieldChanged() => _persistFields();
 
   void _toggle() {
-    if (!widget.initialSet.completed && widget.vibrationEnabled) {
-      HapticFeedback.mediumImpact();
+    final current=_liveSet();
+    if(current==null)return;
+    final notifier=ref.read(activeWorkoutProvider.notifier);
+    if(current.completed){
+      notifier.updateSet(widget.exIndex,widget.setIndex,current.copyWith(completed:false));
+      return;
     }
-    ref
-        .read(activeWorkoutProvider.notifier)
-        .updateSet(
-          widget.exIndex,
-          widget.setIndex,
-          _setFromFields(completed: !widget.initialSet.completed),
-        );
+    final entry=WorkoutEntryValues.completion(previous:WorkoutEntryValues.fromSet(current),
+      weightText:_weightCtrl.text,repsText:_repsCtrl.text,rirText:_rirCtrl.text,
+      displayedPreviousWeight:_displayWeight(current.weight),unit:widget.weightUnit,rirEnabled:widget.isRirEnabled);
+    if(entry==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Revisa peso, repeticiones y RIR. Peso 0 válido; repeticiones mayores que cero.')));
+      return;
+    }
+    if(notifier.recordBilateralEntry(widget.exIndex,widget.setIndex,instanceId:widget.instanceId,entry:entry)){
+      MobileKeyboard.dismiss();
+      if(widget.vibrationEnabled)HapticFeedback.mediumImpact();
+    }
   }
 
   Future<void> _confirmRemoveSet() async {
@@ -1908,7 +1881,9 @@ class _SetRowState extends ConsumerState<_SetRow> {
                           }
                           if (done || widget.initialSet.leftCompleted ||
                               widget.initialSet.rightCompleted) return;
-                          final updated = (widget.unilateral ? widget.initialSet : _setFromFields(completed: false)).copyWith(
+                          final current=_liveSet();
+                          if(current==null||current.completed||current.leftCompleted||current.rightCompleted)return;
+                          final updated = (widget.unilateral ? current : _draft(current).applyTo(current,completed:false)).copyWith(
                             recordedOutcome: outcome == 'pending' ? null : outcome,
                             clearRecordedOutcome: outcome == 'pending',
                           );
@@ -1935,7 +1910,11 @@ class _SetRowState extends ConsumerState<_SetRow> {
     final settings=ref.watch(settingsProvider.select((s)=>s.unilateralSameWeightByDefault));
     final order=widget.preferredStartSide==PreferredWorkoutSide.right
       ? const [WorkoutSide.right,WorkoutSide.left] : const [WorkoutSide.left,WorkoutSide.right];
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    final fields=[for(final side in order)if(!set.completedForSide(side))...[
+      if(!settings||!set.completedForSide(side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left))_sideNodes[side]![0],
+      _sideNodes[side]![1],if(widget.isRirEnabled)_sideNodes[side]![2],
+    ]];
+    return KeyboardFieldGroup(fields:fields,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         _SetTypeBadge(type:set.setType),
         const SizedBox(width:4),
@@ -1951,7 +1930,8 @@ class _SetRowState extends ConsumerState<_SetRow> {
         _UnilateralSideRow(
           key:ValueKey(side),
           side:side,set:set,previous:widget.prevSet,
-          exerciseIndex:widget.exIndex,setIndex:widget.setIndex,
+          exerciseIndex:widget.exIndex,setIndex:widget.setIndex,instanceId:widget.instanceId,
+          nodes:_sideNodes[side]!,fields:fields,
           weightUnit:widget.weightUnit,showRir:widget.showRirColumn,
           enableRir:widget.isRirEnabled,sameWeight:settings,
           vibration:widget.vibrationEnabled,
@@ -1964,7 +1944,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
         Text(set.recordedOutcome=='skipped'?'Serie omitida':'Serie fallida',
           style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
       const SizedBox(height:8),
-    ]);
+    ]));
   }
 
   @override
@@ -1980,7 +1960,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
       prevText = '${_fmt(prevW)}×${widget.prevSet!.reps}';
     }
 
-    return GestureDetector(
+    return KeyboardFieldGroup(fields:done?const <FocusNode>[]:_bilateralFields,child:GestureDetector(
       onLongPress: _confirmRemoveSet,
       child: AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
@@ -2020,6 +2000,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                   flex: 2,
                   child: _MinimalCell(
                     controller: _weightCtrl,
+                    focusNode:_bilateralNodes[0],fields:_bilateralFields,
                     accessibilityLabel: 'Peso de la serie ${widget.setIndex + 1} en ${widget.weightUnit.label}',
                     enabled: !done,
                     done: done,
@@ -2032,6 +2013,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                   flex: 2,
                   child: _MinimalCell(
                     controller: _repsCtrl,
+                    focusNode:_bilateralNodes[1],fields:_bilateralFields,
                     accessibilityLabel: 'Repeticiones de la serie ${widget.setIndex + 1}',
                     integerOnly: true,
                     enabled: !done,
@@ -2047,6 +2029,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                     child: widget.isRirEnabled
                         ? _MinimalCell(
                             controller: _rirCtrl,
+                    focusNode:_bilateralNodes[2],fields:_bilateralFields,
                             accessibilityLabel: 'Repeticiones en reserva de la serie ${widget.setIndex + 1}',
                             integerOnly: true,
                             enabled: !done,
@@ -2119,7 +2102,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -2128,11 +2111,13 @@ class _UnilateralSideRow extends ConsumerStatefulWidget {
   const _UnilateralSideRow({super.key,required this.side,required this.set,
     required this.previous,required this.exerciseIndex,required this.setIndex,
     required this.weightUnit,required this.showRir,required this.enableRir,
-    required this.sameWeight,required this.vibration});
+    required this.sameWeight,required this.vibration,required this.instanceId,required this.nodes,required this.fields});
   final WorkoutSide side;
   final WorkoutSet set;
   final WorkoutSet? previous;
   final int exerciseIndex,setIndex;
+  final String instanceId;
+  final List<FocusNode> nodes,fields;
   final WeightUnit weightUnit;
   final bool showRir,enableRir,sameWeight,vibration;
   @override
@@ -2148,10 +2133,15 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
     _load(widget.set), '${widget.set.repsForSide(widget.side)}',
     widget.set.rirForSide(widget.side)?.toString()??'',
   ];
-  void _sync({bool force=false}){
+  void _sync({bool force=false,WorkoutSet? previous}){
     final values=_values(),controllers=[_weight,_reps,_rir];
+    final changed=previous==null?[true,true,true]:[
+      previous.weightForSide(widget.side)!=widget.set.weightForSide(widget.side),
+      previous.repsForSide(widget.side)!=widget.set.repsForSide(widget.side),
+      previous.rirForSide(widget.side)!=widget.set.rirForSide(widget.side),
+    ];
     for(var i=0;i<controllers.length;i++){
-      if((force||!_focused[i])&&controllers[i].text!=values[i])controllers[i].text=values[i];
+      if((force||(!_focused[i]&&changed[i]))&&controllers[i].text!=values[i])controllers[i].text=values[i];
     }
   }
   @override
@@ -2159,7 +2149,7 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
   @override
   void didUpdateWidget(_UnilateralSideRow oldWidget){
     super.didUpdateWidget(oldWidget);
-    _sync(force:oldWidget.weightUnit!=widget.weightUnit ||
+    _sync(previous:oldWidget.set,force:oldWidget.weightUnit!=widget.weightUnit ||
       oldWidget.set.completedForSide(widget.side)!=widget.set.completedForSide(widget.side));
     final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
     if(widget.sameWeight&&widget.set.completedForSide(other)&&_weight.text!=_load(widget.set)){
@@ -2168,31 +2158,38 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
   }
   @override
   void dispose(){_weight.dispose();_reps.dispose();_rir.dispose();super.dispose();}
+  WorkoutSet? _liveSet()=>ref.read(activeWorkoutProvider.notifier).entrySet(widget.exerciseIndex,
+    widget.setIndex,instanceId:widget.instanceId,unilateral:true);
   void _save(){
-    if(widget.set.completedForSide(widget.side))return;
-    final typed=double.tryParse(_weight.text.replaceAll(',','.'));
-    final reps=int.tryParse(_reps.text);
-    if(typed==null||!typed.isFinite||typed<0||reps==null||reps<0)return;
-    final weight=_weight.text==_load(widget.set)?widget.set.weightForSide(widget.side):
-      WeightConverter.toCanonicalKg(typed,widget.weightUnit);
-    final rir=widget.enableRir?int.tryParse(_rir.text):widget.set.rirForSide(widget.side);
+    final current=_liveSet();
+    if(current==null||current.completedForSide(widget.side))return;
+    final entry=WorkoutEntryValues.draft(previous:WorkoutEntryValues.fromSet(current,side:widget.side),
+      weightText:_weight.text,repsText:_reps.text,rirText:_rir.text,
+      displayedPreviousWeight:_load(current),unit:widget.weightUnit,rirEnabled:widget.enableRir);
     ref.read(activeWorkoutProvider.notifier).editUnilateralSide(
-      widget.exerciseIndex,widget.setIndex,widget.side,weight:weight,reps:reps,rir:rir);
+      widget.exerciseIndex,widget.setIndex,widget.side,weight:entry.weight,reps:entry.reps,rir:entry.rir);
   }
   void _complete(){
-    if(!widget.set.completedForSide(widget.side)){
-      final w=double.tryParse(_weight.text.replaceAll(',','.'));
-      final r=int.tryParse(_reps.text);
-      if(w==null||!w.isFinite||w<0||r==null||r<=0){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ingresa peso y repeticiones válidos.')));
+    final current=_liveSet();
+    if(current==null)return;
+    final notifier=ref.read(activeWorkoutProvider.notifier);
+    WorkoutEntryValues? entry;
+    if(!current.completedForSide(widget.side)){
+      final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
+      final locked=widget.sameWeight&&current.completedForSide(other);
+      entry=WorkoutEntryValues.completion(previous:WorkoutEntryValues.fromSet(current,side:widget.side),
+        weightText:locked?_load(current):_weight.text,repsText:_reps.text,rirText:_rir.text,
+        displayedPreviousWeight:_load(current),unit:widget.weightUnit,rirEnabled:widget.enableRir);
+      if(entry==null){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Revisa peso, repeticiones y RIR de este lado.')));
         return;
       }
-      _save();
     }
-    FocusManager.instance.primaryFocus?.unfocus();
-    if(widget.vibration)HapticFeedback.selectionClick();
-    ref.read(activeWorkoutProvider.notifier).toggleUnilateralSide(
-      widget.exerciseIndex,widget.setIndex,left:widget.side==WorkoutSide.left,useSideValues:true);
+    if(notifier.toggleUnilateralSide(widget.exerciseIndex,widget.setIndex,
+      left:widget.side==WorkoutSide.left,useSideValues:true,entry:entry,instanceId:widget.instanceId)){
+      MobileKeyboard.dismiss();
+      if(widget.vibration)HapticFeedback.selectionClick();
+    }
   }
   @override
   Widget build(BuildContext context){
@@ -2202,7 +2199,7 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
     final previous=widget.previous;
     final history=previous==null||!previous.completed?null:FitnessFormatter.formatRecordedSide(previous,widget.side,widget.weightUnit);
     Widget cell(TextEditingController controller,int index,String label,{bool integer=false,bool enabled=true})=>
-      _MinimalCell(controller:controller,accessibilityLabel:'$label · ${widget.side.label} · serie ${widget.setIndex+1}',
+      _MinimalCell(controller:controller,focusNode:widget.nodes[index],fields:widget.fields,accessibilityLabel:'$label · ${widget.side.label} · serie ${widget.setIndex+1}',
         integerOnly:integer,enabled:enabled&&!done,done:done,onChanged:(_)=>_save(),
         onEditingComplete:_save,onFocusChanged:(v)=>_focused[index]=v);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -2227,6 +2224,8 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
 
 class _MinimalCell extends StatefulWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
+  final List<FocusNode> fields;
   final bool enabled;
   final bool done;
   final String hint;
@@ -2238,6 +2237,8 @@ class _MinimalCell extends StatefulWidget {
 
   const _MinimalCell({
     required this.controller,
+    required this.focusNode,
+    required this.fields,
     required this.enabled,
     required this.done,
     this.hint = '-',
@@ -2253,25 +2254,34 @@ class _MinimalCell extends StatefulWidget {
 }
 
 class _MinimalCellState extends State<_MinimalCell> {
-  final FocusNode _focusNode = FocusNode();
-  bool _isFocused = false;
+  FocusNode get _focusNode=>widget.focusNode;
+  bool _isFocused=false;
 
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(() {
-      widget.onFocusChanged?.call(_focusNode.hasFocus);
-      if (mounted) {
-        setState(() => _isFocused = _focusNode.hasFocus);
-      }
-    });
+  void _focusChanged(){
+    if(!mounted)return;
+    final focused=_focusNode.hasFocus;
+    widget.onFocusChanged?.call(focused);
+    if(focused&&!_isFocused){
+      final initialText=widget.controller.text;
+      WidgetsBinding.instance.addPostFrameCallback((_){
+        if(mounted&&_focusNode.hasFocus&&widget.controller.text==initialText)widget.controller.selection=TextSelection(baseOffset:0,extentOffset:initialText.length);
+      });
+    }
+    setState(()=>_isFocused=focused);
   }
-
   @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
+  void initState(){super.initState();_focusNode.addListener(_focusChanged);}
+  @override
+  void didUpdateWidget(_MinimalCell oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.focusNode!=widget.focusNode){
+      oldWidget.focusNode.removeListener(_focusChanged);
+      _focusNode.addListener(_focusChanged);
+      _isFocused=_focusNode.hasFocus;
+    }
   }
+  @override
+  void dispose(){_focusNode.removeListener(_focusChanged);super.dispose();}
 
   @override
   Widget build(BuildContext context) {
@@ -2298,7 +2308,9 @@ class _MinimalCellState extends State<_MinimalCell> {
         keyboardType: widget.integerOnly
             ? TextInputType.number
             : const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: TextInputAction.done,
+        inputFormatters:[NumericDraftFormatter(integer:widget.integerOnly)],
+        textInputAction:widget.fields.isNotEmpty&&widget.fields.last!=_focusNode?TextInputAction.next:TextInputAction.done,
+        scrollPadding:const EdgeInsets.all(64),
         style: AppTypography.monoMedium.copyWith(
           color: widget.done
               ? AppColors.of(context).textSecondary
@@ -2306,6 +2318,7 @@ class _MinimalCellState extends State<_MinimalCell> {
         ),
         decoration: InputDecoration(
           border: InputBorder.none,
+          enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,disabledBorder:InputBorder.none,
           hintText: widget.hint,
           hintStyle: AppTypography.monoMedium.copyWith(
             color: AppColors.of(context).textDisabled,
@@ -2317,7 +2330,7 @@ class _MinimalCellState extends State<_MinimalCell> {
         onChanged: widget.onChanged,
         onEditingComplete: () {
           widget.onEditingComplete?.call();
-          _focusNode.unfocus();
+          KeyboardFieldNavigation.next(_focusNode,widget.fields);
         },
         onTapOutside: (_) {
           widget.onEditingComplete?.call();

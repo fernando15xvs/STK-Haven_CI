@@ -54,6 +54,10 @@ void main() {
     expect(source, contains('WorkoutFinishAction(onPressed:'));
     expect(source, contains('useSideValues:true'));
     expect(source, contains('editUnilateralSide('));
+    expect(source, contains('WorkoutEntryValues.completion('));
+    expect(source, contains('recordBilateralEntry('));
+    expect(source, contains('entry:entry,instanceId:widget.instanceId'));
+    expect(source, contains('NumericDraftFormatter(integer:widget.integerOnly)'));
     expect(source, contains("accessibilityLabel: 'Peso de la serie"));
     expect(source, contains("accessibilityLabel: 'Repeticiones de la serie"));
     expect(source, contains("accessibilityLabel: 'Repeticiones en reserva"));

@@ -47,6 +47,8 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
               const SizedBox(height: 14),
               TextField(
                 controller: _dishHintController,
+                      textInputAction:TextInputAction.done,
+                      textCapitalization:TextCapitalization.sentences,
                 maxLength: 160,
                 decoration: const InputDecoration(
                   labelText: 'Contexto opcional',
@@ -125,6 +127,8 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                   children: [
                     TextField(
                       controller: _dishHintController,
+                      textInputAction:TextInputAction.done,
+                      textCapitalization:TextCapitalization.sentences,
                       maxLength: 160,
                       decoration: const InputDecoration(
                         hintText: 'Ej.: arroz, pollo y una cucharada de aceite',

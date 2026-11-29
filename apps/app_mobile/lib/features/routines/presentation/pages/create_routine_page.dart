@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -185,8 +186,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
             onPopInvokedWithResult: (didPop, _) {
               if (!didPop) requestClose(ctx, setBottomState);
             },
-            child: Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: BottomActionSheet.adapt(ctx,
             child: SizedBox(
               height: (MediaQuery.sizeOf(ctx).height -
                   MediaQuery.viewInsetsOf(ctx).bottom) * 0.90,
@@ -473,6 +473,9 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   subtitle: 'Opcional',
                   child: TextField(
                     controller: notesController,
+                    keyboardType:TextInputType.multiline,
+                    textInputAction:TextInputAction.newline,
+                    textCapitalization:TextCapitalization.sentences,
                     onChanged: (_) => markDirty(() {}),
                     minLines: 2,
                     maxLines: 5,
@@ -870,6 +873,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       return;
     }
 
+    MobileKeyboard.dismiss();
     final routine = Routine(
       id: widget.editingRoutine?.id ?? _uuid.v4(),
       name: name,
@@ -915,6 +919,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
         ],
       ),
       body: ListView(
+        keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
         padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top: 0, bottom: 0)),
         children: [
           PremiumCard(
@@ -924,6 +929,8 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
             ),
             child: TextField(
               controller: _nameController,
+              textInputAction:TextInputAction.done,
+              textCapitalization:TextCapitalization.sentences,
               style: AppTypography.headlineLarge,
               decoration: InputDecoration(
                 hintText: 'Nombre de la rutina...',
@@ -931,6 +938,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   color: AppColors.of(context).textSecondary,
                 ),
                 border: InputBorder.none,
+                enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,
               ),
             ),
           ),

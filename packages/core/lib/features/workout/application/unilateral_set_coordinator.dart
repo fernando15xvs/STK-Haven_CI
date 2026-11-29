@@ -1,3 +1,4 @@
+import 'workout_entry_values.dart';
 import 'package:core/domain/models/workout_session.dart';
 
 class UnilateralSideToggleResult {
@@ -42,6 +43,19 @@ class UnilateralSetCoordinator {
             rightRir:current.rirForSide(other),clearRightRir:current.rirForSide(other)==null);
     }
     return next;
+  }
+
+  /// Atomic edit + completion. Invalid input must never toggle stale values.
+  static UnilateralSideToggleResult? completeEntry(WorkoutSet current,WorkoutSide side,
+      WorkoutEntryValues entry,{bool sameWeightForBothSides=false}) {
+    if(current.completedForSide(side)||!entry.canComplete)return null;
+    final draft=editSide(current,side,weight:entry.weight,reps:entry.reps,rir:entry.rir,
+      sameWeightForBothSides:sameWeightForBothSides);
+    final accepted=WorkoutEntryValues.fromSet(draft,side:side);
+    final other=side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
+    final expectedWeight=sameWeightForBothSides&&current.completedForSide(other)?current.weightForSide(other):entry.weight;
+    if(!accepted.canComplete||accepted.weight!=expectedWeight||accepted.reps!=entry.reps||accepted.rir!=entry.rir)return null;
+    return toggleSide(draft,side,useSideValues:true,sameWeightForBothSides:sameWeightForBothSides);
   }
 
   static UnilateralSideToggleResult toggleSide(

@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: 208614cc0192fd18dbb3fdb9d040d0c726a0a8b6
-Keyboard UX delivery 1/3: A–F shared numeric syntax, focus, keyboard-aware sheets, search, dock, and appearance foundations.
-Product files: 1691; manifest: ci/public/product_snapshot.json.
+Canonical main: e12ea76e85f827bba52dd98ed4f20611ff581157
+Keyboard UX delivery 2/3: G–L validated workout entry, unilateral atomic confirmation, keyboard-aware measures, tools, routines, exercise editor and nutrition.
+Product files: 1695; manifest: ci/public/product_snapshot.json.
 CI pending. Web paused; no private docs or credentials copied.

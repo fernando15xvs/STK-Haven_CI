@@ -163,6 +163,7 @@ class _CustomExerciseEditorPageState
         child: Form(
           key: _formKey,
           child: ListView(
+            keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
             padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
             children: [
               Text(
@@ -176,6 +177,7 @@ class _CustomExerciseEditorPageState
               const SizedBox(height: 20),
               TextFormField(
                 controller: _nameController,
+                textInputAction:TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Nombre *'),
                 validator: (value) => (value ?? '').trim().length < 2
@@ -185,6 +187,7 @@ class _CustomExerciseEditorPageState
               const SizedBox(height: 14),
               TextFormField(
                 controller: _muscleController,
+                textInputAction:TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Grupo muscular *',
@@ -197,6 +200,7 @@ class _CustomExerciseEditorPageState
               const SizedBox(height: 14),
               TextFormField(
                 controller: _secondaryController,
+                textInputAction:TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Músculos secundarios',
@@ -206,6 +210,7 @@ class _CustomExerciseEditorPageState
               const SizedBox(height: 14),
               TextFormField(
                 controller: _equipmentController,
+                textInputAction:TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Equipo',
@@ -215,6 +220,8 @@ class _CustomExerciseEditorPageState
               const SizedBox(height: 14),
               TextFormField(
                 controller: _instructionsController,
+                keyboardType:TextInputType.multiline,
+                textInputAction:TextInputAction.newline,
                 minLines: 4,
                 maxLines: 7,
                 textCapitalization: TextCapitalization.sentences,

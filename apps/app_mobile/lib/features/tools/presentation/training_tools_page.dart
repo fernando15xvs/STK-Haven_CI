@@ -1,3 +1,7 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'dart:async';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -16,11 +20,10 @@ import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calcul
 
 Future<void> _toolSheet(BuildContext context,Widget child) =>
     showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
-      showDragHandle:true,builder:(ctx)=>Padding(
-        padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(ctx).bottom),
+      showDragHandle:true,builder:(ctx)=>BottomActionSheet.adapt(ctx,
         child:ConstrainedBox(constraints:BoxConstraints(
           maxHeight:(MediaQuery.sizeOf(ctx).height-MediaQuery.viewInsetsOf(ctx).bottom)*0.85),
-          child:SingleChildScrollView(padding:AppUiTokens.of(ctx).pageInsets(top:0),child:child))));
+          child:SingleChildScrollView(keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,padding:AppUiTokens.of(ctx).pageInsets(top:0),child:child))));
 
 class TrainingToolsPage extends StatelessWidget {
   const TrainingToolsPage({super.key});
@@ -59,6 +62,7 @@ class OneRmTool extends ConsumerStatefulWidget {
 class _OneRmToolState extends ConsumerState<OneRmTool> {
   final _weight=TextEditingController();
   final _reps=TextEditingController();
+  final _weightFocus=FocusNode(),_repsFocus=FocusNode();
   String? _exerciseId;
   String? _reference;
   late final WeightUnit _unit;
@@ -85,13 +89,14 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
     _reps.text='${set.performanceReps}';
     _reference='Última serie completada · editable';
   }
-  @override void dispose(){_weight.dispose();_reps.dispose();super.dispose();}
+  @override void dispose(){_weight.dispose();_reps.dispose();_weightFocus.dispose();_repsFocus.dispose();super.dispose();}
   @override Widget build(BuildContext context){
     final exercises=ref.watch(exerciseListProvider);
     final supported=exercises.where((e)=>ExerciseToolAdvisor.forExercise(e).primary.contains(TrainingToolKind.oneRm)).toList();
     final unit=_unit;
-    final typed=double.tryParse(_weight.text.replaceAll(',','.'))??0;
-    final result=OneRmCalculator.estimate(weight:WeightConverter.toCanonicalKg(typed,unit),reps:int.tryParse(_reps.text)??0);
+    final typed=NumericInput.parseDecimal(_weight.text);
+    final reps=NumericInput.parseInteger(_reps.text);
+    final result=typed==null||reps==null?0.0:OneRmCalculator.estimate(weight:WeightConverter.toCanonicalKg(typed,unit),reps:reps);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
       const _ToolHeading('Calculadora 1RM'),
       DropdownButtonFormField<String>(
@@ -102,13 +107,14 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
         onChanged:(value)=>setState(()=>_loadHistory(value==null||value.isEmpty?null:value))),
       if(_reference!=null) Text(_reference!,style:AppTypography.bodySmall),
       const SizedBox(height:12),
-      TextField(controller:_weight,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+      TextField(controller:_weight,focusNode:_weightFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.next,
         decoration:InputDecoration(labelText:'Peso (${unit.label})'),
         onChanged:(_)=>setState(()=>_reference=null)),
       const SizedBox(height:8),
-      TextField(controller:_reps,keyboardType:TextInputType.number,
+      TextField(controller:_reps,focusNode:_repsFocus,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.done,
         decoration:const InputDecoration(labelText:'Repeticiones (1–10)'),
         onChanged:(_)=>setState(()=>_reference=null)),
+      KeyboardFieldNavigation(fields:[_weightFocus,_repsFocus]),
       const SizedBox(height:16),
       if(result>0 && result.isFinite)...[
         Text('1RM estimado',style:AppTypography.bodyMedium),
@@ -134,6 +140,7 @@ class TrainingTimerTool extends ConsumerStatefulWidget {
 class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with WidgetsBindingObserver {
   Timer? _repaint;
   final _custom=TextEditingController();
+  final _customFocus=FocusNode();
   @override void initState(){
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -142,7 +149,7 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.resumed){ref.read(trainingTimerProvider.notifier).refresh();if(mounted)setState((){});}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_repaint?.cancel();_custom.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_repaint?.cancel();_custom.dispose();_customFocus.dispose();super.dispose();}
   String _format(int value)=>'${(value~/60).toString().padLeft(2,'0')}:${(value%60).toString().padLeft(2,'0')}';
   @override Widget build(BuildContext context){
     final timer=ref.watch(trainingTimerProvider);
@@ -162,13 +169,14 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
             ChoiceChip(label:Text('${seconds}s'),selected:timer.duration==seconds,
               onSelected:timer.running?null:(_)=>controller.configure(seconds)),
         ]),
-        TextField(controller:_custom,enabled:!timer.running,keyboardType:TextInputType.number,
+        TextField(controller:_custom,focusNode:_customFocus,enabled:!timer.running,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.done,
           decoration:InputDecoration(labelText:'Duración en segundos (1–86400)',
             suffixIcon:IconButton(tooltip:'Aplicar duración',onPressed:timer.running?null:(){
-              final seconds=int.tryParse(_custom.text);
-              if(seconds!=null && seconds>=1 && seconds<=86400){controller.configure(seconds);}
+              final seconds=NumericInput.parseInteger(_custom.text);
+              if(seconds!=null && seconds>=1 && seconds<=86400){MobileKeyboard.dismiss();controller.configure(seconds);}
               else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Introduce entre 1 y 86400 segundos.')));
             },icon:const Icon(Icons.check)))),
+        KeyboardFieldNavigation(fields:[if(!timer.running)_customFocus]),
       ],
       const SizedBox(height:12),
       FilledButton.icon(onPressed:timer.running?controller.pause:controller.start,

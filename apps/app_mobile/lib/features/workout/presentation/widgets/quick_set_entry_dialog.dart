@@ -1,3 +1,6 @@
+import 'package:core/features/workout/application/workout_entry_values.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -66,6 +69,7 @@ class _QuickSetEntryDialogBodyState
   late final TextEditingController _weight;
   late final TextEditingController _reps;
   late final TextEditingController _rir;
+  final _weightFocus=FocusNode();
   late final FocusNode _repsFocus;
   late final FocusNode _rirFocus;
   String? _validationMessage;
@@ -78,7 +82,7 @@ class _QuickSetEntryDialogBodyState
       widget.settings.weightUnit,
     );
     _weight = TextEditingController(
-      text: widget.initial.weight <= 0 ? '' : _number(displayWeight),
+      text: _number(displayWeight),
     );
     _reps = TextEditingController(
       text: widget.initial.reps <= 0 ? '' : '${widget.initial.reps}',
@@ -95,6 +99,7 @@ class _QuickSetEntryDialogBodyState
     _weight.dispose();
     _reps.dispose();
     _rir.dispose();
+    _weightFocus.dispose();
     _repsFocus.dispose();
     _rirFocus.dispose();
     super.dispose();
@@ -104,6 +109,7 @@ class _QuickSetEntryDialogBodyState
   Widget build(BuildContext context) {
     final settings = widget.settings;
     final exercise = widget.exercise;
+    final showRir=settings.isRirEnabled&&widget.initial.setType==WorkoutSetType.working;
 
     return AlertDialog(
       title: Text(
@@ -112,11 +118,14 @@ class _QuickSetEntryDialogBodyState
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 430),
         child: SingleChildScrollView(
+          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: _weight,
+                focusNode:_weightFocus,
+                inputFormatters:const [NumericDraftFormatter()],
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
@@ -130,28 +139,31 @@ class _QuickSetEntryDialogBodyState
               const SizedBox(height: 12),
               TextField(
                 controller: _reps,
+                inputFormatters:const [NumericDraftFormatter(integer:true)],
                 focusNode: _repsFocus,
                 keyboardType: TextInputType.number,
-                textInputAction: settings.isRirEnabled
+                textInputAction: showRir
                     ? TextInputAction.next
                     : TextInputAction.done,
                 decoration: const InputDecoration(labelText: 'Repeticiones'),
                 onSubmitted: (_) {
-                  if (settings.isRirEnabled) {
+                  if (showRir) {
                     _rirFocus.requestFocus();
                   }
                 },
               ),
-              if (settings.isRirEnabled) ...[
+              if (showRir) ...[
                 const SizedBox(height: 12),
                 TextField(
                   controller: _rir,
+                  inputFormatters:const [NumericDraftFormatter(integer:true)],
                   focusNode: _rirFocus,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'RIR'),
                 ),
               ],
+              KeyboardFieldNavigation(fields:[_weightFocus,_repsFocus,if(showRir)_rirFocus],keyboardVisible:MobileKeyboard.isVisible(context)),
               if (_validationMessage != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -178,39 +190,24 @@ class _QuickSetEntryDialogBodyState
   }
 
   void _save() {
-    final typedWeight =
-        double.tryParse(_weight.text.trim().replaceAll(',', '.')) ?? 0;
-    final canonicalWeight = WeightConverter.toCanonicalKg(
-      typedWeight,
-      widget.settings.weightUnit,
-    );
-    final typedReps = int.tryParse(_reps.text.trim()) ?? 0;
-    final typedRir = int.tryParse(_rir.text.trim());
-
-    if (canonicalWeight <= 0 || typedReps <= 0) {
-      setState(() {
-        _validationMessage = 'Ingresa peso y repeticiones válidos.';
-      });
+    final notifier=ref.read(activeWorkoutProvider.notifier);
+    final live=notifier.entrySet(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,unilateral:false);
+    if(live==null||live.completed||!identical(live,widget.initial)){
+      setState(()=>_validationMessage='Esta serie ya no está disponible.');
       return;
     }
-
-    final session=ref.read(activeWorkoutProvider).session;
-    if(session==null||widget.exerciseIndex>=session.exercises.length)return;
-    final live=session.exercises[widget.exerciseIndex];
-    if(live.instanceId!=widget.exercise.instanceId||widget.setIndex>=live.sets.length||
-      live.sets[widget.setIndex].completed||live.usesUnilateralTracking(live.sets[widget.setIndex]))return;
-    ref.read(activeWorkoutProvider.notifier).updateSet(
-          widget.exerciseIndex,
-          widget.setIndex,
-          live.sets[widget.setIndex].copyWith(
-            weight: canonicalWeight,
-            reps: typedReps,
-            rir: typedRir,
-            clearRir: _rir.text.trim().isEmpty,
-            completed: true,
-          ),
-        );
-    Navigator.pop(context);
+    final entry=WorkoutEntryValues.completion(previous:WorkoutEntryValues.fromSet(live),
+      weightText:_weight.text,repsText:_reps.text,rirText:_rir.text,
+      displayedPreviousWeight:_number(WeightConverter.displayWeight(live.weight,widget.settings.weightUnit)),
+      unit:widget.settings.weightUnit,rirEnabled:widget.settings.isRirEnabled&&live.setType==WorkoutSetType.working);
+    if(entry==null){
+      setState(()=>_validationMessage='Revisa peso, repeticiones y RIR. Peso 0 válido.');
+      return;
+    }
+    if(notifier.recordBilateralEntry(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,entry:entry)){
+      MobileKeyboard.dismiss();
+      Navigator.pop(context);
+    }else{setState(()=>_validationMessage='No se pudo registrar la serie.');}
   }
 
   static String _number(double value) => value % 1 == 0

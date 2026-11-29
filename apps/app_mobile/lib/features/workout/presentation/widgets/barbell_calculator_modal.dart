@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -25,8 +28,7 @@ class BarbellCalculatorModal extends ConsumerStatefulWidget {
       builder: (sheetContext) {
         final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
         final available = MediaQuery.sizeOf(sheetContext).height - keyboard;
-        return Padding(
-          padding: EdgeInsets.only(bottom: keyboard),
+        return BottomActionSheet.adapt(sheetContext,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: available * .86),
             child: BarbellCalculatorModal(initialTargetWeight: initialTargetWeight,contextLabel:contextLabel),
@@ -44,6 +46,7 @@ class BarbellCalculatorModal extends ConsumerStatefulWidget {
 class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal> {
   late final TextEditingController _weightCtrl;
   late final TextEditingController _barCtrl;
+  final _weightFocus=FocusNode(),_barFocus=FocusNode();
   late final WeightUnit _unit;
   late final List<double> _plates;
   final Map<double,int> _stock={};
@@ -60,10 +63,10 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
     _barCtrl=TextEditingController(text:_fmt(saved.barWeight));
     _weightCtrl=TextEditingController(text:widget.initialTargetWeight==null?'':_fmt(widget.initialTargetWeight!));
   }
-  @override void dispose(){_weightCtrl.dispose();_barCtrl.dispose();super.dispose();}
+  @override void dispose(){_weightCtrl.dispose();_barCtrl.dispose();_weightFocus.dispose();_barFocus.dispose();super.dispose();}
   String _fmt(double value)=>value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'),'');
   double? _parse(String value){
-    final number=double.tryParse(value.trim().replaceAll(',','.'));
+    final number=NumericInput.parseDecimal(value);
     return number!=null&&number.isFinite&&number>0&&number<=2000?number:null;
   }
   Future<void> _saveConfiguration({bool reset=false}) async {
@@ -109,11 +112,12 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             if(widget.contextLabel!=null) Text(widget.contextLabel!,style:AppTypography.bodySmall),
             const SizedBox(height:12),
-            TextField(controller:_weightCtrl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            TextField(controller:_weightCtrl,focusNode:_weightFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.next,
               decoration:InputDecoration(labelText:'Peso objetivo total (${_unit.label})'),onChanged:(_)=>setState((){})),
             const SizedBox(height:10),
-            TextField(controller:_barCtrl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            TextField(controller:_barCtrl,focusNode:_barFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.done,
               decoration:InputDecoration(labelText:'Peso de la barra (${_unit.label})'),onChanged:(_)=>setState((){})),
+            KeyboardFieldNavigation(fields:[_weightFocus,_barFocus]),
             Wrap(spacing:8,children:[
               for(final weight in (_unit==WeightUnit.lb?const [15.0,35.0,45.0]:const [10.0,15.0,20.0]))
                 ChoiceChip(label:Text('${_fmt(weight)} ${_unit.label}'),selected:bar==weight,

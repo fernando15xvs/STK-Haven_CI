@@ -98,9 +98,19 @@ class PrimaryTabSafeArea extends StatelessWidget {
 }
 
 /// Native IME state and focus; does not resize the Navigator or change system bars.
+/// Scaffold removes its consumed bottom inset from the body MediaQuery.
+ /// Capture IME visibility above it for descendants without adding padding.
+class MobileKeyboardScope extends InheritedWidget {
+  const MobileKeyboardScope({super.key,required this.visible,required super.child});
+  final bool visible;
+  @override
+  bool updateShouldNotify(MobileKeyboardScope oldWidget)=>visible!=oldWidget.visible;
+}
+
 abstract final class MobileKeyboard {
   static bool isVisible(BuildContext context) =>
-      MediaQuery.viewInsetsOf(context).bottom > 0;
+      context.dependOnInheritedWidgetOfExactType<MobileKeyboardScope>()?.visible ??
+      (MediaQuery.viewInsetsOf(context).bottom > 0);
 
   /// Modal sheets, unlike a resized Scaffold, own their keyboard inset.
   static double sheetBottom(BuildContext context) =>

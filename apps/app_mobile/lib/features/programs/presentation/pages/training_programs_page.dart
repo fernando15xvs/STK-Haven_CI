@@ -308,12 +308,15 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
             content: SizedBox(
               width: 620,
               child: SingleChildScrollView(
+                keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     TextField(
                       controller: name,
+                      textInputAction:TextInputAction.done,
+                      textCapitalization:TextCapitalization.sentences,
                       decoration: const InputDecoration(labelText: 'Nombre'),
                     ),
                     const SizedBox(height: 12),
@@ -785,6 +788,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: notes,
+                      keyboardType:TextInputType.multiline,
+                      textInputAction:TextInputAction.newline,
+                      textCapitalization:TextCapitalization.sentences,
                       minLines: 2,
                       maxLines: 4,
                       decoration: const InputDecoration(labelText: 'Notas'),
@@ -801,7 +807,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               FilledButton(
                 onPressed: routineIds.isEmpty || !scheduleIsValid
                     ? null
-                    : () => Navigator.pop(dialogContext, true),
+                    : () { MobileKeyboard.dismiss(); Navigator.pop(dialogContext, true); },
                 child: Text(existing == null ? 'Crear y activar' : 'Guardar'),
               ),
             ],

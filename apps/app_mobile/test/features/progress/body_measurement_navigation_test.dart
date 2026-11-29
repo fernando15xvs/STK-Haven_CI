@@ -122,6 +122,46 @@ void main() {
     },
   );
 
+  testWidgets('invalid measurement keeps all text and dirty close requires confirmation',(tester)async{
+    tester.view.physicalSize=const Size(390,850);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await _open(tester);
+    await tester.tap(find.byKey(const Key('measurement_add_button')));
+    await tester.pumpAndSettle();
+    final weight=find.widgetWithText(TextFormField,'Peso');
+    final height=find.widgetWithText(TextFormField,'Altura');
+    await tester.enterText(weight,'85,5');
+    await tester.enterText(height,'20');
+    tester.view.viewInsets=const FakeViewPadding(bottom:310);
+    await tester.pumpAndSettle();
+    final save=find.byKey(const Key('measurement_modal_save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Introduce una altura entre 50 y 250 cm'),findsOneWidget);
+    expect(tester.widget<TextFormField>(weight).controller!.text,'85,5');
+    await tester.tap(find.byKey(const Key('measurement_modal_close')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'),findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(weight).controller!.text,'85,5');
+    await tester.enterText(height,'178');
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('measurement_modal_close')),findsNothing);
+    final container=ProviderScope.containerOf(tester.element(find.byType(BodyMeasurementPage)));
+    final saved=container.read(bodyMeasurementProvider).first;
+    expect(saved.weightKg,85.5);
+    expect(saved.heightCm,178);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('entering height alone saves and updates summary without modifying weight',
     (tester) async {
       tester.view.physicalSize = const Size(390, 850);

@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
@@ -55,6 +58,7 @@ class _IncrementDialog extends ConsumerStatefulWidget {
 
 class _IncrementDialogState extends ConsumerState<_IncrementDialog> {
   late final TextEditingController _controller;
+  final _focus=FocusNode();
   String? _error;
 
   @override
@@ -70,6 +74,7 @@ class _IncrementDialogState extends ConsumerState<_IncrementDialog> {
   @override
   void dispose() {
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -83,13 +88,14 @@ class _IncrementDialogState extends ConsumerState<_IncrementDialog> {
       Navigator.of(context).pop();
       return;
     }
-    final typed = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
+    final typed = NumericInput.parseDecimal(_controller.text);
     final kg = typed == null ? null :
         WeightConverter.toCanonicalKg(typed, widget.unit);
     if (kg == null || !kg.isFinite || kg <= 0 || kg > 100) {
       setState(() => _error = 'Introduce un incremento válido y positivo.');
       return;
     }
+    MobileKeyboard.dismiss();
     ref.read(settingsProvider.notifier)
         .setExerciseIncrement(widget.exerciseId, typed!, widget.unit);
     Navigator.of(context).pop();
@@ -97,6 +103,7 @@ class _IncrementDialogState extends ConsumerState<_IncrementDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable:true,
     title: const Text('Salto de peso por ejercicio'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -107,14 +114,18 @@ class _IncrementDialogState extends ConsumerState<_IncrementDialog> {
         const SizedBox(height: 12),
         TextField(
           controller: _controller,
+          focusNode:_focus,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters:const [NumericDraftFormatter()],
+          textInputAction:TextInputAction.done,
           decoration: InputDecoration(
             labelText: 'Incremento (${widget.unit.label})',
             errorText: _error,
           ),
-          onSubmitted: (_) => _save(),
+          // Done closes the IME; Guardar is the sole mutation action.
         ),
+        KeyboardFieldNavigation(fields:[_focus],keyboardVisible:MobileKeyboard.isVisible(context)),
       ],
     ),
     actions: [
