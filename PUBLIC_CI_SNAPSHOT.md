@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: 6ad262215df5fbfd0ed9af8511198663a44efc8b
-Keyboard UX delivery 3: M–Q habits, reading, Motivation, faith, coach, profile and onboarding; final audit and physical QA pending.
-Product files: 1695; manifest: ci/public/product_snapshot.json.
-CI pending. Web paused; no private docs or credentials copied.
+Canonical main: 3a1cbe3702e96798988ef4f0a2fa6b7786ce9133
+Nutrition 3.0: initial delivery 1 — profile activity, single goal, saved-plan view, macro guidance, youth wording, regression tests.
+Product files: 1699; manifest: ci/public/product_snapshot.json.
+CI pending. Web paused; private docs and credentials excluded.

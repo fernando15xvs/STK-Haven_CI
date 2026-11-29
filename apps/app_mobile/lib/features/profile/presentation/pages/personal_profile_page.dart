@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:core/domain/models/user_experience_profile.dart';
+import 'package:gym_tracker/features/profile/presentation/widgets/daily_activity_label.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_avatar.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
@@ -411,6 +412,11 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
                           clearTrainingExperience: value == null,
                         )),
               ),
+              _editRow(key: const ValueKey('profile_daily_activity'), icon: Icons.directions_walk_outlined,
+                label: 'Actividad cotidiana', value: draft.dailyActivityLevel == null ? 'Sin indicar' : dailyActivityLabel(draft.dailyActivityLevel!),
+                onTap: () => _selectOption<DailyActivityLevel>(label: 'Actividad cotidiana', description: 'Sin contar tus entrenamientos.',
+                  value: draft.dailyActivityLevel, values: DailyActivityLevel.values, labelFor: dailyActivityLabel,
+                  onChanged: (value) => setState(() => _draft = _draft!.copyWith(dailyActivityLevel: value, clearDailyActivityLevel: value == null)))),
               _daysSelector(draft),
               if(YouthTrainingGuidance.forProfile(draft,DateTime.now())
                   case final guidance?) ...[

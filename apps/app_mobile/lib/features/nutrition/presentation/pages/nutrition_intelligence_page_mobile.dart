@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/body_measurement_page.dart';
+import 'package:gym_tracker/features/profile/presentation/pages/personal_profile_page.dart';
 import 'package:gym_tracker/features/nutrition/presentation/pages/nutrition_internal_demo_page.dart';
 import 'package:gym_tracker/features/onboarding/data/stk_mobile_legal_receipt_store.dart';
 import 'package:gym_tracker/features/onboarding/data/stk_mobile_optional_consent_store.dart';
@@ -171,6 +172,9 @@ class _NutritionIntelligencePageMobileState
                 ),
               ))
             : null,
+        onOpenProfile: () async {
+          await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const PersonalProfilePage()));
+        },
         onOpenMeasurements: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const BodyMeasurementPage()),
         ),

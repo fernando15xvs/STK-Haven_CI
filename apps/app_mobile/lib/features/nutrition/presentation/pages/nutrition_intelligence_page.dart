@@ -8,7 +8,10 @@ import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/nutrition_history_entry.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:core/domain/models/nutrition_goal_plan.dart';
+import 'package:core/domain/models/user_experience_profile.dart';
+import 'package:gym_tracker/features/profile/presentation/widgets/daily_activity_label.dart';
 import 'package:core/features/nutrition/application/adult_energy_planner.dart';
+import 'package:core/features/nutrition/application/mobile_nutrition_plan_policy.dart';
 import 'package:core/features/nutrition/application/adult_activity_suggestion.dart';
 import 'package:core/features/nutrition/application/wellness_rest_guidance.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
@@ -76,6 +79,7 @@ class NutritionIntelligencePage extends ConsumerStatefulWidget {
   final StkNutritionIntent? initialStkNutritionIntent;
   final Future<void> Function(StkNutritionIntent)? onSaveStkNutritionIntent;
   final VoidCallback? onOpenMeasurements;
+  final Future<void> Function()? onOpenProfile;
   final VoidCallback? onRefreshAdultAccess;
   /// Existing mobile accounts can review approved terms without onboarding.
   final VoidCallback? onOpenLegalAndPrivacy;
@@ -95,6 +99,7 @@ class NutritionIntelligencePage extends ConsumerStatefulWidget {
     this.initialStkNutritionIntent,
     this.onSaveStkNutritionIntent,
     this.onOpenMeasurements,
+    this.onOpenProfile,
     this.onRefreshAdultAccess,
     this.onOpenLegalAndPrivacy,
     this.onOpenInternalDemo,
@@ -161,6 +166,34 @@ abstract class _NutritionPageStateBase
   bool _showFavoriteMealsOnly=false;
   bool _showMobileHistory=false;
   bool _showMobilePlanner=false;
+  bool _editingMobilePlan=false;
+  AdultMacroGuide? _mobileMacroGuide;
+  TrainingMacroExample? _mobileMacroExample;
+
+  StkNutritionIntent _intentFor(EnergyGoal goal) => MobileNutritionPlanPolicy.intentFor(goal);
+
+  void _restoreCommittedGoal() {
+    final plan = _activePlan;
+    _stkGoal = plan == null ? (widget.initialStkNutritionIntent ?? StkNutritionIntent.maintenance) : _intentFor(plan.goal);
+    _goal = plan?.goal ?? MobileNutritionPlanPolicy.goalFor(_stkGoal);
+    _activity = null;
+    _equationSex = null;
+    _ageController.clear();
+    _invalidateEnergyDraft();
+  }
+
+  void _closeMobileSubview() {
+    if (_mobileMacroGuide != null) {
+      _mobileMacroGuide = null;
+      _mobileMacroExample = null;
+      return;
+    }
+    if (_showMobilePlanner) _restoreCommittedGoal();
+    _editingMobilePlan = false;
+    _showMobileHistory = false;
+    _showMobilePlanner = false;
+    _message = null;
+  }
   bool _showPhotoDetails=false;
   bool _dishHintFromHistory=false;
 
@@ -188,6 +221,7 @@ abstract class _NutritionPageStateBase
         _planRepository=NutritionGoalPlanRepository(
           Hive.box<dynamic>(HiveBoxes.metadata),id);
         _activePlan=_planRepository?.read();
+        if (widget.mobileCompactLayout && _hasAdultNumericAccess) _restoreCommittedGoal();
       }
     }catch(_){/* Keep public nutrition guidance available offline. */}
   }
@@ -201,6 +235,10 @@ abstract class _NutritionPageStateBase
     _analyzing=false;
     _invalidateEnergyDraft();
     _activePlan=null;
+    if (widget.mobileCompactLayout) _restoreCommittedGoal();
+    _editingMobilePlan=false;
+    _mobileMacroGuide=null;
+    _mobileMacroExample=null;
     _showMobilePlanner=false;
     _message=null;
   }
@@ -238,6 +276,7 @@ abstract class _NutritionPageStateBase
     }else if(!oldWidget.verifiedAdultNutritionAccess &&
         widget.verifiedAdultNutritionAccess){
       _activePlan=_planRepository?.read();
+      if (widget.mobileCompactLayout) _restoreCommittedGoal();
     }
   }
 
@@ -264,29 +303,45 @@ abstract class _NutritionPageStateBase
           setState(_clearSensitiveSessionState);
         }else if(previous?.canViewNumericNutrition==false &&
                  next.canViewNumericNutrition){
-          setState(()=>_activePlan=_planRepository?.read());
+          setState(() {
+            _activePlan=_planRepository?.read();
+            if (widget.mobileCompactLayout) _restoreCommittedGoal();
+          });
         }
       },
     );
     if (widget.mobileCompactLayout) {
+      final goalSelector = StkMobileNutritionGoalSelector(
+                      audience: StkAgeAwareNutritionPlans.audience(
+                        declaredAge: ref.watch(
+                          userExperienceProfileProvider,
+                        ).value?.ageAt(DateTime.now()),
+                        backendVerifiedAdult: hasAdultAccess,
+                      ),
+                      selected: hasAdultAccess && _activePlan != null ? _intentFor(_activePlan!.goal) : _stkGoal,
+                      hasConfirmedGoal: !hasAdultAccess || _activePlan != null,
+                      onSelected: _chooseStkGoal,
+                      onOpenAdultPlanner: null,
+                      embedded: hasAdultAccess,
+                    );
       return PopScope(
-        canPop: !_showMobileHistory && !_showMobilePlanner,
+        canPop: !_showMobileHistory && !_showMobilePlanner && _mobileMacroGuide == null,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && (_showMobileHistory || _showMobilePlanner) && mounted) {
-            setState(() { _showMobileHistory = false; _showMobilePlanner = false; });
+          if (!didPop && (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null) && mounted) {
+            setState(_closeMobileSubview);
           }
         },
         child: Scaffold(
         appBar: AppBar(
-          title: Text(_showMobileHistory ? 'Mis análisis' : _showMobilePlanner ? 'Mi plan' : 'Nutrición'),
-          leading: (_showMobileHistory || _showMobilePlanner)
+          title: Text(_showMobileHistory ? 'Mis análisis' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : 'Nutrición'),
+          leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null)
               ? IconButton(
-                  tooltip: 'Volver a Nutrición',
-                  onPressed: () => setState(() { _showMobileHistory = false; _showMobilePlanner = false; }),
+                  tooltip: _mobileMacroGuide != null && _showMobilePlanner ? 'Volver a Mi plan' : 'Volver a Nutrición',
+                  onPressed: () => setState(_closeMobileSubview),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
               : null,
-          actions: (_showMobileHistory || _showMobilePlanner)
+          actions: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null)
               ? null
               : [
                   if (widget.onOpenInternalDemo != null)
@@ -303,43 +358,40 @@ abstract class _NutritionPageStateBase
           bottom: false, child: ListView(
             key: ValueKey(_showMobileHistory
                 ? 'nutrition_mobile_history_view'
-                : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
+                : _mobileMacroGuide != null ? 'nutrition_mobile_macro_view' : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
             padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: _showMobileHistory
                 ? [
                     _buildHistory(colors),
                   ]
+                : _mobileMacroGuide != null && hasAdultAccess
+                ? [_buildMobileMacroGuide(colors)]
                 : _showMobilePlanner && hasAdultAccess
                 ? [_buildEnergyPlanner(colors)]
                 : [
-                    StkMobileNutritionGoalSelector(
-                      audience: StkAgeAwareNutritionPlans.audience(
-                        declaredAge: ref.watch(
-                          userExperienceProfileProvider,
-                        ).value?.ageAt(DateTime.now()),
-                        backendVerifiedAdult: hasAdultAccess,
-                      ),
-                      selected: _stkGoal,
-                      onSelected: _chooseStkGoal,
-                      onOpenAdultPlanner: null,
-                    ),
-                    SizedBox(height: AppUiTokens.of(context).sectionGap),
                     if (hasAdultAccess)
-                      _buildMobileAdultPlan(colors)
-                    else if (widget.mobileAdultCheck case final check?)
-                      StkMobileNutritionAccessPanel(
-                        access: access,
-                        check: check,
-                        onRetry: widget.onRefreshAdultAccess,
-                        legalReviewAvailable: widget.legalReviewAvailable,
-                        onManageLegal: widget.onOpenLegalAndPrivacy,
-                      )
-                    else
-                      NutritionAccessStatusPanel(
-                        colors: colors,
-                        access: access,
-                        onRefreshAdultAccess: widget.onRefreshAdultAccess,
-                      ),
+                      _buildMobileAdultPlan(colors, goalSelector)
+                    else ...[
+                      goalSelector,
+                      SizedBox(height: AppUiTokens.of(context).sectionGap),
+                      if (widget.mobileAdultCheck case final check?)
+                        StkMobileNutritionAccessPanel(
+                          access: access, check: check,
+                          onRetry: widget.onRefreshAdultAccess,
+                          legalReviewAvailable: widget.legalReviewAvailable,
+                          onManageLegal: widget.onOpenLegalAndPrivacy,
+                        )
+                      else NutritionAccessStatusPanel(colors: colors, access: access,
+                        onRefreshAdultAccess: widget.onRefreshAdultAccess),
+                    ],
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
+                    Text('Alimentación de hoy', style: Theme.of(context).textTheme.titleLarge),
+                    SizedBox(height: AppUiTokens.of(context).itemGap),
+                    _buildMobileDailyIntake(colors),
+                    SizedBox(height: AppUiTokens.of(context).itemGap),
+                    _buildFoodVision(colors),
+                    SizedBox(height: AppUiTokens.of(context).itemGap),
+                    _buildMobileHistorySummary(colors),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
                     _buildMobileWellness(colors, hasAdultAccess),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
@@ -347,9 +399,6 @@ abstract class _NutritionPageStateBase
                       _buildMobileFollowUp(colors),
                       SizedBox(height: AppUiTokens.of(context).sectionGap),
                     ],
-                    _buildFoodVision(colors),
-                    SizedBox(height: AppUiTokens.of(context).sectionGap),
-                    _buildMobileHistorySummary(colors),
                   ],
           ),
         ),
@@ -423,12 +472,25 @@ abstract class _NutritionPageStateBase
     )]);
   }
 
-  Widget _buildMobileAdultPlan(ColorScheme colors) => NutritionPlanOverview(
-    plan:_activePlan,goal:_goal,onReview:_openAdultPlanFromGoals,
+  Widget _buildMobileAdultPlan(ColorScheme colors, Widget goalHeader) => NutritionPlanOverview(
+    goalHeader: goalHeader,
+    showMacros: (ref.watch(userExperienceProfileProvider).value?.ageAt(DateTime.now()) ?? 0) >= 19,
+    plan:_activePlan,goal:_activePlan?.goal ?? _goal,onReview:_openAdultPlanFromGoals,
     onMacros:(plan)=>_showAdultMacroGuide(plan.estimate,savedPlan:plan));
 
+  Widget _buildMobileDailyIntake(ColorScheme colors) {
+    if (!_hasAdultNumericAccess) return const SizedBox.shrink();
+    final summary = FoodVisionDailySummary.forDay(_history, DateTime.now(), adultAuthorized: true);
+    final energy = summary.energy;
+    return PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(summary.confirmedCount == 0 ? 'Sin comidas registradas' : 'Consumo registrado', style: Theme.of(context).textTheme.titleMedium),
+      if (energy != null) Text('${energy.low.round()}–${energy.high.round()} kcal', style: Theme.of(context).textTheme.headlineSmall),
+      Text(summary.confirmedCount == 0 ? 'Registra una comida para conocer su aporte.' : '${summary.confirmedCount} comidas confirmadas · estimación parcial', style: Theme.of(context).textTheme.bodySmall),
+    ]));
+  }
+
   Widget _buildMobileWellness(ColorScheme colors,bool adultAuthorized) =>
-    NutritionWellnessOverview(intent:_stkGoal,adultAuthorized:adultAuthorized,
+    NutritionWellnessOverview(intent:adultAuthorized && _activePlan != null ? _intentFor(_activePlan!.goal) : _stkGoal,adultAuthorized:adultAuthorized,
       onHistory:_showWellnessGoalHistory);
 
   Widget _buildMobileFollowUp(ColorScheme colors) => NutritionFollowUp(
@@ -464,6 +526,15 @@ abstract class _NutritionPageStateBase
       declaredAge: age,
       backendVerifiedAdult: _hasAdultNumericAccess,
     );
+    if (widget.mobileCompactLayout && audience.canUseAdultPlanner) {
+      _openAdultPlanFromGoals();
+      setState(() {
+        _editingMobilePlan = true;
+        _goal = MobileNutritionPlanPolicy.goalFor(selected);
+        _invalidateEnergyDraft();
+      });
+      return; // Adult selection is a draft until the account-scoped plan is saved.
+    }
     setState(() {
       _stkGoal = selected;
       // Only a server-confirmed adult may copy the navigation choice
@@ -498,7 +569,9 @@ abstract class _NutritionPageStateBase
     if (!_hasAdultNumericAccess) return;
     if (widget.mobileCompactLayout) {
       setState(() {
+        _restoreCommittedGoal();
         final plan=_activePlan;
+        _editingMobilePlan = plan == null;
         if(plan!=null && _activity==null){
           _activity=plan.activityLevel;
           _equationSex=plan.equationSex;
@@ -507,6 +580,7 @@ abstract class _NutritionPageStateBase
           final age=profile?.optionalDemographicsConsented==true?profile?.ageAt(DateTime.now()):null;
           _ageController.text=(age??plan.ageYears).toString();
         }
+        _message=null;
         _showMobilePlanner=true;
       });
       return;
@@ -1095,6 +1169,17 @@ abstract class _NutritionPageStateBase
   void _calculateEnergy() {
     if(!_hasAdultNumericAccess || !_sameNutritionOwner)return;
     try {
+      if (widget.mobileCompactLayout) {
+        final body = LatestBodyMeasurements.fromRecords(ref.read(bodyMeasurementProvider), asOf: DateTime.now());
+        final profile = MobileNutritionPlanPolicy.inputs(profile: ref.read(userExperienceProfileProvider).value,
+          body: body, totalActivity: _activity, goal: _goal, now: DateTime.now(), adultAuthorized: _hasAdultNumericAccess);
+        final estimate = const AdultEnergyPlanner().calculate(profile);
+        setState(() {
+          _energyEstimate=estimate; _calculatedProfile=profile; _calculatedBody=body;
+          _calculationMeasurementIds=body.fingerprint; _message=null;
+        });
+        return;
+      }
       final ageText = _ageController.text.trim();
       final savedDemographics=ref.read(userExperienceProfileProvider).value;
       final consented=savedDemographics?.optionalDemographicsConsented==true;
@@ -1155,6 +1240,7 @@ abstract class _NutritionPageStateBase
       _ageController.text=(currentAge??plan.ageYears).toString();
       _equationSex=plan.equationSex;
       _activity=plan.activityLevel;
+      if(widget.mobileCompactLayout) _editingMobilePlan=true;
       if(!widget.mobileCompactLayout) {
       _goal=plan.goal;
       _stkGoal = switch (plan.goal) {
@@ -1260,7 +1346,10 @@ abstract class _NutritionPageStateBase
     if(confirmed!=true || !mounted || !_sameMutationSession(sessionAtStart))return;
     try{
       await _planRepository?.clear();
-      if(mounted && _sameMutationSession(sessionAtStart))setState(()=>_activePlan=null);
+      if(mounted && _sameMutationSession(sessionAtStart))setState(() {
+        _activePlan=null;
+        if (widget.mobileCompactLayout) _closeMobileSubview();
+      });
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:Text('No se pudo borrar el plan.')));
@@ -1297,6 +1386,10 @@ abstract class _NutritionPageStateBase
       ageYears:savedPlan.ageYears,weightKg:savedPlan.weightKg,heightCm:savedPlan.heightCm,
       equationSex:savedPlan.equationSex,activityLevel:savedPlan.activityLevel,goal:savedPlan.goal);
     final example=profile==null?null:TrainingMacroExample.calculate(profile,estimate);
+    if (widget.mobileCompactLayout) {
+      setState(() { _mobileMacroGuide=macros; _mobileMacroExample=example; });
+      return;
+    }
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('Macronutrientes: orientación general'),
       content:SingleChildScrollView(child:Column(
@@ -1344,6 +1437,8 @@ abstract class _NutritionPageStateBase
       ],
     ));
   }
+
+  Widget _buildMobileMacroGuide(ColorScheme colors);
 
   Future<void> _saveEnergyPlan() async {
     final sessionAtStart = _currentNutritionToken;
@@ -1400,7 +1495,11 @@ abstract class _NutritionPageStateBase
         content:Text('El acceso adulto cambió. No se guardó el plan.')));
       return;
     }
-    if(!identical(profile,_calculatedProfile) || !identical(estimate,_energyEstimate) ||
+    final latestDemographics=ref.read(userExperienceProfileProvider).value;
+    if((widget.mobileCompactLayout && (latestDemographics?.optionalDemographicsConsented!=true ||
+        latestDemographics?.ageAt(DateTime.now())!=profile.ageYears ||
+        latestDemographics?.equationSexForEnergy!=profile.equationSex)) ||
+        !identical(profile,_calculatedProfile) || !identical(estimate,_energyEstimate) ||
         LatestBodyMeasurements.fromRecords(ref.read(bodyMeasurementProvider),asOf:DateTime.now()).fingerprint!=_calculationMeasurementIds){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('El cálculo cambió. Revísalo antes de guardar.')));
       return;
@@ -1423,7 +1522,10 @@ abstract class _NutritionPageStateBase
     try{
       await repo.save(plan);
       if(mounted && _sameMutationSession(sessionAtStart)){
-        setState((){_activePlan=plan;if(widget.mobileCompactLayout)_showMobilePlanner=false;});
+        setState((){
+          _activePlan=plan;
+          if(widget.mobileCompactLayout) _closeMobileSubview();
+        });
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:const Text('Plan guardado. Las metas de agua y pasos '
             'no se han modificado.'),

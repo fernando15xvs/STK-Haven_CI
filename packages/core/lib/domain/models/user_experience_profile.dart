@@ -16,6 +16,9 @@ enum TrainingGoal {
 
 enum TrainingExperience { beginner, intermediate, advanced }
 
+/// Self-reported movement outside training; not an energy multiplier.
+enum DailyActivityLevel { mostlySeated, light, moderate, high, physicalWork }
+
 enum SessionDurationPreference {
   minutes30,
   minutes45,
@@ -54,6 +57,7 @@ class UserExperienceProfile {
   final Set<UserCapability> capabilities;
   final TrainingGoal? trainingGoal;
   final TrainingExperience? trainingExperience;
+  final DailyActivityLevel? dailyActivityLevel;
   final int? trainingDaysPerWeek;
   final SessionDurationPreference sessionDuration;
   final TrainingEnvironment? trainingEnvironment;
@@ -89,6 +93,7 @@ class UserExperienceProfile {
     this.capabilities = const <UserCapability>{UserCapability.athlete},
     this.trainingGoal,
     this.trainingExperience,
+    this.dailyActivityLevel,
     this.trainingDaysPerWeek,
     this.sessionDuration = SessionDurationPreference.variable,
     this.trainingEnvironment,
@@ -155,6 +160,8 @@ class UserExperienceProfile {
     bool clearTrainingGoal = false,
     TrainingExperience? trainingExperience,
     bool clearTrainingExperience = false,
+    DailyActivityLevel? dailyActivityLevel,
+    bool clearDailyActivityLevel = false,
     int? trainingDaysPerWeek,
     bool clearTrainingDays = false,
     SessionDurationPreference? sessionDuration,
@@ -194,6 +201,7 @@ class UserExperienceProfile {
       trainingExperience: clearTrainingExperience
           ? null
           : (trainingExperience ?? this.trainingExperience),
+      dailyActivityLevel: clearDailyActivityLevel ? null : (dailyActivityLevel ?? this.dailyActivityLevel),
       trainingDaysPerWeek: clearTrainingDays
           ? null
           : (trainingDaysPerWeek ?? this.trainingDaysPerWeek),
@@ -237,6 +245,7 @@ class UserExperienceProfile {
       'capabilities': capabilities.map((value) => value.name).toList()..sort(),
       'trainingGoal': trainingGoal?.name,
       'trainingExperience': trainingExperience?.name,
+      'dailyActivityLevel': dailyActivityLevel?.name,
       'trainingDaysPerWeek': trainingDaysPerWeek,
       'sessionDuration': sessionDuration.name,
       'trainingEnvironment': trainingEnvironment?.name,
@@ -322,6 +331,7 @@ class UserExperienceProfile {
         TrainingExperience.values,
         json['trainingExperience']?.toString(),
       ),
+      dailyActivityLevel: _enumByName(DailyActivityLevel.values, json['dailyActivityLevel']?.toString()),
       trainingDaysPerWeek: safeDays,
       sessionDuration: _enumByName(
             SessionDurationPreference.values,

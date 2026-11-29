@@ -28,7 +28,7 @@ void main() {
     final mobileOverview = page.substring(mobileStart, legacyStart);
     final food = mobileOverview.indexOf('_buildFoodVision(colors)');
     final goal = mobileOverview.indexOf('StkMobileNutritionGoalSelector(');
-    final plan = mobileOverview.indexOf('_buildMobileAdultPlan(colors)');
+    final plan = mobileOverview.indexOf('_buildMobileAdultPlan(colors, goalSelector)');
     final history = mobileOverview.indexOf('_buildMobileHistorySummary(colors)');
     expect(food, greaterThanOrEqualTo(0));
     expect(goal, lessThan(food));

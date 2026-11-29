@@ -24,11 +24,13 @@ import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'nutrition_wellness_settings.dart';
 
 class NutritionPlanOverview extends StatelessWidget {
-  const NutritionPlanOverview({super.key,required this.plan,required this.goal,required this.onReview,required this.onMacros});
+  const NutritionPlanOverview({super.key,required this.plan,required this.goal,required this.onReview,required this.onMacros,this.goalHeader,this.showMacros=true});
   final NutritionGoalPlan? plan;
   final EnergyGoal goal;
   final VoidCallback onReview;
   final ValueChanged<NutritionGoalPlan> onMacros;
+  final Widget? goalHeader;
+  final bool showMacros;
   @override
   Widget build(BuildContext context) {
     final colors=Theme.of(context).colorScheme;
@@ -37,9 +39,14 @@ class NutritionPlanOverview extends StatelessWidget {
     final active = plan?.isPaused == false && matches;
     final text = Theme.of(context).textTheme;
     final ui=AppUiTokens.of(context);
+    final example = plan != null && active && showMacros && plan.ageYears >= 19
+      ? TrainingMacroExample.calculate(AdultEnergyProfile(ageYears: plan.ageYears, weightKg: plan.weightKg,
+          heightCm: plan.heightCm, equationSex: plan.equationSex, activityLevel: plan.activityLevel, goal: plan.goal), plan.estimate)
+      : null;
     return PremiumCard(
       key: const ValueKey('nutrition_mobile_adult_plan'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (goalHeader != null) ...[goalHeader!, const Divider()],
           Row(children: [
             Icon(Icons.local_fire_department_outlined, color: colors.primary),
             const SizedBox(width:8),
@@ -55,15 +62,25 @@ class NutritionPlanOverview extends StatelessWidget {
             : plan != null && !matches ? 'El plan anterior se conserva hasta que confirmes otro.'
             : 'Estimación orientativa, no prescripción.',
             style:text.bodySmall?.copyWith(color:colors.onSurface)),
+          if (example != null) ...[
+            SizedBox(height: ui.itemGap),
+            Wrap(spacing: 16, runSpacing: 8, children: [
+              for (final item in [('Proteínas',example.proteinG),('Carbohidratos',example.carbsG),('Grasas',example.fatG)])
+                Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(item.$1, style: text.bodySmall), Text('${item.$2} g', style: text.titleMedium),
+                ]),
+            ]),
+            Text('Distribución orientativa', style: text.bodySmall),
+          ],
           if(NutritionDevelopmentConfig.enabled)
             Text('Acceso privado de pruebas',style:text.labelSmall?.copyWith(color:colors.onSurface)),
           SizedBox(height:ui.itemGap),
-          FilledButton.icon(
+          if (plan != null || goalHeader == null) FilledButton.icon(
             key: const ValueKey('nutrition_mobile_review_adult_plan'),
             onPressed: onReview,
             icon:const Icon(Icons.tune_rounded),
-            label:Text(plan==null?'Calcular mi objetivo':'Revisar mi plan')),
-          if(plan!=null && active && plan.ageYears>=19) ...[
+            label:Text(plan==null?'Calcular mi objetivo':'Mi plan')),
+          if(plan!=null && active && showMacros && plan.ageYears>=19) ...[
             const Divider(),
             TextButton.icon(onPressed:()=>onMacros(plan),
               icon:const Icon(Icons.donut_small_outlined),label:const Text('Ver macronutrientes')),
@@ -98,7 +115,7 @@ class NutritionWellnessOverview extends ConsumerWidget {
       adultAuthorized:adultAuthorized,now:now,sleep:sleep,recovery:recovery,
       trainingCompleted:done,trainingPlanned:planned);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Metas de bienestar',style:Theme.of(context).textTheme.titleLarge),
+      Text('Mis recomendaciones',style:Theme.of(context).textTheme.titleLarge),
       SizedBox(height:ui.itemGap),
       ActionNavigationGroup(children:[
         ActionNavigationTile(key:const ValueKey('nutrition_water_settings'),
@@ -113,6 +130,7 @@ class NutritionWellnessOverview extends ConsumerWidget {
           ActionNavigationTile(icon:Icons.history_rounded,title:'Cambios de mis metas',
             onTap:onHistory),
       ]),
+      if (done || planned || (recovery != null && recovery.painReported)) ...[
       SizedBox(height:ui.itemGap),
       PremiumCard(padding:ui.compactCardInsets,child:Column(
         crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -126,6 +144,7 @@ class NutritionWellnessOverview extends ConsumerWidget {
           Text(advice,style:Theme.of(context).textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
         ],
       )),
+      ],
     ]);
   }
 }

@@ -3,6 +3,7 @@ import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
+import 'package:gym_tracker/features/profile/presentation/widgets/daily_activity_label.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/core/utils/weight_converter.dart';
@@ -68,6 +69,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   TrainingGoal? _goal;
   TrainingExperience? _experience;
+  DailyActivityLevel? _dailyActivity;
   int? _daysPerWeek;
   SessionDurationPreference _duration = SessionDurationPreference.variable;
   TrainingEnvironment? _environment;
@@ -140,6 +142,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     return UserExperienceProfile(
       trainingGoal: _goal,
       trainingExperience: _experience,
+      dailyActivityLevel: _dailyActivity,
       trainingDaysPerWeek: _daysPerWeek,
       sessionDuration: _duration,
       trainingEnvironment: _environment,
@@ -818,6 +821,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           title: 'Decidir después',
           onTap: (value) => setState(() => _planning = value),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('¿Cómo es tu día habitual?', style: AppTypography.headlineMedium),
+        const Text('Sin contar tus entrenamientos. Puedes decidir después.'),
+        const SizedBox(height: 10),
+        for (final activity in DailyActivityLevel.values)
+          _choice(value: activity, selected: _dailyActivity, title: dailyActivityLabel(activity), subtitle: dailyActivityDescription(activity),
+            onTap: (value) => setState(() => _dailyActivity = value)),
+        TextButton(onPressed: () => setState(() => _dailyActivity = null), child: const Text('Completar más tarde')),
         const SizedBox(height: AppSpacing.lg),
         Text('Unidad de peso', style: AppTypography.headlineMedium),
         const SizedBox(height: 10),

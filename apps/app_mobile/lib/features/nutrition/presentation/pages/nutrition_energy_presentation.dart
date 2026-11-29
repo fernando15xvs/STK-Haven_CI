@@ -22,6 +22,57 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
     );
     final review=_activePlan==null?null:
       NutritionPlanMeasurementReview.compare(_activePlan!,body);
+    final ui = AppUiTokens.of(context);
+    final DailyActivityLevel? daily = demographic?.dailyActivityLevel;
+    if (widget.mobileCompactLayout && !_editingMobilePlan && _activePlan != null) {
+      final plan = _activePlan!;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(plan.isPaused ? 'Plan en pausa' : 'Plan guardado', style: Theme.of(context).textTheme.titleMedium),
+          Text(StkAgeAwareNutritionPlans.label(_intentFor(plan.goal)), style: Theme.of(context).textTheme.headlineSmall),
+          Text('${plan.estimate.targetLow}–${plan.estimate.targetHigh} kcal/día', style: Theme.of(context).textTheme.headlineMedium),
+          Text('Referencia del ${dateFormat.format(plan.savedAt)}', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
+          if (plan.isPaused) TextButton(onPressed: () => _togglePlanPaused(plan), child: const Text('Retomar objetivo')),
+          if (plan.ageYears >= 19 && !plan.isPaused) TextButton.icon(
+            onPressed: () => _showAdultMacroGuide(plan.estimate, savedPlan: plan),
+            icon: const Icon(Icons.donut_small_outlined), label: const Text('Macronutrientes')),
+        ])),
+        SizedBox(height: ui.sectionGap),
+        ActionNavigationGroup(children: [
+          ActionNavigationTile(icon: Icons.monitor_weight_outlined, title: 'Datos de Medidas',
+            subtitle: '${FitnessFormatter.formatMeasuredWeight(plan.weightKg,unit)} · ${plan.heightCm.toStringAsFixed(1)} cm',
+            onTap: widget.onOpenMeasurements),
+          ActionNavigationTile(icon: Icons.person_outline, title: 'Perfil',
+            subtitle: daily == null ? 'Actividad cotidiana sin indicar' : dailyActivityLabel(daily),
+            onTap: widget.onOpenProfile == null ? null : () async { await widget.onOpenProfile!(); }),
+        ]),
+        if (review?.needsReview == true || (activitySuggestion != null && activitySuggestion.level != plan.activityLevel)) ...[
+          SizedBox(height: ui.itemGap),
+          Text(review?.needsReview == true ? 'Tus medidas cambiaron. Revisa el cálculo.' : 'Tu historial sugiere otra actividad total. Revisa el cálculo.',
+            style: Theme.of(context).textTheme.bodyMedium),
+        ],
+        SizedBox(height: ui.itemGap),
+        FilledButton.icon(onPressed: () => setState(() {
+          _editingMobilePlan=true; _activity=plan.activityLevel; _invalidateEnergyDraft();
+        }), icon: const Icon(Icons.tune_rounded), label: const Text('Actualizar mi plan')),
+        SizedBox(height: ui.sectionGap),
+        ActionNavigationGroup(children: [
+          ActionNavigationTile(icon: Icons.event_outlined, title: 'Próxima revisión',
+            subtitle: plan.nextReviewAt == null ? 'Sin fecha' : dateFormat.format(plan.nextReviewAt!),
+            onTap: () => _chooseReviewInterval(plan)),
+          ActionNavigationTile(icon: Icons.history_rounded, title: 'Planes anteriores', onTap: _showPreviousPlans),
+          if (!plan.isPaused) ActionNavigationTile(icon: Icons.pause_circle_outline, title: 'Pausar plan', onTap: () => _togglePlanPaused(plan)),
+          ActionNavigationTile(icon: Icons.more_horiz, title: 'Administrar plan', onTap: _confirmRemoveEnergyPlan),
+        ]),
+        ExpansionTile(title: const Text('Origen del cálculo'), children: [
+          Text('Peso y altura registrados en Medidas: ${dateFormat.format(plan.weightRecordedAt)} y ${dateFormat.format(plan.heightRecordedAt)}.'),
+          Text('Edad: ${plan.ageYears} · actividad total: ${plan.activityLevel.name}.'),
+          Text('Método: ${plan.estimate.method}. Versión: ${plan.formulaVersion}.'),
+        ]),
+      ]);
+    }
     return PremiumCard(
       key:_energyFormKey,
       padding:EdgeInsets.zero,
@@ -36,7 +87,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Plan energético para adultos',
+                    widget.mobileCompactLayout ? 'Revisar cálculo' : 'Plan energético para adultos',
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -54,7 +105,15 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                   ),
             ),
             const SizedBox(height: 16),
-            Wrap(
+            if (widget.mobileCompactLayout) ActionNavigationGroup(children: [
+              ActionNavigationTile(icon: Icons.person_outline, title: 'Datos de Perfil',
+                subtitle: permittedDemographics?.ageAt(now) == null || permittedDemographics?.equationSexForEnergy == null || daily == null
+                  ? 'Revisar datos faltantes' : '${permittedDemographics!.ageAt(now)} años · ${dailyActivityLabel(daily)}',
+                onTap: widget.onOpenProfile == null ? null : () async {
+                  await widget.onOpenProfile!();
+                  if (mounted) setState(_invalidateEnergyDraft);
+                }),
+            ]) else Wrap(
               spacing: 12,
               runSpacing: 12,
               children: [
@@ -122,7 +181,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                   color: colors.onSurfaceVariant),
               ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<EnergyEquationSex>(
+            if (!widget.mobileCompactLayout) DropdownButtonFormField<EnergyEquationSex>(
               key: ValueKey('energy_equation_${_equationSex?.name ?? permittedDemographics?.equationSexForEnergy?.name ?? 'none'}'),
               initialValue: _equationSex ??
                 permittedDemographics?.equationSexForEnergy,
@@ -154,8 +213,8 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
               initialValue: _activity,
               hint: const Text('Selecciona tu actividad'),
               decoration: const InputDecoration(
-                labelText: 'Actividad habitual',
-                helperText: 'Incluye también tu actividad fuera del entrenamiento.',
+                labelText: 'Actividad total',
+                helperText: 'Incluye tus entrenamientos y el movimiento cotidiano.',
                 helperMaxLines: 3,
               ),
               items: const [
@@ -228,7 +287,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
               ),
             const SizedBox(height: 12),
             if(widget.mobileCompactLayout)
-              Text('Objetivo: ${StkAgeAwareNutritionPlans.label(_stkGoal)}',style:Theme.of(context).textTheme.titleMedium)
+              Text('Objetivo: ${StkAgeAwareNutritionPlans.label(_intentFor(_goal))}',style:Theme.of(context).textTheme.titleMedium)
             else DropdownButtonFormField<EnergyGoal>(
               value: _goal,
               decoration: const InputDecoration(labelText: 'Objetivo'),
@@ -261,6 +320,8 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
               icon: const Icon(Icons.calculate_outlined),
               label: const Text('Calcular rango'),
             ),
+            if (widget.mobileCompactLayout && _message != null) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_message!, style: TextStyle(color: colors.error))),
             if (_energyEstimate case final estimate?) ...[
               const SizedBox(height: 16),
               _EnergyResultCard(estimate: estimate),
@@ -278,6 +339,7 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                 label: const Text('Guardar este plan'),
               ),
             ],
+            if (!widget.mobileCompactLayout) ...[
             if (_activePlan case final plan?) ...[
               const SizedBox(height: 16),
               Text('Mi plan guardado',
@@ -370,7 +432,9 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                 ),
               ]),
             ],
+            ],
             if(trend!=null) ...[
+              if (!widget.mobileCompactLayout) ...[
               const SizedBox(height:12),
               const Divider(),
               Text('Cambio entre registros de Medidas',
@@ -392,10 +456,61 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
                   icon:const Icon(Icons.show_chart_rounded),
                   label:const Text('Ver historial completo en Medidas'),
                 ),
+              ],
             ],
           ],
         ),
       ),
     );
   }
+  @override
+  Widget _buildMobileMacroGuide(ColorScheme colors) {
+    final guide = _mobileMacroGuide!;
+    final example = _mobileMacroExample;
+    final profile = ref.watch(userExperienceProfileProvider).value;
+    final ui = AppUiTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    if (!_hasAdultNumericAccess || (profile?.ageAt(DateTime.now()) ?? 0) < 19) {
+      return const Text('Esta guía está disponible para adultos autorizados de 19 años o más.');
+    }
+    final expanded = profile?.trainingExperience == TrainingExperience.advanced;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (example != null) PremiumCard(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Distribución de referencia', style: text.titleMedium),
+          const SizedBox(height: 8),
+          Text('${example.energy} kcal', style: text.headlineMedium),
+          const Text('Ejemplo orientativo, no una dieta guardada.'),
+          const SizedBox(height: 12),
+          for (final item in [
+            ('Proteínas', example.proteinG, 4, 'Desarrollo y conservación muscular'),
+            ('Carbohidratos', example.carbsG, 4, 'Energía para la actividad y el entrenamiento'),
+            ('Grasas', example.fatG, 9, 'Funciones esenciales del organismo'),
+          ]) ...[
+            Text('${item.$1} · ${item.$2} g', style: text.titleMedium),
+            Text(item.$4, style: text.bodySmall),
+            const SizedBox(height: 4),
+            LinearProgressIndicator(value: item.$2 * item.$3 / example.energy),
+            const SizedBox(height: 12),
+          ],
+        ])) else PremiumCard(child: const Text('No hay una distribución conjunta compatible con este cálculo. Consulta las referencias generales.')),
+      SizedBox(height: ui.sectionGap),
+      PremiumCard(child: ExpansionTile(
+        initiallyExpanded: expanded,
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Rangos generales y metodología'),
+        children: [
+          Text('Proteínas: ${guide.proteinGramsLow}–${guide.proteinGramsHigh} g/día · 10–35 %'),
+          Text('Carbohidratos: ${guide.carbsGramsLow}–${guide.carbsGramsHigh} g/día · 45–65 %'),
+          Text('Grasas: ${guide.fatGramsLow}–${guide.fatGramsHigh} g/día · 20–35 %'),
+          const SizedBox(height: 8),
+          const Text('Son intervalos independientes; no se suman sus máximos. Referencias: ISSN (2017) y AMDR, National Academies / Health Canada.'),
+        ],
+      )),
+      SizedBox(height: ui.itemGap),
+      Text('Orientación para adultos sanos. Embarazo, condiciones médicas o necesidades específicas requieren asesoramiento profesional.',
+        style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+    ]);
+  }
+
 }

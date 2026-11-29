@@ -32,7 +32,7 @@ class ProfileEditPolicy {
     proposed['displayName'] = name;
     const groups = [
       ['displayName'], ['avatarEmoji','avatarPhotoBase64'], ['trainingGoal'],
-      ['trainingExperience'], ['trainingDaysPerWeek'], ['sessionDuration'],
+      ['trainingExperience'], ['dailyActivityLevel'], ['trainingDaysPerWeek'], ['sessionDuration'],
       ['trainingEnvironment'], ['planningPreference'], ['capabilities'],
       ['faithPreference'], ['showWorkoutReflections'], ['habitsEnabled'], ['showSleepOnHome'],
       ['dateOfBirth','genderIdentity','equationSexForEnergy',
