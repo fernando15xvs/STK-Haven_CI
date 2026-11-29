@@ -33,7 +33,10 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
           Text('${plan.estimate.targetLow}–${plan.estimate.targetHigh} kcal/día', style: Theme.of(context).textTheme.headlineMedium),
           Text('Referencia del ${dateFormat.format(plan.savedAt)}', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 8),
-          Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
+          if (demographic?.trainingExperience != TrainingExperience.beginner)
+            Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
+          if (demographic?.trainingExperience == TrainingExperience.beginner)
+            const Text('Una referencia para orientarte. Puedes revisarla cuando cambien tus datos.'),
           if (plan.isPaused) TextButton(onPressed: () => _togglePlanPaused(plan), child: const Text('Retomar objetivo')),
           if (plan.ageYears >= 19 && !plan.isPaused) TextButton.icon(
             onPressed: () => _showAdultMacroGuide(plan.estimate, savedPlan: plan),
@@ -66,7 +69,8 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
           if (!plan.isPaused) ActionNavigationTile(icon: Icons.pause_circle_outline, title: 'Pausar plan', onTap: () => _togglePlanPaused(plan)),
           ActionNavigationTile(icon: Icons.more_horiz, title: 'Administrar plan', onTap: _confirmRemoveEnergyPlan),
         ]),
-        ExpansionTile(title: const Text('Origen del cálculo'), children: [
+        ExpansionTile(initiallyExpanded: demographic?.trainingExperience == TrainingExperience.advanced, title: const Text('Origen del cálculo'), children: [
+          Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
           Text('Peso y altura registrados en Medidas: ${dateFormat.format(plan.weightRecordedAt)} y ${dateFormat.format(plan.heightRecordedAt)}.'),
           Text('Edad: ${plan.ageYears} · actividad total: ${plan.activityLevel.name}.'),
           Text('Método: ${plan.estimate.method}. Versión: ${plan.formulaVersion}.'),
@@ -474,13 +478,20 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
       return const Text('Esta guía está disponible para adultos autorizados de 19 años o más.');
     }
     final expanded = profile?.trainingExperience == TrainingExperience.advanced;
+    final plan = _mobileMacroPlan;
+    final editablePlan = plan != null && identical(plan, _activePlan) && !plan.isPaused && plan.ageYears >= 19 ? plan : null;
+    if (editablePlan != null && _editingMacros) {
+      return MacroDistributionEditor(plan: editablePlan, initial: example, saving: _savingMacros,
+        onConfirm: (value) => _saveMacroDistribution(editablePlan, value),
+        onCancel: () => setState(() => _editingMacros = false));
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (example != null) PremiumCard(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Distribución de referencia', style: text.titleMedium),
+          Text(plan?.customMacros != null ? 'Mi distribución' : 'Referencia de STK', style: text.titleMedium),
           const SizedBox(height: 8),
           Text('${example.energy} kcal', style: text.headlineMedium),
-          const Text('Ejemplo orientativo, no una dieta guardada.'),
+          Text(plan?.customMacros != null ? 'Referencia personalizada guardada con tu plan.' : 'Ejemplo orientativo, no una dieta prescrita.'),
           const SizedBox(height: 12),
           for (final item in [
             ('Proteínas', example.proteinG, 4, 'Desarrollo y conservación muscular'),
@@ -489,11 +500,23 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
           ]) ...[
             Text('${item.$1} · ${item.$2} g', style: text.titleMedium),
             Text(item.$4, style: text.bodySmall),
+            if (expanded && plan != null) Text('${(item.$2 / plan.weightKg).toStringAsFixed(2)} g/kg · ${(item.$2 * item.$3 * 100 / example.energy).toStringAsFixed(1)} % de energía', style: text.bodySmall),
             const SizedBox(height: 4),
             LinearProgressIndicator(value: item.$2 * item.$3 / example.energy),
             const SizedBox(height: 12),
           ],
         ])) else PremiumCard(child: const Text('No hay una distribución conjunta compatible con este cálculo. Consulta las referencias generales.')),
+      if (editablePlan != null) ...[
+        SizedBox(height: ui.itemGap),
+        PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.tune_rounded), title: const Text('Personalizar distribución'), subtitle: const Text('Opcional · sin cambiar el plan energético'), trailing: const Icon(Icons.chevron_right), onTap: _savingMacros ? null : () => _editMacroDistribution(editablePlan)),
+          if (editablePlan.customMacros != null) ...[
+            const Divider(),
+            TextButton(onPressed: _savingMacros ? null : () => _resetMacroDistribution(editablePlan), child: const Text('Restaurar referencia de STK')),
+          ],
+          if (_savingMacros) const LinearProgressIndicator(),
+        ])),
+      ],
       SizedBox(height: ui.sectionGap),
       PremiumCard(child: ExpansionTile(
         initiallyExpanded: expanded,

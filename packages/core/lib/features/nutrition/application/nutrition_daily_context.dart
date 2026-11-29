@@ -2,6 +2,7 @@ import 'package:core/features/progress/domain/body_measurement_history.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedTrainingActivityAsOf, summarizeRecordedDurations;
 import 'nutrition_weight_trend.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
+import 'package:core/domain/models/macro_distribution.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
@@ -92,10 +93,8 @@ class NutritionDailyContext {
 /// Only for healthy exercising adults 19+, behind the existing numeric gate.
 /// Protein reference: ISSN 2017 (doi:10.1186/s12970-017-0177-8);
 /// AMDR bounds: Health Canada adult reference tables.
-class TrainingMacroExample {
-  const TrainingMacroExample(this.proteinG,this.carbsG,this.fatG);
-  final int proteinG, carbsG, fatG;
-  int get energy => 4*proteinG+4*carbsG+9*fatG;
+class TrainingMacroExample extends MacroDistribution {
+  const TrainingMacroExample(super.proteinG,super.carbsG,super.fatG);
 
   static TrainingMacroExample? calculate(AdultEnergyProfile profile,
       EnergyEstimate estimate) {
@@ -113,11 +112,7 @@ class TrainingMacroExample {
     final fat=(kcal*.25/9).round();
     final carbs=((kcal-protein*4-fat*9)/4).round();
     final example=TrainingMacroExample(protein,carbs,fat);
-    final total=example.energy;
-    if(total<estimate.targetLow || total>estimate.targetHigh || carbs<0 ||
-       protein*4/total<.10 || protein*4/total>.35 ||
-       carbs*4/total<.45 || carbs*4/total>.65 ||
-       fat*9/total<.20 || fat*9/total>.35) return null;
+    if(!example.isValidFor(estimate, profile.ageYears)) return null;
     return example;
   }
 }

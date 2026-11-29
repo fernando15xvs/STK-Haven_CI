@@ -1,4 +1,5 @@
 import 'package:core/domain/models/nutrition_intelligence.dart';
+import 'package:core/domain/models/macro_distribution.dart';
 
 /// General Acceptable Macronutrient Distribution Ranges for apparently
 /// healthy adults (19+) published by the National Academies / Health Canada.
@@ -18,12 +19,12 @@ class AdultMacroGuide {
   final int carbsGramsLow, carbsGramsHigh;
   final int fatGramsLow, fatGramsHigh;
 
-  static const proteinPercentLow=10;
-  static const proteinPercentHigh=35;
-  static const carbsPercentLow=45;
-  static const carbsPercentHigh=65;
-  static const fatPercentLow=20;
-  static const fatPercentHigh=35;
+  static const proteinPercentLow=MacroDistribution.proteinPercentLow;
+  static const proteinPercentHigh=MacroDistribution.proteinPercentHigh;
+  static const carbsPercentLow=MacroDistribution.carbsPercentLow;
+  static const carbsPercentHigh=MacroDistribution.carbsPercentHigh;
+  static const fatPercentLow=MacroDistribution.fatPercentLow;
+  static const fatPercentHigh=MacroDistribution.fatPercentHigh;
 
   static int _nearestFive(double grams)=>(grams/5).round()*5;
 

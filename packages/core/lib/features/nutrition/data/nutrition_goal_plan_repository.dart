@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:core/domain/models/nutrition_goal_plan.dart';
+import 'package:core/domain/models/macro_distribution.dart';
 import 'package:hive/hive.dart';
 
 /// Per authenticated account on-device. No backend grant is read or written
@@ -40,6 +42,21 @@ class NutritionGoalPlanRepository {
       ...history,
     ].take(24).map((e)=>e.toJson()).toList();
     await _metadata.put(_key,{...plan.toJson(),'previousPlans':archive});
+  }
+  /// Edit only the current snapshot, without creating an archived calculation.
+  Future<NutritionGoalPlan> updateMacros(NutritionGoalPlan expected,
+      MacroDistribution? distribution) async {
+    final current = read();
+    if (current == null || current.isPaused || current.ageYears < 19 ||
+        jsonEncode(current.toJson()) != jsonEncode(expected.toJson())) {
+      throw StateError('El plan cambió. Vuelve a abrirlo.');
+    }
+    if (distribution != null && !distribution.isValidFor(current.estimate, current.ageYears)) {
+      throw const FormatException('Distribución incompatible con el plan.');
+    }
+    final next = current.copyWith(customMacros: distribution, clearCustomMacros: distribution == null);
+    await save(next);
+    return next;
   }
   Future<void> clear()=>_metadata.delete(_key);
 }

@@ -40,8 +40,8 @@ class NutritionPlanOverview extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final ui=AppUiTokens.of(context);
     final example = plan != null && active && showMacros && plan.ageYears >= 19
-      ? TrainingMacroExample.calculate(AdultEnergyProfile(ageYears: plan.ageYears, weightKg: plan.weightKg,
-          heightCm: plan.heightCm, equationSex: plan.equationSex, activityLevel: plan.activityLevel, goal: plan.goal), plan.estimate)
+      ? (plan.customMacros ?? TrainingMacroExample.calculate(AdultEnergyProfile(ageYears: plan.ageYears, weightKg: plan.weightKg,
+          heightCm: plan.heightCm, equationSex: plan.equationSex, activityLevel: plan.activityLevel, goal: plan.goal), plan.estimate))
       : null;
     return PremiumCard(
       key: const ValueKey('nutrition_mobile_adult_plan'),
@@ -70,7 +70,7 @@ class NutritionPlanOverview extends StatelessWidget {
                   Text(item.$1, style: text.bodySmall), Text('${item.$2} g', style: text.titleMedium),
                 ]),
             ]),
-            Text('Distribución orientativa', style: text.bodySmall),
+            Text(plan?.customMacros != null ? 'Distribución personalizada' : 'Distribución orientativa', style: text.bodySmall),
           ],
           if(NutritionDevelopmentConfig.enabled)
             Text('Acceso privado de pruebas',style:text.labelSmall?.copyWith(color:colors.onSurface)),

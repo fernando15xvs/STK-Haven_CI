@@ -1,4 +1,5 @@
 import 'package:core/domain/models/nutrition_intelligence.dart';
+import 'macro_distribution.dart';
 
 /// An adult's explicitly saved reference, never a medical prescription.
 /// Snapshot values must not be silently rewritten when measurements change.
@@ -17,6 +18,7 @@ class NutritionGoalPlan {
     required this.goal,
     required this.estimate,
     this.isPaused=false,
+    this.customMacros,
     this.nextReviewAt,
     this.accessCheckedAt,
     this.formulaVersion='mifflin_st_jeor_v1',
@@ -33,6 +35,8 @@ class NutritionGoalPlan {
   final EnergyActivityLevel activityLevel;
   final EnergyGoal goal;
   final EnergyEstimate estimate;
+  /// Optional allocation attached to this exact energy snapshot.
+  final MacroDistribution? customMacros;
   /// Backend authorization recheck timestamp is provenance, NOT a grant.
   /// Rendering and saving always require fresh server permission.
   final DateTime? accessCheckedAt;
@@ -48,6 +52,8 @@ class NutritionGoalPlan {
     bool? isPaused,
     DateTime? nextReviewAt,
     bool clearNextReview=false,
+    MacroDistribution? customMacros,
+    bool clearCustomMacros=false,
   })=>NutritionGoalPlan(
     savedAt:savedAt,weightRecordId:weightRecordId,
     heightRecordId:heightRecordId,
@@ -56,6 +62,7 @@ class NutritionGoalPlan {
     weightKg:weightKg,heightCm:heightCm,ageYears:ageYears,
     equationSex:equationSex,activityLevel:activityLevel,goal:goal,
     estimate:estimate,
+    customMacros:clearCustomMacros?null:(customMacros??this.customMacros),
     accessCheckedAt:accessCheckedAt,formulaVersion:formulaVersion,
     isPaused:isPaused??this.isPaused,
     nextReviewAt:clearNextReview?null:(nextReviewAt??this.nextReviewAt),
@@ -68,6 +75,7 @@ class NutritionGoalPlan {
     'accessCheckedAt':accessCheckedAt?.toUtc().toIso8601String(),
     'accessEvidence':accessCheckedAt==null?null:'stk_has_adult_nutrition_access',
     'isPaused':isPaused,
+    if(customMacros!=null) 'customMacros':customMacros!.toJson(),
     'nextReviewAt':nextReviewAt?.toIso8601String(),
     'savedAt':savedAt.toIso8601String(),
     'weightRecordId':weightRecordId,
@@ -132,6 +140,7 @@ class NutritionGoalPlan {
       activityLevel:pick(EnergyActivityLevel.values,'activityLevel'),
       goal:pick(EnergyGoal.values,'goal'),
       estimate:estimate,
+      customMacros:MacroDistribution.read(json['customMacros'],estimate,age),
       formulaVersion:json['formulaVersion'] as String? ?? 'legacy_unspecified',
       accessCheckedAt:DateTime.tryParse(json['accessCheckedAt']?.toString()??''),
       isPaused:json['isPaused']==true,

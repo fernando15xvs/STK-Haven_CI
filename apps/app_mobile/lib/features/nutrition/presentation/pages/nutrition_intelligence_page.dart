@@ -8,6 +8,8 @@ import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/nutrition_history_entry.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:core/domain/models/nutrition_goal_plan.dart';
+import 'package:core/domain/models/macro_distribution.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/macro_distribution_editor.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/daily_activity_label.dart';
 import 'package:core/features/nutrition/application/adult_energy_planner.dart';
@@ -168,7 +170,10 @@ abstract class _NutritionPageStateBase
   bool _showMobilePlanner=false;
   bool _editingMobilePlan=false;
   AdultMacroGuide? _mobileMacroGuide;
-  TrainingMacroExample? _mobileMacroExample;
+  MacroDistribution? _mobileMacroExample;
+  NutritionGoalPlan? _mobileMacroPlan;
+  bool _savingMacros=false;
+  bool _editingMacros=false;
 
   StkNutritionIntent _intentFor(EnergyGoal goal) => MobileNutritionPlanPolicy.intentFor(goal);
 
@@ -183,9 +188,14 @@ abstract class _NutritionPageStateBase
   }
 
   void _closeMobileSubview() {
+    if (_editingMacros) {
+      if (!_savingMacros) _editingMacros = false;
+      return;
+    }
     if (_mobileMacroGuide != null) {
       _mobileMacroGuide = null;
       _mobileMacroExample = null;
+      _mobileMacroPlan = null;
       return;
     }
     if (_showMobilePlanner) _restoreCommittedGoal();
@@ -239,6 +249,8 @@ abstract class _NutritionPageStateBase
     _editingMobilePlan=false;
     _mobileMacroGuide=null;
     _mobileMacroExample=null;
+    _mobileMacroPlan=null;
+    _editingMacros=false;
     _showMobilePlanner=false;
     _message=null;
   }
@@ -1387,7 +1399,13 @@ abstract class _NutritionPageStateBase
       equationSex:savedPlan.equationSex,activityLevel:savedPlan.activityLevel,goal:savedPlan.goal);
     final example=profile==null?null:TrainingMacroExample.calculate(profile,estimate);
     if (widget.mobileCompactLayout) {
-      setState(() { _mobileMacroGuide=macros; _mobileMacroExample=example; });
+      if (savedPlan != null && (!identical(savedPlan,_activePlan) || savedPlan.isPaused)) return;
+      if (savedPlan == null && !identical(estimate,_energyEstimate)) return;
+      setState(() {
+        _mobileMacroGuide=macros;
+        _mobileMacroExample=savedPlan?.customMacros ?? example;
+        _mobileMacroPlan=savedPlan;
+      });
       return;
     }
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
@@ -1440,6 +1458,67 @@ abstract class _NutritionPageStateBase
 
   Widget _buildMobileMacroGuide(ColorScheme colors);
 
+  void _editMacroDistribution(NutritionGoalPlan plan) {
+    if (!_canEditMacroDistribution(plan, _currentNutritionToken) || _savingMacros) return;
+    setState(() => _editingMacros = true);
+  }
+
+  Future<void> _resetMacroDistribution(NutritionGoalPlan plan) async {
+    final token = _currentNutritionToken;
+    if (!_canEditMacroDistribution(plan, token) || _savingMacros) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Restaurar referencia de STK'),
+      content: const Text('Se quitará tu distribución personalizada. Tu plan energético se conserva.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Restaurar')),
+      ]));
+    if (!mounted || confirmed != true || !_canEditMacroDistribution(plan, token)) return;
+    await _saveMacroDistribution(plan, null);
+  }
+
+  bool _canEditMacroDistribution(NutritionGoalPlan plan, String? token) =>
+      _sameMutationSession(token) && _hasAdultNumericAccess &&
+      (ref.read(userExperienceProfileProvider).value?.ageAt(DateTime.now()) ?? 0) >= 19 &&
+      identical(plan, _activePlan) && identical(plan, _mobileMacroPlan) &&
+      !plan.isPaused && plan.ageYears >= 19;
+
+  Future<void> _saveMacroDistribution(NutritionGoalPlan plan, MacroDistribution? value) async {
+    final token = _currentNutritionToken;
+    final repo = _planRepository;
+    if (repo == null || _savingMacros || !_canEditMacroDistribution(plan, token)) return;
+    setState(() => _savingMacros = true);
+    try {
+      final allowed = await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
+      if (!mounted || !_sameMutationSession(token)) return;
+      if (!allowed || !_canEditMacroDistribution(plan, token) ||
+          Supabase.instance.client.auth.currentUser?.id != repo.ownerId) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El acceso o el plan cambió. No se guardó la distribución.')));
+        return;
+      }
+      final next = await repo.updateMacros(plan, value);
+      if (!mounted || !_sameMutationSession(token) || !_hasAdultNumericAccess) return;
+      setState(() {
+        _activePlan = next;
+        _editingMacros = false;
+        if (identical(_mobileMacroPlan, plan)) {
+          _mobileMacroPlan = next;
+          _mobileMacroExample = value ?? TrainingMacroExample.calculate(
+            AdultEnergyProfile(ageYears: next.ageYears, weightKg: next.weightKg,
+              heightCm: next.heightCm, equationSex: next.equationSex,
+              activityLevel: next.activityLevel, goal: next.goal), next.estimate);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Referencia actualizada.')));
+    } catch (_) {
+      if (mounted && _sameMutationSession(token)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo guardar la distribución. Revisa el plan.')));
+      }
+    } finally {
+      if (mounted) setState(() => _savingMacros = false);
+    }
+  }
+
   Future<void> _saveEnergyPlan() async {
     final sessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(sessionAtStart)) return;
@@ -1471,9 +1550,10 @@ abstract class _NutritionPageStateBase
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>
       AlertDialog(
         title:const Text('Guardar referencia nutricional'),
-        content:const Text('Se guardará en este dispositivo un rango '
+        content:Text('Se guardará en este dispositivo un rango '
           'estimado y las medidas fechadas usadas. No es una prescripción '
-          'ni cambia automáticamente tus metas de agua o pasos.'),
+          'ni cambia automáticamente tus metas de agua o pasos.'
+          '${_activePlan?.customMacros != null ? '\n\nLa distribución personalizada anterior se conservará en el historial. El nuevo cálculo empieza con la referencia de STK.' : ''}'),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(ctx,false),
             child:const Text('Cancelar')),
