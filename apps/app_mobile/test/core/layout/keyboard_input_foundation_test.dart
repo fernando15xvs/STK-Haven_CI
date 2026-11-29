@@ -77,10 +77,10 @@ void main(){
     await tester.tap(find.byTooltip('Campo siguiente'));
     await tester.pumpAndSettle();
     expect(b.hasFocus,isTrue);
-    expect(tester.widget<IconButton>(find.byTooltip('Campo siguiente')).onPressed,isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.chevron_right)).onPressed,isNull);
     c.requestFocus();
     await tester.pumpAndSettle();
-    expect(tester.widget<IconButton>(find.byTooltip('Campo anterior')).onPressed,isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.chevron_left)).onPressed,isNull);
     await tester.tap(find.text('Listo'));
     await tester.pumpAndSettle();
     expect(c.hasFocus,isFalse);

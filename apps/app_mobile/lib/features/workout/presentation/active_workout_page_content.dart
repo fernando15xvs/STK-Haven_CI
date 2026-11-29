@@ -1,3 +1,4 @@
+import 'package:core/core/utils/numeric_input.dart';
 import 'package:core/features/workout/application/workout_entry_values.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
