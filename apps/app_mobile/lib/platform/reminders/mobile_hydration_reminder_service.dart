@@ -121,7 +121,7 @@ class MobileHydrationReminderService {
     if (missing <= 0) {
       return 'Meta de hidratación registrada por hoy.';
     }
-    return 'Te faltan $missing ml para tu meta personal de hoy.';
+    return 'Revisa tu hidratación de hoy y bebe según tus necesidades.';
   }
 }
 

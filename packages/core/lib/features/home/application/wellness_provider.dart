@@ -19,9 +19,10 @@ class HydrationPreferencesNotifier extends Notifier<HydrationPreferences> {
 
   /// Single persisted edit for the nutrition settings screen.
   Future<void> configure({required int targetMl, required bool reminderEnabled,
-      required int reminderHour}) async {
+      required int reminderHour, int? bottleMl, bool? usesStkReference}) async {
     final target = targetMl.clamp(1000,5000).toInt();
     final updated = state.copyWith(targetMl:target,
+      bottleMl:bottleMl?.clamp(100,2000).toInt(), usesStkReference:usesStkReference,
       reminderEnabled:reminderEnabled, reminderHour:reminderHour.clamp(6,22).toInt(),
       goalChanges: target==state.targetMl ? state.goalChanges :
         WellnessGoalChange.append(state.goalChanges, WellnessGoalChange(
@@ -35,12 +36,12 @@ class HydrationPreferencesNotifier extends Notifier<HydrationPreferences> {
     WellnessGoalChangeSource source=WellnessGoalChangeSource.preferences,
   }) async {
     final target=value.clamp(1000,5000).toInt();
-    if(target==state.targetMl)return;
+    if(target==state.targetMl && !state.usesStkReference)return;
     // The target and its audit share one preference JSON write. Failed
     // persistence cannot leave a false on-screen change or a phantom event.
     final updated=state.copyWith(
-      targetMl:target,
-      goalChanges:WellnessGoalChange.append(state.goalChanges,
+      targetMl:target, usesStkReference:false,
+      goalChanges:target==state.targetMl ? state.goalChanges :WellnessGoalChange.append(state.goalChanges,
         WellnessGoalChange(
           previousTarget:state.targetMl,newTarget:target,
           changedAt:DateTime.now().toUtc(),source:source)),
@@ -86,9 +87,9 @@ class StepGoalPreferencesNotifier extends Notifier<StepGoalPreferences> {
   StepGoalPreferences build() => _repository.getStepGoalPreferences();
 
   Future<void> configure({required int targetSteps, required bool reminderEnabled,
-      required StepReminderCadence cadence}) async {
+      required StepReminderCadence cadence, bool? usesStkReference}) async {
     final target=targetSteps.clamp(1000,50000).toInt();
-    final updated=state.copyWith(targetSteps:target, reminderEnabled:reminderEnabled,
+    final updated=state.copyWith(targetSteps:target, reminderEnabled:reminderEnabled, usesStkReference:usesStkReference,
       reminderCadence:cadence,
       goalChanges:target==state.targetSteps ? state.goalChanges :
         WellnessGoalChange.append(state.goalChanges, WellnessGoalChange(
@@ -102,10 +103,10 @@ class StepGoalPreferencesNotifier extends Notifier<StepGoalPreferences> {
     WellnessGoalChangeSource source=WellnessGoalChangeSource.preferences,
   }) async {
     final target=value.clamp(1000,50000).toInt();
-    if(target==state.targetSteps)return;
+    if(target==state.targetSteps && !state.usesStkReference)return;
     final updated=state.copyWith(
-      targetSteps:target,
-      goalChanges:WellnessGoalChange.append(state.goalChanges,
+      targetSteps:target, usesStkReference:false,
+      goalChanges:target==state.targetSteps ? state.goalChanges :WellnessGoalChange.append(state.goalChanges,
         WellnessGoalChange(
           previousTarget:state.targetSteps,newTarget:target,
           changedAt:DateTime.now().toUtc(),source:source)),

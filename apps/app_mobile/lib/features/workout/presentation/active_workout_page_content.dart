@@ -1,4 +1,6 @@
 import 'package:core/core/utils/numeric_input.dart';
+import 'package:core/features/home/application/wellness_provider.dart';
+import 'package:gym_tracker/features/home/presentation/widgets/hydration_record_action.dart';
 import 'package:core/features/workout/application/workout_entry_values.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
@@ -47,6 +49,19 @@ class ActiveWorkoutPage extends ConsumerStatefulWidget {
 class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
   bool _isFinishing = false;
   bool _focusMode = false;
+  bool _recordingWorkoutWater = false;
+
+  Future<void> _recordWorkoutWater() async {
+    if (_recordingWorkoutWater) return;
+    _recordingWorkoutWater = true;
+    final ml = ref.read(hydrationPreferencesProvider).bottleMl;
+    try {
+      await recordHydration(ref, ml, duringWorkout: true);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$ml ml registrados en el total de hoy.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo registrar el agua.')));
+    } finally { _recordingWorkoutWater = false; }
+  }
   int _focusIndex = 0;
 
   String _formatTime(int seconds) {
@@ -578,6 +593,9 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
               ),
               onSelected: (value) {
                 switch (value) {
+                  case 'water':
+                    _recordWorkoutWater();
+                    break;
                   case 'discard':
                     _confirmDiscard(context);
                     break;
@@ -590,6 +608,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                 }
               },
               itemBuilder: (context) => [
+                PopupMenuItem<String>(value: 'water', enabled: !_recordingWorkoutWater,
+                  child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Registrar agua · ${ref.read(hydrationPreferencesProvider).bottleMl} ml')),
                 PopupMenuItem<String>(
                   value: 'supersets',
                   enabled: session.exercises.length >= 2,

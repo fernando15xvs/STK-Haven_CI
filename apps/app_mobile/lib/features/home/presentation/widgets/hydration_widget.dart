@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'hydration_record_action.dart';
 import 'package:core/core/services/hydration_reminder_service.dart';
 import 'package:gym_tracker/features/home/application/home_refresh_policy.dart';
 import 'package:core/features/home/application/hydration_provider.dart';
@@ -95,9 +96,13 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
     }
   }
 
+  bool _addingWater = false;
   Future<void> _addWater(int ml) async {
-    ref.read(hydrationProvider.notifier).addWater(ml);
-    await _syncReminder();
+    if (_addingWater) return;
+    setState(() => _addingWater = true);
+    try { await recordHydration(ref, ml); }
+    catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo registrar el agua.'))); }
+    finally { if (mounted) setState(() => _addingWater = false); }
   }
 
   @override
@@ -168,12 +173,13 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
             const SizedBox(height: AppSpacing.sm),
             Text(
               remaining == 0
-                  ? 'Meta registrada por hoy.'
-                  : 'Te faltan ${format.format(remaining)} ml para tu meta.',
+                  ? 'Referencia alcanzada. No fuerces más consumo.'
+                  : 'Diferencia con tu referencia: ${format.format(remaining)} ml.',
               style: AppTypography.bodySmall.copyWith(
                 color: colors.textSecondary,
               ),
             ),
+            if (hydration.workoutMl > 0) Text('En entrenamiento: ${format.format(hydration.workoutMl)} ml · resto: ${format.format(hydration.outsideWorkoutMl)} ml', style: AppTypography.bodySmall),
             if (preferences.reminderEnabled) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
@@ -193,12 +199,13 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
               children: [
                 TextButton(
                   key: const ValueKey('home_hydration_quick_add'),
-                  onPressed: () => _addWater(250),
+                  onPressed: _addingWater ? null : () => _addWater(250),
                   child: const Text('+250 ml'),
                 ),
                 PopupMenuButton<int>(
                   tooltip: 'Más cantidades de agua',
                   icon: Icon(Icons.more_horiz, color: colors.textSecondary),
+                  enabled: !_addingWater,
                   onSelected: _addWater,
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 500, child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Añadir 500 ml')),
@@ -224,7 +231,7 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
 
   Widget _addButton(String label, int ml) {
     return OutlinedButton(
-      onPressed: () => _addWater(ml),
+      onPressed: _addingWater ? null : () => _addWater(ml),
       child: Text(label, style: AppTypography.labelMedium),
     );
   }

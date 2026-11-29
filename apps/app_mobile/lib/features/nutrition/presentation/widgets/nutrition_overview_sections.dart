@@ -120,12 +120,12 @@ class NutritionWellnessOverview extends ConsumerWidget {
       ActionNavigationGroup(children:[
         ActionNavigationTile(key:const ValueKey('nutrition_water_settings'),
           icon:Icons.water_drop_outlined,title:'Hidratación',
-          subtitle:'${water.targetMl} ml/día · ${water.reminderEnabled?"Con avisos":"Sin avisos"}',
-          onTap:()=>openNutritionWellnessSettings(context,water:true,adultAuthorized:adultAuthorized)),
+          subtitle:'${water.targetMl} ml/día · ${water.usesStkReference?"Referencia elegida":"Meta personal"}',
+          onTap:()=>openNutritionWellnessSettings(context,water:true,adultAuthorized:adultAuthorized,intent:intent)),
         ActionNavigationTile(key:const ValueKey('nutrition_steps_settings'),
           icon:Icons.directions_walk_outlined,title:'Actividad diaria',
-          subtitle:'${steps.targetSteps} pasos · ${steps.reminderEnabled?"Con avisos":"Sin avisos"}',
-          onTap:()=>openNutritionWellnessSettings(context,water:false,adultAuthorized:adultAuthorized)),
+          subtitle:'${steps.targetSteps} pasos · ${steps.usesStkReference?"Referencia elegida":"Meta personal"}',
+          onTap:()=>openNutritionWellnessSettings(context,water:false,adultAuthorized:adultAuthorized,intent:intent)),
         if(water.goalChanges.isNotEmpty || steps.goalChanges.isNotEmpty)
           ActionNavigationTile(icon:Icons.history_rounded,title:'Cambios de mis metas',
             onTap:onHistory),

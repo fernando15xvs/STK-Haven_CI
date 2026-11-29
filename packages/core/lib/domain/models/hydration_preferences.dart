@@ -2,6 +2,8 @@ import 'wellness_goal_change.dart';
 
 class HydrationPreferences {
   final int targetMl;
+  final int bottleMl;
+  final bool usesStkReference;
   final bool reminderEnabled;
   final int reminderHour;
   final String? lastReminderDate;
@@ -10,6 +12,8 @@ class HydrationPreferences {
 
   const HydrationPreferences({
     this.targetMl = 3000,
+    this.bottleMl = 500,
+    this.usesStkReference = false,
     this.reminderEnabled = false,
     this.reminderHour = 18,
     this.lastReminderDate,
@@ -18,6 +22,8 @@ class HydrationPreferences {
 
   HydrationPreferences copyWith({
     int? targetMl,
+    int? bottleMl,
+    bool? usesStkReference,
     bool? reminderEnabled,
     int? reminderHour,
     String? lastReminderDate,
@@ -26,6 +32,8 @@ class HydrationPreferences {
   }) {
     return HydrationPreferences(
       targetMl: targetMl ?? this.targetMl,
+      bottleMl: bottleMl ?? this.bottleMl,
+      usesStkReference: usesStkReference ?? this.usesStkReference,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderHour: reminderHour ?? this.reminderHour,
       lastReminderDate: clearLastReminderDate
@@ -37,6 +45,8 @@ class HydrationPreferences {
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'targetMl': targetMl,
+        'bottleMl': bottleMl,
+        'usesStkReference': usesStkReference,
         'reminderEnabled': reminderEnabled,
         'reminderHour': reminderHour,
         'lastReminderDate': lastReminderDate,
@@ -48,6 +58,8 @@ class HydrationPreferences {
     final rawHour = (json['reminderHour'] as num?)?.toInt() ?? 18;
     return HydrationPreferences(
       targetMl: rawTarget.clamp(1000, 5000).toInt(),
+      bottleMl: ((json['bottleMl'] as num?)?.toInt() ?? 500).clamp(100, 2000).toInt(),
+      usesStkReference: json['usesStkReference'] == true,
       reminderEnabled: json['reminderEnabled'] as bool? ?? false,
       reminderHour: rawHour.clamp(6, 22).toInt(),
       lastReminderDate: json['lastReminderDate']?.toString(),

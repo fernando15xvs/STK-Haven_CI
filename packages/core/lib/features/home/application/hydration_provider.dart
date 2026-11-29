@@ -10,11 +10,12 @@ final hydrationRepositoryProvider = Provider<HydrationRepository>((ref) {
 });
 
 class HydrationNotifier extends Notifier<HydrationState> {
-  late final HydrationRepository _repository;
+  HydrationRepository get _repository => ref.read(hydrationRepositoryProvider);
+  Future<void> _pending = Future<void>.value();
 
   @override
   HydrationState build() {
-    _repository = ref.watch(hydrationRepositoryProvider);
+    ref.watch(hydrationRepositoryProvider);
     return _repository.getHydrationForDate(_getTodayString());
   }
 
@@ -30,11 +31,18 @@ class HydrationNotifier extends Notifier<HydrationState> {
     }
   }
 
-  void addWater(int amountMl) {
-    checkDateAndRefresh();
-    final newAmount = (state.waterMl + amountMl).clamp(0, 9999);
-    state = state.copyWith(waterMl: newAmount);
-    _repository.saveHydration(state);
+  Future<void> addWater(int amountMl, {bool duringWorkout = false, String? registrationId}) {
+    final date = _getTodayString();
+    final repository = _repository;
+    final task = _pending.then((_) async {
+      final previous = repository.getHydrationForDate(date);
+      final updated = previous.register(amountMl, duringWorkout: duringWorkout, registrationId: registrationId);
+      if (identical(updated, previous)) return;
+      await repository.saveHydration(updated);
+      if (ref.mounted && _getTodayString() == date && identical(_repository, repository)) state = updated;
+    });
+    _pending = task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return task;
   }
 }
 

@@ -28,6 +28,13 @@ class HydrationContextGuidance {
       :'Factores señalados: ${factors.join(', ')}.';
   }
 
+  /// Distinct practical guidance; overlapping factors never add fixed ml.
+  List<String> get practicalAdvice => fluidRestriction ? const [] : [
+    if(prolongedActivity) 'Distribuye las bebidas durante la sesión y la recuperación, según sed y pérdidas.',
+    if(hotEnvironment) 'Busca pausas y un ambiente más fresco cuando sea posible.',
+    if(heavySweating) 'Considera las pérdidas de líquidos y sales; evita beber por encima de tus pérdidas.',
+  ];
+
   String get guidance {
     if(fluidRestriction) {
       return 'Has indicado una restricción de líquidos. '

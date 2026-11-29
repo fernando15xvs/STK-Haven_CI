@@ -816,7 +816,7 @@ abstract class _NutritionPageStateBase
       ));
     if(!mounted)return;
     if(widget.mobileCompactLayout && (selected=='water'||selected=='steps')){
-      await openNutritionWellnessSettings(context,water:selected=='water',adultAuthorized:_hasAdultNumericAccess);
+      await openNutritionWellnessSettings(context,water:selected=='water',adultAuthorized:_hasAdultNumericAccess,intent:_activePlan==null?null:_intentFor(_activePlan!.goal));
       return;
     }
     if(selected=='water')await _reviewWaterTarget();
