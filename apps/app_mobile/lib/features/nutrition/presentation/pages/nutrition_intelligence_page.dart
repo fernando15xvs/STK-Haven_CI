@@ -1,4 +1,7 @@
 import 'package:core/core/utils/numeric_input.dart';
+import 'package:uuid/uuid.dart';
+import 'package:core/features/nutrition/application/nutrition_food_diary.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/manual_meal_editor.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
@@ -167,6 +170,26 @@ abstract class _NutritionPageStateBase
   List<NutritionHistoryEntry> _history = const <NutritionHistoryEntry>[];
   bool _showFavoriteMealsOnly=false;
   bool _showMobileHistory=false;
+  bool _showMobileFood=false;
+  bool _showManualMeal=false;
+  bool _savingMeal=false;
+  String? _foodEntryId;
+  NutritionEntrySource _foodSource=NutritionEntrySource.photo;
+  NutritionHistoryEntry? _editingMeal;
+  DateTime _diaryDay=DateTime.now();
+  int _diaryTab=0;
+  bool get _foodSubview => _showMobileFood || _showManualMeal;
+  void _clearMealDraft(){
+    _analysisEpoch++; _photo=null; _foodEstimate=null; _analyzing=false;
+    _foodEntryId=null; _editingMeal=null; _foodSource=NutritionEntrySource.photo;
+    _dishHintController.clear(); _dishHintFromHistory=false; _showPhotoDetails=false; _message=null;
+  }
+  void _openMobileFood({bool manual=false}) {
+    setState((){_clearMealDraft();_showMobileHistory=false;_showMobileFood=!manual;_showManualMeal=manual;});
+  }
+  void _openDiary({int tab=0}) {
+    setState((){_clearMealDraft();_showMobileFood=false;_showManualMeal=false;_showMobileHistory=true;_diaryTab=tab;});
+  }
   bool _showMobilePlanner=false;
   bool _editingMobilePlan=false;
   AdultMacroGuide? _mobileMacroGuide;
@@ -188,6 +211,10 @@ abstract class _NutritionPageStateBase
   }
 
   void _closeMobileSubview() {
+    if (_savingMeal) return;
+    if (_foodSubview) {
+      _clearMealDraft(); _showMobileFood=false; _showManualMeal=false; return;
+    }
     if (_editingMacros) {
       if (!_savingMacros) _editingMacros = false;
       return;
@@ -239,6 +266,8 @@ abstract class _NutritionPageStateBase
   /// Revocation and account changes clear memory, never the original local
   /// records. An in-flight Food Vision response cannot resurrect old values.
   void _clearSensitiveSessionState() {
+    _clearMealDraft();
+    _showManualMeal=false; _showMobileFood=false;
     _analysisEpoch++;
     _photo=null;
     _foodEstimate=null;
@@ -302,6 +331,7 @@ abstract class _NutritionPageStateBase
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (!_sameNutritionOwner) return const Scaffold(body: Center(child: Text('Vuelve a abrir Nutrición para tu cuenta actual.')));
     final access=ref.watch(
       nutritionAccessStateProvider(widget.verifiedAdultNutritionAccess));
     final hasAdultAccess=access.canViewNumericNutrition;
@@ -337,23 +367,23 @@ abstract class _NutritionPageStateBase
                       embedded: hasAdultAccess,
                     );
       return PopScope(
-        canPop: !_showMobileHistory && !_showMobilePlanner && _mobileMacroGuide == null,
+        canPop: !_showMobileHistory && !_showMobilePlanner && _mobileMacroGuide == null && !_foodSubview && !_savingMeal,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null) && mounted) {
+          if (!didPop && (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview) && mounted) {
             setState(_closeMobileSubview);
           }
         },
         child: Scaffold(
         appBar: AppBar(
-          title: Text(_showMobileHistory ? 'Mis análisis' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : 'Nutrición'),
-          leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null)
+          title: Text(_showMobileHistory ? 'Alimentación' : _showManualMeal ? 'Registro manual' : _showMobileFood ? 'Registrar comida' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : 'Nutrición'),
+          leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview)
               ? IconButton(
                   tooltip: _mobileMacroGuide != null && _showMobilePlanner ? 'Volver a Mi plan' : 'Volver a Nutrición',
-                  onPressed: () => setState(_closeMobileSubview),
+                  onPressed: _savingMeal ? null : () => setState(_closeMobileSubview),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
               : null,
-          actions: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null)
+          actions: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview)
               ? null
               : [
                   if (widget.onOpenInternalDemo != null)
@@ -370,12 +400,18 @@ abstract class _NutritionPageStateBase
           bottom: false, child: ListView(
             key: ValueKey(_showMobileHistory
                 ? 'nutrition_mobile_history_view'
-                : _mobileMacroGuide != null ? 'nutrition_mobile_macro_view' : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
+                : _showManualMeal ? 'nutrition_mobile_manual_view' : _showMobileFood ? 'nutrition_mobile_food_view' : _mobileMacroGuide != null ? 'nutrition_mobile_macro_view' : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
             padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: _showMobileHistory
                 ? [
                     _buildHistory(colors),
                   ]
+                : _showManualMeal
+                ? [ManualMealEditor(key:ValueKey(_editingMeal?.id??'new_manual'),adultAuthorized:hasAdultAccess,
+                    initial:_editingMeal?.estimate,saving:_savingMeal,onConfirm:_saveManualMeal,
+                    onCancel:()=>setState(_closeMobileSubview))]
+                : _showMobileFood
+                ? [_buildFoodVision(colors)]
                 : _mobileMacroGuide != null && hasAdultAccess
                 ? [_buildMobileMacroGuide(colors)]
                 : _showMobilePlanner && hasAdultAccess
@@ -400,10 +436,6 @@ abstract class _NutritionPageStateBase
                     Text('Alimentación de hoy', style: Theme.of(context).textTheme.titleLarge),
                     SizedBox(height: AppUiTokens.of(context).itemGap),
                     _buildMobileDailyIntake(colors),
-                    SizedBox(height: AppUiTokens.of(context).itemGap),
-                    _buildFoodVision(colors),
-                    SizedBox(height: AppUiTokens.of(context).itemGap),
-                    _buildMobileHistorySummary(colors),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
                     _buildMobileWellness(colors, hasAdultAccess),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
@@ -471,17 +503,9 @@ abstract class _NutritionPageStateBase
   }
 
   Widget _buildMobileHistorySummary(ColorScheme colors) {
-    return ActionNavigationGroup(children:[ActionNavigationTile(
-      key: const ValueKey('nutrition_mobile_history_summary'),
-      icon: Icons.history_rounded,
-      title: 'Mis análisis',
-      subtitle: _history.isEmpty
-          ? (_historyRepository.hasLegacyEntries
-              ? 'Hay análisis anteriores que puedes revisar'
-              : 'Todavía no tienes análisis guardados')
-          : '${_history.length} análisis guardados en este dispositivo',
-      onTap: () => setState(() => _showMobileHistory = true),
-    )]);
+    return TextButton.icon(key:const ValueKey('nutrition_mobile_history_summary'),
+      icon:const Icon(Icons.calendar_month_outlined),label:const Text('Diario de alimentación'),
+      onPressed:(){_diaryDay=DateTime.now();_openDiary();});
   }
 
   Widget _buildMobileAdultPlan(ColorScheme colors, Widget goalHeader) => NutritionPlanOverview(
@@ -491,13 +515,21 @@ abstract class _NutritionPageStateBase
     onMacros:(plan)=>_showAdultMacroGuide(plan.estimate,savedPlan:plan));
 
   Widget _buildMobileDailyIntake(ColorScheme colors) {
-    if (!_hasAdultNumericAccess) return const SizedBox.shrink();
-    final summary = FoodVisionDailySummary.forDay(_history, DateTime.now(), adultAuthorized: true);
-    final energy = summary.energy;
-    return PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(summary.confirmedCount == 0 ? 'Sin comidas registradas' : 'Consumo registrado', style: Theme.of(context).textTheme.titleMedium),
-      if (energy != null) Text('${energy.low.round()}–${energy.high.round()} kcal', style: Theme.of(context).textTheme.headlineSmall),
-      Text(summary.confirmedCount == 0 ? 'Registra una comida para conocer su aporte.' : '${summary.confirmedCount} comidas confirmadas · estimación parcial', style: Theme.of(context).textTheme.bodySmall),
+    final now=DateTime.now();
+    final meals=NutritionFoodDiary.mealsForDay(_history,now,now:now);
+    final summary=FoodVisionDailySummary.forDay(_history,DateTime.now(),adultAuthorized:_hasAdultNumericAccess);
+    final energy=summary.energy;
+    return PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(_hasAdultNumericAccess?(meals.isEmpty?'Sin comidas registradas':'Consumo registrado'):'Conoce tus alimentos',
+        style:Theme.of(context).textTheme.titleMedium),
+      if(_hasAdultNumericAccess && energy!=null)Text('${energy.low.floor()}–${energy.high.ceil()} kcal',style:Theme.of(context).textTheme.headlineSmall),
+      Text(!_hasAdultNumericAccess?'Explora ingredientes y registra tus comidas sin cifras nutricionales.':
+        meals.isEmpty?'Registra una comida para conocer su aporte.':
+        '${meals.length} comidas registradas · estimación parcial',style:Theme.of(context).textTheme.bodySmall),
+      SizedBox(height:AppUiTokens.of(context).itemGap),
+      FilledButton.icon(key:const ValueKey('nutrition_register_meal'),onPressed:(){_diaryDay=DateTime.now();_openMobileFood();},
+        icon:const Icon(Icons.add),label:const Text('Registrar comida')),
+      _buildMobileHistorySummary(colors),
     ]));
   }
 
@@ -980,7 +1012,7 @@ abstract class _NutritionPageStateBase
       // A dish-name shortcut never triggers a camera, upload or analysis.
       _foodEstimate=null;
       _photo=null;
-      if (widget.mobileCompactLayout) _showMobileHistory = false;
+      if (widget.mobileCompactLayout) { _showMobileHistory = false; _showMobileFood=true; }
       _message='Nombre listo. Puedes elegir una foto si deseas analizarlo.';
     });
     WidgetsBinding.instance.addPostFrameCallback((_){
@@ -994,20 +1026,8 @@ abstract class _NutritionPageStateBase
 
   Widget _buildHistory(ColorScheme colors);
 
-  Future<void> _setMealConsumption(NutritionHistoryEntry entry,{bool remove=false}) async {
-    final token=_currentNutritionToken;
-    if(!_hasAdultNumericAccess||!_sameMutationSession(token)||!entry.estimate.numericNutritionAvailable)return;
-    double? portion;
-    if(remove){
-      final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:const Text('Quitar registro de consumo'),
-        content:const Text('Se conserva el análisis de Food Vision.'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Quitar registro'))],
-      ));
-      if(confirmed!=true)return;
-    }else{
-      portion=await showDialog<double>(context:context,builder:(ctx)=>SimpleDialog(
+  Future<double?> _chooseMealPortion() async {
+    return showDialog<double>(context:context,builder:(ctx)=>SimpleDialog(
         title:const Text('¿Qué parte de la porción analizada consumiste?'),
         children:[
           const Padding(padding:EdgeInsets.fromLTRB(24,0,24,12),
@@ -1018,14 +1038,33 @@ abstract class _NutritionPageStateBase
           SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
         ],
       ));
+  }
+
+  Future<void> _setMealConsumption(NutritionHistoryEntry entry,{bool remove=false}) async {
+    final token=_currentNutritionToken;
+    if(!_sameMutationSession(token)||(entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess))return;
+    double? portion;
+    if(remove){
+      final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Quitar registro de consumo'),
+        content:const Text('Se conserva el análisis de Food Vision.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Quitar registro'))],
+      ));
+      if(confirmed!=true)return;
+    }else{
+      portion=entry.estimate.numericNutritionAvailable?await _chooseMealPortion():1.0;
       if(portion==null)return;
     }
-    if(!mounted||!_sameMutationSession(token)||!_hasAdultNumericAccess)return;
+    if(!mounted||!_sameMutationSession(token))return;
     try{
-      final allowed=await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
-      if(!mounted||!allowed||!_hasAdultNumericAccess||!_sameMutationSession(token))return;
-      await _historyRepository.setConsumption(entry.id,
-         remove?null:(entry.consumedAt??DateTime.now()),fraction:portion??1.0);
+      final consumed=remove?null:(entry.consumedAt??await _chooseMealDate());
+      if(!mounted||!_sameMutationSession(token)||(!remove&&consumed==null)||(entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess))return;
+      if(entry.estimate.numericNutritionAvailable){
+        final stillAllowed=await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
+        if(!mounted||!stillAllowed||!_sameMutationSession(token)||!_hasAdultNumericAccess)return;
+      }
+      await _historyRepository.setConsumption(entry.id,consumed,fraction:portion??1.0);
       if(mounted&&_sameMutationSession(token))setState(()=>_history=_historyRepository.getEntries());
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo actualizar el registro de consumo.')));
@@ -1067,7 +1106,8 @@ abstract class _NutritionPageStateBase
     return details.join(' · ');
   }
 
-  Future<void> _saveCurrentEstimate(FoodVisionEstimate estimate) async {
+  Future<void> _saveCurrentEstimate(FoodVisionEstimate estimate,{bool confirmMeal=false}) async {
+    if(widget.mobileCompactLayout){await _saveMobileMeal(estimate,confirmMeal:confirmMeal);return;}
     final sessionAtStart = _currentNutritionToken;
     if(!_sameMutationSession(sessionAtStart))return;
     if(estimate.numericNutritionAvailable){
@@ -1108,6 +1148,104 @@ abstract class _NutritionPageStateBase
     );
   }
 
+  Future<DateTime?> _chooseMealDate({DateTime? onDay}) async {
+    final now=DateTime.now();
+    final selectedDay=onDay??_diaryDay;
+    final day=DateTime(selectedDay.year,selectedDay.month,selectedDay.day);
+    final currentDay=day==DateTime(now.year,now.month,now.day);
+    final time=await showTimePicker(context:context,initialTime:currentDay?TimeOfDay.fromDateTime(now):const TimeOfDay(hour:12,minute:0));
+    if(time==null||!mounted)return null;
+    final selected=DateTime(day.year,day.month,day.day,time.hour,time.minute);
+    if(selected.isAfter(DateTime.now())){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Elige una hora de consumo que ya haya pasado.')));
+      return null;
+    }
+    return selected;
+  }
+
+  Future<void> _moveMeal(NutritionHistoryEntry entry) async {
+    final token=_currentNutritionToken;
+    final original=entry.consumedAt;
+    if(original==null||!_sameMutationSession(token)||
+        (entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess))return;
+    final now=DateTime.now();
+    final date=await showDatePicker(context:context,initialDate:original.toLocal(),firstDate:DateTime(2000),lastDate:now);
+    if(!mounted||date==null||!_sameMutationSession(token))return;
+    final consumed=await _chooseMealDate(onDay:date);
+    if(!mounted||consumed==null||!_sameMutationSession(token))return;
+    try{
+      if(entry.estimate.numericNutritionAvailable){
+        final allowed=await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
+        if(!mounted||!allowed||!_hasAdultNumericAccess||!_sameMutationSession(token))return;
+      }
+      final fraction=entry.consumedFraction;
+      if(!NutritionHistoryEntry.validFraction(fraction))return;
+      await _historyRepository.setConsumption(entry.id,consumed,fraction:fraction!);
+      if(mounted&&_sameMutationSession(token))setState((){_history=_historyRepository.getEntries();_diaryDay=consumed;_diaryTab=0;});
+    }catch(_){if(mounted&&_sameMutationSession(token))ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo cambiar la fecha.')));}
+  }
+
+  void _reuseMeal(NutritionHistoryEntry entry){
+    if(entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess)return;
+    setState((){
+      _clearMealDraft();_foodSource=entry.source;_foodEntryId=const Uuid().v4();
+      _foodEstimate=entry.estimate;_dishHintController.text=entry.dishHint;
+      _showMobileHistory=false;_showMobileFood=true;
+      _message=null;
+    });
+  }
+
+  void _editManualMeal(NutritionHistoryEntry entry){
+    if(entry.source!=NutritionEntrySource.manual || (entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess))return;
+    setState((){_clearMealDraft();_editingMeal=entry;_foodEntryId=entry.id;
+      _foodSource=NutritionEntrySource.manual;_showMobileHistory=false;_showManualMeal=true;});
+  }
+
+  Future<void> _saveManualMeal(FoodVisionEstimate estimate) async {
+    if(_savingMeal)return;
+    _foodSource=NutritionEntrySource.manual;
+    _foodEntryId??=const Uuid().v4();
+    await _saveMobileMeal(estimate,confirmMeal:true,manual:true);
+  }
+
+  Future<void> _saveMobileMeal(FoodVisionEstimate estimate,{required bool confirmMeal,bool manual=false}) async {
+    if(_savingMeal||_analyzing||_pickingPhoto)return;
+    final sessionAtStart=_currentNutritionToken;
+    if(!_sameMutationSession(sessionAtStart))return;
+    final epoch=_analysisEpoch;
+    final edit=_editingMeal;
+    final id=_foodEntryId??=const Uuid().v4();
+    setState(()=>_savingMeal=true);
+    try{
+      final fraction=confirmMeal?(manual?(edit?.consumedFraction??1.0):
+        estimate.numericNutritionAvailable?await _chooseMealPortion():1.0):null;
+      if(!mounted||!_sameMutationSession(sessionAtStart)||epoch!=_analysisEpoch||(confirmMeal&&fraction==null))return;
+      final consumed=confirmMeal?(edit?.consumedAt??await _chooseMealDate()):null;
+      if(!mounted||!_sameMutationSession(sessionAtStart)||epoch!=_analysisEpoch||(confirmMeal&&consumed==null))return;
+      if(estimate.numericNutritionAvailable){
+        final allowed=await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
+        if(!mounted||!_sameMutationSession(sessionAtStart)||epoch!=_analysisEpoch)return;
+        if(!allowed||!_hasAdultNumericAccess){
+          setState(_clearSensitiveSessionState);widget.onRefreshAdultAccess?.call();return;
+        }
+      }
+      if(!mounted||!_sameMutationSession(sessionAtStart)||epoch!=_analysisEpoch)return;
+      await _historyRepository.save(NutritionHistoryEntry(id:id,source:_foodSource,
+        analyzedAt:edit?.analyzedAt??DateTime.now(),dishHint:_dishHintController.text.trim(),
+        estimate:estimate,isFavorite:edit?.isFavorite??false,consumedAt:consumed,consumedFraction:fraction));
+      if(!mounted||!_sameMutationSession(sessionAtStart)||epoch!=_analysisEpoch)return;
+      setState((){
+        _history=_historyRepository.getEntries();_clearMealDraft();
+        _showManualMeal=false;_showMobileFood=false;_showMobileHistory=true;
+        _diaryTab=confirmMeal?0:1;
+        if(consumed!=null)_diaryDay=consumed;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(confirmMeal?'Comida registrada.':'Análisis guardado. No se contabilizó como consumo.')));
+    }catch(_){
+      if(mounted&&_sameMutationSession(sessionAtStart))ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar. Conservamos tu borrador.')));
+    }finally{if(mounted)setState(()=>_savingMeal=false);}
+  }
+
   Future<void> _importLegacyHistory() async {
     final sessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(sessionAtStart)) return;
@@ -1144,6 +1282,13 @@ abstract class _NutritionPageStateBase
   Future<void> _deleteHistoryEntry(String id) async {
     final sessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(sessionAtStart)) return;
+    if(widget.mobileCompactLayout){
+      final confirmed=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(title:const Text('Eliminar registro'),
+        content:const Text('Se eliminará el registro seleccionado y su consumo, si lo tiene.'),actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Eliminar'))]));
+      if(!mounted||confirmed!=true||!_sameMutationSession(sessionAtStart))return;
+    }
     await _historyRepository.delete(id);
     if (!mounted || !_sameMutationSession(sessionAtStart)) return;
     setState(() => _history = _historyRepository.getEntries());
@@ -1706,6 +1851,7 @@ abstract class _NutritionPageStateBase
     setState(() {
       // A newer photo invalidates any previous result/consent request.
       _analysisEpoch++;
+      _foodEntryId=const Uuid().v4();_foodSource=NutritionEntrySource.photo;
       _photo = photo;
       _foodEstimate = null;
       _message = null;
@@ -1733,6 +1879,7 @@ abstract class _NutritionPageStateBase
     final owner=_nutritionOwnerId;
     setState(() {
       _foodEstimate = null;
+      _foodEntryId=const Uuid().v4();_foodSource=NutritionEntrySource.photo;
       _message = null;
       _analyzing = true;
     });
@@ -2132,13 +2279,7 @@ class _EnergyResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
-      ),
-      child: Column(
+    final content=Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -2165,20 +2306,15 @@ class _EnergyResultCard extends StatelessWidget {
 }
 
 class _FoodVisionResultCard extends StatelessWidget {
-  const _FoodVisionResultCard({required this.estimate});
+  const _FoodVisionResultCard({required this.estimate,this.embedded=false});
+  final bool embedded;
 
   final FoodVisionEstimate estimate;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppUiTokens.of(context).cardRadius),
-      ),
-      child: Column(
+    final content=Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -2202,6 +2338,14 @@ class _FoodVisionResultCard extends StatelessWidget {
                   ?.copyWith(fontWeight: FontWeight.w800, fontVariations: const [FontVariation('wght', 800)]),
             ),
           ],
+          if(embedded&&estimate.numericNutritionAvailable) ...[
+            const SizedBox(height:8),
+            Wrap(spacing:12,runSpacing:6,children:[
+              if(estimate.proteinGramsLow!=null&&estimate.proteinGramsHigh!=null)Text('Proteínas · ${estimate.proteinGramsLow!.floor()}–${estimate.proteinGramsHigh!.ceil()} g'),
+              if(estimate.carbsGramsLow!=null&&estimate.carbsGramsHigh!=null)Text('Carbohidratos · ${estimate.carbsGramsLow!.floor()}–${estimate.carbsGramsHigh!.ceil()} g'),
+              if(estimate.fatGramsLow!=null&&estimate.fatGramsHigh!=null)Text('Grasas · ${estimate.fatGramsLow!.floor()}–${estimate.fatGramsHigh!.ceil()} g'),
+            ]),
+          ],
           if (estimate.items.isNotEmpty) ...[
             const SizedBox(height: 12),
             for (final item in estimate.items)
@@ -2217,6 +2361,7 @@ class _FoodVisionResultCard extends StatelessWidget {
                           item.name,
                           if (item.portionDescription.isNotEmpty)
                             item.portionDescription,
+                          if(embedded && item.uncertaintyNote.startsWith('INS Perú')) item.uncertaintyNote,
                           if (estimate.numericNutritionAvailable &&
                               item.caloriesLow != null &&
                               item.caloriesHigh != null)
@@ -2260,8 +2405,10 @@ class _FoodVisionResultCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
+      );
+    if(embedded)return content;
+    return Container(padding:EdgeInsets.all(AppUiTokens.of(context).cardPadding),
+      decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(AppUiTokens.of(context).cardRadius)),child:content);
   }
 
   String _confidenceLabel(FoodVisionConfidence value) {

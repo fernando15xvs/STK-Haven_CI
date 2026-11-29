@@ -52,7 +52,7 @@ class NutritionHistoryRepository {
           }while(_box.containsKey('$_prefix$nextId'));
         }
         final movedEntry=NutritionHistoryEntry(
-          id:nextId,analyzedAt:old.analyzedAt,
+          id:nextId,source:old.source,analyzedAt:old.analyzedAt,
           dishHint:old.dishHint,estimate:old.estimate,
           isFavorite:old.isFavorite,consumedAt:old.consumedAt,
           consumedFraction:old.consumedFraction);
@@ -113,17 +113,15 @@ class NutritionHistoryRepository {
     if (entry.id.trim().isEmpty) {
       throw ArgumentError.value(entry.id, 'entry.id', 'No puede estar vacío.');
     }
-    await _box.put('$_prefix${entry.id}', entry.toJson());
-    final entries = getEntries();
-    if (entries.length <= maxEntries) return;
-    // Keep favorited meals when ordinary old entries can be evicted first.
-    final overflow=entries.length-maxEntries;
-    final oldest=entries.reversed.toList();
-    final evictions=<NutritionHistoryEntry>[
-      ...oldest.where((entry)=>!entry.isFavorite),
-      ...oldest.where((entry)=>entry.isFavorite),
-    ].take(overflow);
-    for(final stale in evictions){
+    final key='$_prefix${entry.id}';
+    final old=_box.get(key);
+    final data=entry.toJson();
+    if(old is Map && old[_legacySourceKey] is String)data[_legacySourceKey]=old[_legacySourceKey];
+    await _box.put(key,data);
+    // Confirmed meals and favorites are never silently evicted.
+    final drafts=getEntries().where((e)=>e.consumedAt==null&&!e.isFavorite).toList();
+    if(drafts.length<=maxEntries)return;
+    for(final stale in drafts.skip(maxEntries)){
       await _box.delete('$_prefix${stale.id}');
     }
   }

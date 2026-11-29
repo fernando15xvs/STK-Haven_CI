@@ -1,7 +1,10 @@
 import 'package:core/domain/models/nutrition_intelligence.dart';
 
+enum NutritionEntrySource { photo, manual }
+
 class NutritionHistoryEntry {
   final String id;
+  final NutritionEntrySource source;
   final DateTime analyzedAt;
   final String dishHint;
   final FoodVisionEstimate estimate;
@@ -18,6 +21,7 @@ class NutritionHistoryEntry {
 
   const NutritionHistoryEntry({
     required this.id,
+    this.source=NutritionEntrySource.photo,
     required this.analyzedAt,
     required this.dishHint,
     required this.estimate,
@@ -28,7 +32,7 @@ class NutritionHistoryEntry {
 
   NutritionHistoryEntry copyWith({bool? isFavorite, DateTime? consumedAt, bool clearConsumption=false, double? consumedFraction}) =>
       NutritionHistoryEntry(
-        id:id,analyzedAt:analyzedAt,dishHint:dishHint,
+        id:id,source:source,analyzedAt:analyzedAt,dishHint:dishHint,
         estimate:estimate,isFavorite:isFavorite??this.isFavorite,
         consumedAt:clearConsumption?null:consumedAt??this.consumedAt,
         consumedFraction:clearConsumption?null:consumedFraction??this.consumedFraction,
@@ -36,6 +40,7 @@ class NutritionHistoryEntry {
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
+        'source':source.name,
         'analyzedAt': analyzedAt.toIso8601String(),
         'dishHint': dishHint,
         'estimate': estimate.toJson(),
@@ -57,6 +62,7 @@ class NutritionHistoryEntry {
         : rawFraction is num ? rawFraction.toDouble() : null;
     return NutritionHistoryEntry(
       id: json['id']?.toString() ?? '',
+      source:json['source']=='manual'?NutritionEntrySource.manual:NutritionEntrySource.photo,
       analyzedAt: DateTime.parse(json['analyzedAt']?.toString() ?? ''),
       dishHint: json['dishHint']?.toString() ?? '',
       isFavorite: json['isFavorite'] == true,

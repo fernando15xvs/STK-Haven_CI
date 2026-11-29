@@ -4,6 +4,28 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
   @override
   Widget _buildFoodVision(ColorScheme colors) {
     final ui=AppUiTokens.of(context);
+    if(widget.mobileCompactLayout && _photo==null && _foodEstimate==null && !_analyzing && !_pickingPhoto) {
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        PremiumCard(key:_foodFormKey,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Food Vision',style:Theme.of(context).textTheme.titleLarge),
+          const Text('Identifica los alimentos de tu plato. La foto solo se envía al confirmar el análisis.'),
+          SizedBox(height:ui.itemGap),
+          Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
+            if(widget.cameraAvailable) FilledButton.icon(key:const ValueKey('nutrition_mobile_take_photo'),
+              onPressed:()=>_pickAndAnalyze(NutritionPhotoSource.camera),icon:const Icon(Icons.photo_camera_outlined),label:const Text('Cámara')),
+            OutlinedButton.icon(key:const ValueKey('nutrition_mobile_choose_photo'),onPressed:()=>_pickAndAnalyze(NutritionPhotoSource.gallery),
+              icon:const Icon(Icons.photo_library_outlined),label:const Text('Galería')),
+          ]),
+          if(_message!=null)Text(_message!,style:TextStyle(color:colors.error)),
+        ])),
+        SizedBox(height:ui.sectionGap),
+        ActionNavigationGroup(children:[
+          ActionNavigationTile(icon:Icons.edit_note_outlined,title:'Registro manual',subtitle:'Alimentos y porciones',onTap:()=>_openMobileFood(manual:true)),
+          ActionNavigationTile(icon:Icons.history_rounded,title:'Comidas recientes',subtitle:'Revisar y reutilizar registros',onTap:()=>_openDiary(tab:3)),
+          ActionNavigationTile(icon:Icons.favorite_border_rounded,title:'Favoritos',onTap:()=>_openDiary(tab:2)),
+        ]),
+      ]);
+    }
     return PremiumCard(
       key:_foodFormKey,
       child: Column(
@@ -58,7 +80,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
               const SizedBox(height: 8),
             ] else
               const SizedBox(height: 12),
-            Wrap(
+            if(!widget.mobileCompactLayout || _foodEstimate==null) Wrap(
               spacing: ui.itemGap,
               runSpacing: ui.itemGap,
               children: [
@@ -66,7 +88,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                   widget.mobileCompactLayout
                       ? FilledButton.icon(
                           key: const ValueKey('nutrition_mobile_take_photo'),
-                          onPressed: _analyzing || _pickingPhoto
+                          onPressed: _savingMeal || _analyzing || _pickingPhoto
                               ? null
                               : () => _pickAndAnalyze(NutritionPhotoSource.camera),
                           icon: const Icon(Icons.photo_camera_outlined),
@@ -83,7 +105,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                   key: widget.mobileCompactLayout
                       ? const ValueKey('nutrition_mobile_choose_photo')
                       : null,
-                  onPressed: _analyzing || (widget.mobileCompactLayout && _pickingPhoto)
+                  onPressed: _savingMeal || _analyzing || (widget.mobileCompactLayout && _pickingPhoto)
                       ? null
                       : () => _pickAndAnalyze(NutritionPhotoSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined),
@@ -143,7 +165,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                   children: [
                     FilledButton.icon(
                       key: const ValueKey('nutrition_mobile_analyze_photo'),
-                      onPressed: _analyzing ? null : () => _analyzePhoto(photo),
+                      onPressed: _analyzing || _savingMeal ? null : () => _analyzePhoto(photo),
                       icon: Icon(_foodEstimate == null
                           ? Icons.auto_awesome_outlined
                           : Icons.refresh_rounded),
@@ -153,7 +175,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                     ),
                     TextButton.icon(
                       key: const ValueKey('nutrition_mobile_discard_photo'),
-                      onPressed: () => setState(() {
+                      onPressed: _savingMeal ? null : () => setState(() {
                         _analysisEpoch++;
                         _photo = null;
                         _foodEstimate = null;
@@ -186,18 +208,22 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                 when !estimate.numericNutritionAvailable ||
                      _hasAdultNumericAccess) ...[
               const SizedBox(height: 16),
-              _FoodVisionResultCard(estimate: estimate),
+              if(widget.mobileCompactLayout&&_photo==null)const Text('Confirma que sea la misma preparación y porción del registro original.'),
+              _FoodVisionResultCard(estimate: estimate,embedded:widget.mobileCompactLayout),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  FilledButton.tonalIcon(
+                  if(widget.mobileCompactLayout) FilledButton.icon(
+                    key:const ValueKey('nutrition_confirm_meal'),onPressed:_savingMeal?null:()=>_saveCurrentEstimate(estimate,confirmMeal:true),
+                    icon:const Icon(Icons.check),label:Text(_savingMeal?'Guardando…':'Confirmar comida')),
+                  if(!widget.mobileCompactLayout) FilledButton.tonalIcon(
                     onPressed: () => _saveCurrentEstimate(estimate),
                     icon: const Icon(Icons.bookmark_add_outlined),
                     label: const Text('Guardar resultado local'),
-                  ),
-                  if(_hasAdultNumericAccess && _activePlan!=null &&
+                  ) else TextButton(onPressed:_savingMeal?null:()=>_saveCurrentEstimate(estimate),child:const Text('Guardar solo el análisis')),
+                  if(!widget.mobileCompactLayout && _hasAdultNumericAccess && _activePlan!=null &&
                      !_activePlan!.isPaused && estimate.numericNutritionAvailable &&
                      estimate.caloriesLow!=null && estimate.caloriesHigh!=null)
                     OutlinedButton.icon(
@@ -208,7 +234,7 @@ mixin _NutritionFoodPresentation on _NutritionPageStateBase {
                     ),
                   if (_photo != null)
                     OutlinedButton.icon(
-                      onPressed: _analyzing
+                      onPressed: _analyzing || _savingMeal
                           ? null
                           : () => _editStructuredCorrection(estimate),
                       icon: const Icon(Icons.edit_note_rounded),

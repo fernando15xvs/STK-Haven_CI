@@ -12,13 +12,14 @@ void main() {
     expect(source,contains('FoodVisionDailySummary.forDay(_history,DateTime.now()'));
     expect(source,contains('adultAuthorized:_hasAdultNumericAccess'));
     expect(source,contains('No se calcula un saldo de calorías'));
-    expect(mutation,contains('showDialog<double>'));
+    expect(source,contains('Future<double?> _chooseMealPortion()'));
+    expect(mutation,contains('await _chooseMealPortion()'));
     expect(mutation,contains('if(portion==null)return;'));
     expect(mutation,contains('hasVerifiedAccess()'));
     expect(mutation,contains('_sameMutationSession(token)'));
     expect(mutation.indexOf('hasVerifiedAccess()'),
       lessThan(mutation.indexOf('_historyRepository.setConsumption(')));
-    expect(mutation,contains('entry.consumedAt??DateTime.now()'));
+    expect(mutation,contains('entry.consumedAt??await _chooseMealDate()'));
     expect(source,contains('Editar porción consumida'));
     expect(source,contains('Quitar registro de consumo'));
   });

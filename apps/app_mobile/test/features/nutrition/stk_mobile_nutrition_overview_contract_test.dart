@@ -26,15 +26,16 @@ void main() {
     expect(mobileStart, greaterThanOrEqualTo(0));
     expect(legacyStart, greaterThan(mobileStart));
     final mobileOverview = page.substring(mobileStart, legacyStart);
-    final food = mobileOverview.indexOf('_buildFoodVision(colors)');
+    final food = mobileOverview.indexOf('_buildMobileDailyIntake(colors)');
     final goal = mobileOverview.indexOf('StkMobileNutritionGoalSelector(');
     final plan = mobileOverview.indexOf('_buildMobileAdultPlan(colors, goalSelector)');
-    final history = mobileOverview.indexOf('_buildMobileHistorySummary(colors)');
+    final history = page.indexOf('_buildMobileHistorySummary(colors)',page.indexOf('Widget _buildMobileDailyIntake('));
     expect(food, greaterThanOrEqualTo(0));
     expect(goal, lessThan(food));
     expect(goal, lessThan(plan));
     expect(plan, lessThan(food));
-    expect(food, lessThan(history));
+    expect(history, greaterThanOrEqualTo(0));
+    expect(mobileOverview,contains('[_buildFoodVision(colors)]'));
     expect(mobileOverview, contains('_buildMobileWellness(colors, hasAdultAccess)'));
     expect(mobileOverview, contains("'nutrition_mobile_plan_view'"));
     expect(mobileOverview, contains("'nutrition_mobile_overview'"));
@@ -102,9 +103,9 @@ void main() {
     final overview = page.substring(mobileStart, page.indexOf(
       "appBar: AppBar(title: const Text('Nutrición Inteligente'))", mobileStart,
     ));
-    expect(overview, contains("title: Text(_showMobileHistory ? 'Mis análisis'"));
+    expect(overview, contains("title: Text(_showMobileHistory ? 'Alimentación'"));
     expect(overview, contains('_buildHistory(colors)'));
-    expect(overview, contains('_buildMobileHistorySummary(colors)'));
+    expect(page, contains('_buildMobileHistorySummary(colors)'));
     expect(page, contains('if (widget.mobileCompactLayout) return content;'));
     expect(page, contains('NutritionHistoryRepository('));
     expect(page, contains('ownerId:ownerId'));
