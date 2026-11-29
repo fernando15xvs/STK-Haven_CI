@@ -78,6 +78,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _selectTab(int index) {
     if (_currentIndex == index) return;
+    MobileKeyboard.dismiss();
     setState(() {
       _pages[index] ??= _createPage(index);
       _currentIndex = index;
@@ -122,10 +123,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       // same Scaffold background as the page, while honoring iOS safe areas.
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Column(
+        child: Offstage(
+          offstage: MobileKeyboard.isVisible(context),
+          child: ExcludeFocus(
+            excluding: MobileKeyboard.isVisible(context),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Remains in the layout and above the tab row when playing.
+            // Keep the player mounted; hiding its controls never stops audio.
             const MotivationHomeMiniPlayer(),
             Padding(
               key: const ValueKey('flat_bottom_navigation'),
@@ -169,6 +174,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     ));

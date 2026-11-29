@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/faith/application/reflection_journal_provider.dart';
 import 'package:core/features/faith/data/reflection_journal_repository.dart';
@@ -48,23 +49,10 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: TextField(
+                  child: AppSearchField(
                     controller: _search,
+                    hint: 'Buscar texto, cita o nota',
                     onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Buscar texto, cita o nota',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Limpiar búsqueda',
-                              onPressed: () {
-                                _search.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                    ),
                   ),
                 ),
                 if (moods.isNotEmpty)

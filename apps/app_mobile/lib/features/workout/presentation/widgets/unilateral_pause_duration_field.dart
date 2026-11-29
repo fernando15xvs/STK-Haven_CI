@@ -1,6 +1,8 @@
 import 'package:core/features/profile/application/unilateral_rest_choices.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 
 /// Reused by routine setup and the in-workout unilateral editor.
@@ -28,48 +30,10 @@ class UnilateralPauseDurationField extends StatelessWidget {
   }
 
   Future<void> _customize(BuildContext context) async {
-    final formKey = GlobalKey<FormState>();
-    var text = '$seconds';
     final result = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Pausa entre lados', style: AppTypography.headlineMedium),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            initialValue: text,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'Duración en segundos',
-              helperText: 'Entre 1 s y 10 min',
-            ),
-            onChanged: (value) => text = value,
-            validator: (value) {
-              final parsed = int.tryParse((value ?? '').trim());
-              if (parsed == null || parsed < 1 || parsed > 600) {
-                return 'Introduce entre 1 y 600 segundos';
-              }
-              return null;
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() != true) return;
-              Navigator.pop(dialogContext, int.parse(text.trim()));
-            },
-            child: const Text('Aplicar'),
-          ),
-        ],
-      ),
+      builder: (dialogContext) => _PauseDurationDialog(
+        seconds: seconds, keyboardVisible: MobileKeyboard.isVisible(dialogContext)),
     );
     if (context.mounted && result != null) onChanged(result);
   }
@@ -112,4 +76,47 @@ class UnilateralPauseDurationField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Route-owned controllers/focus survive the closing animation.
+class _PauseDurationDialog extends StatefulWidget {
+  const _PauseDurationDialog({required this.seconds,required this.keyboardVisible});
+  final int seconds;
+  final bool keyboardVisible;
+  @override
+  State<_PauseDurationDialog> createState()=>_PauseDurationDialogState();
+}
+
+class _PauseDurationDialogState extends State<_PauseDurationDialog> {
+  final _formKey=GlobalKey<FormState>();
+  final _focus=FocusNode();
+  late final _controller=TextEditingController(text:'${widget.seconds}');
+  @override
+  void dispose(){_focus.dispose();_controller.dispose();super.dispose();}
+  void _apply(){
+    if(_formKey.currentState?.validate()!=true)return;
+    Navigator.pop(context,NumericInput.parseInteger(_controller.text));
+  }
+  @override
+  Widget build(BuildContext context)=>AlertDialog(
+    scrollable:true,
+    title:Text('Pausa entre lados',style:AppTypography.headlineMedium),
+    content:Form(key:_formKey,child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextFormField(
+        controller:_controller,focusNode:_focus,autofocus:true,
+        keyboardType:TextInputType.number,textInputAction:TextInputAction.done,
+        inputFormatters:const [NumericDraftFormatter(integer:true)],
+        decoration:const InputDecoration(labelText:'Duración en segundos',helperText:'Entre 1 s y 10 min'),
+        validator:(value){
+          final parsed=NumericInput.parseInteger(value??'');
+          return parsed==null||parsed<1||parsed>600?'Introduce entre 1 y 600 segundos':null;
+        },
+      ),
+      KeyboardFieldNavigation(fields:[_focus],keyboardVisible:widget.keyboardVisible),
+    ])),
+    actions:[
+      TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancelar')),
+      FilledButton(onPressed:_apply,child:const Text('Aplicar')),
+    ],
+  );
 }

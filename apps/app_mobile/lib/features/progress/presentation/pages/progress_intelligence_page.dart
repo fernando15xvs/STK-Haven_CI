@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
@@ -96,6 +97,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
   }
 
   Future<void> _openCompactFilters(List<String> muscles) async {
+    MobileKeyboard.dismiss();
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -306,24 +308,11 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                 if (_compactSearchOpen)
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: TextField(
+                    child: AppSearchField(
                       key: const ValueKey('progress_exercises_search'),
                       controller: _compactSearchController,
                       autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: 'Buscar ejercicio',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                        suffixIcon: IconButton(
-                          tooltip: 'Limpiar búsqueda',
-                          onPressed: () {
-                            _compactSearchController.clear();
-                            setState(() => _search = '');
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ),
+                      hint: 'Buscar ejercicio',
                       onChanged: (text) => setState(() => _search = text),
                     ),
                   ),
@@ -393,14 +382,10 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
         if (widget.initialExerciseId == null && !widget.useSharedPeriod)
           Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: TextField(
+          child: AppSearchField(
             key: const ValueKey('progress_exercises_search'),
-            decoration: const InputDecoration(
-              labelText: 'Buscar ejercicio',
-              prefixIcon: Icon(Icons.search_rounded),
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+            controller: _compactSearchController,
+            hint: 'Buscar ejercicio',
             onChanged: (value) => setState(() => _search = value),
           ),
         ),

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,7 +90,7 @@ class _PrivateJournalPageState extends State<PrivateJournalPage> with WidgetsBin
       body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,const EdgeInsets.all(16)),children:[
         const Text('Notas solo en este dispositivo. No forman parte de las copias generales de STK Haven.'),
         const SizedBox(height:16),FilledButton.icon(onPressed:_loading||_error!=null?null:()=>_edit(),icon:const Icon(Icons.add),label:const Text('Nueva nota')),
-        const SizedBox(height:12),TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Buscar notas')),
+        const SizedBox(height:12),AppSearchField(controller:_search,hint:'Buscar notas',onChanged:(_)=>setState((){})),
         if(_loading)const Center(child:CircularProgressIndicator()),
         if(_error!=null)ListTile(title:Text(_error!),trailing:IconButton(onPressed:_reload,icon:const Icon(Icons.refresh))),
         if(!_loading&&_error==null&&_rows.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Todavía no hay notas.')),

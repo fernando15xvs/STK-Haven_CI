@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+
+void main(){
+  test('numeric formatter rejects invalid paste rather than silently stripping it',(){
+    const formatter=NumericDraftFormatter();
+    const old=TextEditingValue(text:'45',selection:TextSelection.collapsed(offset:2));
+    const invalid=TextEditingValue(text:'45kg');
+    const draft=TextEditingValue(text:'45,',selection:TextSelection.collapsed(offset:3));
+    expect(formatter.formatEditUpdate(old,invalid),old);
+    expect(formatter.formatEditUpdate(old,draft),draft);
+    expect(formatter.formatEditUpdate(old,TextEditingValue.empty),TextEditingValue.empty);
+    const integer=NumericDraftFormatter(integer:true);
+    expect(integer.formatEditUpdate(old,draft),old);
+  });
+  testWidgets('shared search retains query and clears with the same callback',(tester)async{
+    final controller=TextEditingController();
+    addTearDown(controller.dispose);
+    var query='';
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:AppSearchField(
+      controller:controller,hint:'Buscar',onChanged:(v)=>query=v))));
+    await tester.enterText(find.byType(TextField),'Press');
+    await tester.pump();
+    expect(query,'Press');
+    await tester.tap(find.byTooltip('Borrar búsqueda'));
+    await tester.pump();
+    expect(query,'');
+    expect(controller.text,isEmpty);
+    expect(find.byTooltip('Borrar búsqueda'),findsNothing);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('iOS accessory skips unavailable fields; Listo only dismisses focus',(tester)async{
+    final first=FocusNode(),locked=FocusNode(canRequestFocus:false),last=FocusNode();
+    final fields=[first,locked,last];
+    addTearDown((){for(final node in fields)node.dispose();});
+    await tester.pumpWidget(MaterialApp(theme:ThemeData(platform:TargetPlatform.iOS),
+      home:Scaffold(body:Column(children:[
+        TextField(focusNode:first),
+        TextField(focusNode:locked,enabled:false),
+        TextField(focusNode:last),
+        KeyboardFieldNavigation(fields:fields,keyboardVisible:true),
+      ]))));
+    first.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Campo siguiente'));
+    await tester.pumpAndSettle();
+    expect(last.hasFocus,isTrue);
+    await tester.tap(find.byTooltip('Campo anterior'));
+    await tester.pumpAndSettle();
+    expect(first.hasFocus,isTrue);
+    await tester.tap(find.text('Listo'));
+    await tester.pumpAndSettle();
+    expect(first.hasFocus,isFalse);
+    expect(find.text('Listo'),findsNothing);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('sheet keeps safe inset once and long content reachable with IME',(tester)async{
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(320,640);
+    tester.view.viewInsets=const FakeViewPadding(bottom:300);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    const last=ValueKey('last_sheet_action');
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>BottomActionSheet.show<void>(context:context,title:'Editor',children:[
+        for(var i=0;i<12;i++)SizedBox(height:48,child:Text('Campo $i')),
+        TextButton(key:last,onPressed:()=>Navigator.of(context).pop(),child:const Text('Cerrar')),
+      ]),child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(last));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(last)).bottom,lessThanOrEqualTo(340));
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('sheet padding differs from Scaffold padding exactly once',(tester)async{
+    late double modal;
+    late EdgeInsets body;
+    await tester.pumpWidget(MaterialApp(home:MediaQuery(data:const MediaQueryData(
+      viewInsets:EdgeInsets.only(bottom:300),viewPadding:EdgeInsets.only(bottom:34)),
+      child:Builder(builder:(context){
+        modal=MobileKeyboard.sheetBottom(context);
+        body=SecondaryScreenInsets.scrollPadding(context,const EdgeInsets.all(12));
+        return const SizedBox();
+      }))));
+    expect(modal,300);
+    expect(body.bottom,12);
+  });
+}

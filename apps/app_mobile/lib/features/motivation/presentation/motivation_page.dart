@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -1037,24 +1038,11 @@ class _MotivationPageState extends State<MotivationPage> {
                       color: colors.textSecondary)),
                 ]),
                 SizedBox(height: ui.itemGap),
-                TextField(
+                AppSearchField(
                   key: const ValueKey('motivation_local_search'),
                   controller: searchController,
+                  hint: 'Buscar audio o video',
                   onChanged: (value) => setState(() => searchQuery = value),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: 'Buscar audio o video',
-                    isDense: true,
-                    suffixIcon: searchQuery.isEmpty ? null : IconButton(
-                      tooltip: 'Borrar búsqueda',
-                      onPressed: () {
-                        searchController.clear();
-                        setState(() => searchQuery = '');
-                      },
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Wrap(

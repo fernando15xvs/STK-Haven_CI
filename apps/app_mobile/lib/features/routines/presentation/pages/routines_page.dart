@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'dart:async';
 import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
@@ -379,76 +380,16 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     WidgetRef ref,
     Routine routine,
   ) async {
-    final controller = TextEditingController(text: routine.notes);
     final result = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      showDragHandle: true,
       backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.of(context).textDisabled,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Nota de la rutina', style: AppTypography.headlineLarge),
-            const SizedBox(height: 4),
-            Text(routine.name, style: AppTypography.bodyMedium),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              minLines: 3,
-              maxLines: 6,
-              maxLength: 500,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText:
-                    'Ej. Priorizar técnica, subir peso la próxima sesión...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            Row(
-              children: [
-                if (routine.hasNotes)
-                  TextButton.icon(
-                    onPressed: () => Navigator.pop(sheetContext, ''),
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Borrar nota'),
-                  ),
-                const Spacer(),
-                FilledButton.icon(
-                  onPressed: () =>
-                      Navigator.pop(sheetContext, controller.text.trim()),
-                  icon: const Icon(Icons.check),
-                  label: const Text('Guardar'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
+      builder: (sheetContext) => _RoutineNoteEditor(routine: routine),
     );
-    controller.dispose();
     if (result == null || !context.mounted) return;
     ref
         .read(routineListProvider.notifier)
@@ -923,5 +864,43 @@ class _EmptyState extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Owns the editor for the full modal lifetime, including the exit animation.
+class _RoutineNoteEditor extends StatefulWidget {
+  const _RoutineNoteEditor({required this.routine});
+  final Routine routine;
+  @override
+  State<_RoutineNoteEditor> createState()=>_RoutineNoteEditorState();
+}
+
+class _RoutineNoteEditorState extends State<_RoutineNoteEditor> {
+  late final _controller=TextEditingController(text:widget.routine.notes);
+  @override
+  void dispose(){_controller.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
+    return BottomActionSheet.adapt(context,child:SingleChildScrollView(
+      keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+      padding:ui.pageInsets(top:0),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('Nota de la rutina',style:AppTypography.headlineLarge),
+        const SizedBox(height:4),
+        Text(widget.routine.name,style:AppTypography.bodyMedium),
+        SizedBox(height:ui.itemGap),
+        TextField(controller:_controller,autofocus:true,minLines:3,maxLines:6,maxLength:500,
+          keyboardType:TextInputType.multiline,textInputAction:TextInputAction.newline,
+          textCapitalization:TextCapitalization.sentences,
+          decoration:const InputDecoration(hintText:'Ej. Priorizar técnica, subir peso la próxima sesión...')),
+        Wrap(alignment:WrapAlignment.end,spacing:ui.itemGap,children:[
+          if(widget.routine.hasNotes)TextButton.icon(
+            onPressed:()=>Navigator.pop(context,''),icon:const Icon(Icons.delete_outline),label:const Text('Borrar nota')),
+          FilledButton.icon(onPressed:()=>Navigator.pop(context,_controller.text.trim()),
+            icon:const Icon(Icons.check),label:const Text('Guardar')),
+        ]),
+      ]),
+    ));
   }
 }

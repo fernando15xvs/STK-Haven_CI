@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:core/core/constants/muscle_taxonomy_v1.dart';
@@ -176,6 +177,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   }
 
   Future<void> _openCustomEditor([Exercise? exercise]) async {
+    MobileKeyboard.dismiss();
     final result = await Navigator.of(context).push<Exercise>(
       MaterialPageRoute(builder: (_) => CustomExerciseEditorPage(exercise: exercise)),
     );
@@ -264,7 +266,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
       historyIndex: historyIndex,
     );
     final facets = _advanced.activeFacets;
-    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final typing = MobileKeyboard.isVisible(context);
 
     Widget chip(String label, bool selected, VoidCallback onTap,
         {IconData? icon}) => Padding(
@@ -306,29 +308,10 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Row(
                 children: [
-                  Expanded(child: TextField(
+                  Expanded(child: AppSearchField(
                     key: const Key('library_search'),
                     controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Buscar ejercicio...',
-                      hintStyle: AppTypography.bodyMedium.copyWith(color: colors.textSecondary),
-                      prefixIcon: Icon(Icons.search, color: colors.textSecondary),
-                      suffixIcon: _searchQuery.isEmpty ? null : IconButton(
-                        tooltip: 'Borrar búsqueda',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
-                      filled: true, fillColor: colors.surfaceHigh,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    style: AppTypography.bodyMedium.copyWith(color: colors.textPrimary),
+                    hint: 'Buscar ejercicio...',
                     onChanged: (value) => setState(() => _searchQuery = value),
                   )),
                   const SizedBox(width: 8),
@@ -425,6 +408,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                     )
                   : ListView.separated(
                       key: const Key('library_results'),
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: SecondaryScreenInsets.scrollPadding(context,
                           const EdgeInsets.fromLTRB(16, 0, 16, 24)),
                       itemCount: filtered.length,
@@ -445,6 +429,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                           child: InkWell(
                             key: ValueKey('library_exercise_${exercise.id}'),
                             onTap: () {
+                              MobileKeyboard.dismiss();
                               if (widget.isSelectionMode) {
                                 if (chosen) {
                                   setState(() => _selected.remove(exercise.id));

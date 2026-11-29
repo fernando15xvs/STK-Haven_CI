@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/app_section_selector.dart';
@@ -409,7 +410,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       _heading('Mi biblioteca',action:PopupMenuButton<String>(tooltip:'Añadir libro',icon:const Icon(Icons.add_circle_outline),
         onSelected:(v){if(v=='pdf'){unawaited(_import());}else{unawaited(_editBook());}},
         itemBuilder:(_)=>const [PopupMenuItem(value:'pdf',child:AppMenuLabel(icon:Icons.picture_as_pdf_outlined,label:'Importar PDF')),PopupMenuItem(value:'physical',child:AppMenuLabel(icon:Icons.menu_book_outlined,label:'Libro físico'))])),
-      TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Buscar título o autor')),
+      AppSearchField(controller:_search,hint:'Buscar título o autor',onChanged:(_)=>setState((){})),
       const SizedBox(height:8),
       Wrap(spacing:6,children:[for(final (i,label) in ['Todos','Leyendo','Por leer','Terminados','Favoritos'].indexed)
         ChoiceChip(label:Text(label),selected:_filter==i,onSelected:(_)=>setState(()=>_filter=i))]),_gap(),

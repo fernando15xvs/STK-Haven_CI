@@ -94,12 +94,33 @@ class AppearanceTheme {
         backgroundColor: p.surface,
         indicatorColor: p.primarySoft,
       ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: p.primary,
+        selectionColor: p.primary.withValues(alpha: .28),
+        selectionHandleColor: p.primary,
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(ui.inputRadius),
-          borderSide: BorderSide(color: p.surfaceBorder),
+          borderSide: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ui.inputRadius),
+          borderSide: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ui.inputRadius),
+          borderSide: BorderSide(color: p.primary, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ui.inputRadius),
+          borderSide: BorderSide(color: p.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ui.inputRadius),
+          borderSide: BorderSide(color: p.error, width: 2),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(

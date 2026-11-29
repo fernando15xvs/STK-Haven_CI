@@ -97,6 +97,18 @@ class PrimaryTabSafeArea extends StatelessWidget {
   );
 }
 
+/// Native IME state and focus; does not resize the Navigator or change system bars.
+abstract final class MobileKeyboard {
+  static bool isVisible(BuildContext context) =>
+      MediaQuery.viewInsetsOf(context).bottom > 0;
+
+  /// Modal sheets, unlike a resized Scaffold, own their keyboard inset.
+  static double sheetBottom(BuildContext context) =>
+      MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom;
+
+  static void dismiss() => FocusManager.instance.primaryFocus?.unfocus();
+}
+
 /// Scroll content may paint behind the system navigation area while its last
 /// control can still scroll completely above it. Keyboard insets remain owned
 /// by Scaffold; padding.bottom is zero when the keyboard covers the area.
