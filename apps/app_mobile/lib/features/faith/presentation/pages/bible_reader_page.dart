@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/features/faith/application/bible_reader_provider.dart';
-import 'package:core/features/faith/application/favorites_provider.dart';
+import 'package:core/features/faith/application/reflection_journal_provider.dart';
+import 'reflection_history_page.dart';
 
 class BibleReaderPage extends ConsumerWidget {
   const BibleReaderPage({super.key});
@@ -19,7 +20,9 @@ class BibleReaderPage extends ConsumerWidget {
         backgroundColor: AppColors.of(context).background,
         elevation: 0,
         centerTitle: true,
-        actions:[IconButton(tooltip:'Planes de estudio bíblico',icon:const Icon(Icons.library_books_outlined),
+        actions:[IconButton(tooltip:'Mis reflexiones', icon:const Icon(Icons.bookmarks_outlined),
+          onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const ReflectionHistoryPage()))),
+          IconButton(tooltip:'Planes de estudio bíblico',icon:const Icon(Icons.library_books_outlined),
           onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const StudyHabitsPage(faithOnly:true))))],
       ),
       body: stateAsync.when(
@@ -161,21 +164,32 @@ class BibleReaderPage extends ConsumerWidget {
                             height: 2,
                             color: AppColors.of(context).primary,
                           ),
-                          const SizedBox(height: 36),
+                          const SizedBox(height: 16),
+                          Text('Mantén pulsado un versículo para guardarlo.',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.bodySmall.copyWith(color: AppColors.of(context).textSecondary)),
+                          const SizedBox(height: 16),
                         ],
                       );
                     }
 
                     final verse = state.verses[index - 1];
                     return GestureDetector(
-                      onLongPress: () {
-                        ref
-                            .read(favoritesProvider.notifier)
-                            .toggleFavorite(verse);
+                      onLongPress: () async {
+                        try {
+                          await ref.read(reflectionJournalProvider.notifier)
+                              .saveVerse(verse, 'General', onceAcrossDays: true);
+                        } catch (_) {
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('No se pudo guardar el versículo.')),
+                          );
+                          return;
+                        }
+                        if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              '"${verse.reference}" guardado en Favoritos',
+                              '"${verse.reference}" guardado en Mis reflexiones',
                             ),
                             behavior: SnackBarBehavior.floating,
                             backgroundColor: AppColors.of(context).surfaceHigh,

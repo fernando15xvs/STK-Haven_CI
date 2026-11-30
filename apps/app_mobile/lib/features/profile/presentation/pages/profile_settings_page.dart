@@ -9,7 +9,7 @@ import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:gym_tracker/features/coach/presentation/pages/coach_connections_page.dart';
-import 'package:gym_tracker/features/faith/presentation/pages/favorites_page.dart';
+import 'package:gym_tracker/features/faith/presentation/pages/reflection_history_page.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/appearance_settings_page.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/notifications_settings_page.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/training_preferences_page.dart';
@@ -147,9 +147,9 @@ class ProfileSettingsPage extends ConsumerWidget {
               _SettingsGroup(entries: [
                     _SettingsLink(
                       icon: Icons.bookmark_border_rounded,
-                      title: 'Versículos favoritos',
-                      subtitle: 'Tus versículos guardados',
-                      onTap: () => _open(context, const FavoritesPage()),
+                      title: 'Mis reflexiones',
+                      subtitle: 'Pasajes guardados y notas personales',
+                      onTap: () => _open(context, const ReflectionHistoryPage()),
                     ),
               ]),
             ],

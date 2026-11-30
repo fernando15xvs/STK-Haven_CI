@@ -7,6 +7,7 @@ import 'package:supabase/supabase.dart';
 import 'package:core/core/services/backup_activity_service.dart';
 import 'package:core/core/services/backup_service.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
+import 'package:core/features/faith/application/reflection_journal_provider.dart';
 import 'package:core/features/identity/application/app_identity_provider.dart';
 import 'package:core/features/habits/application/habit_study_timer_provider.dart';
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
@@ -361,6 +362,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
 
   void _invalidateRestoredState() {
     ref.invalidate(settingsProvider);
+    ref.invalidate(reflectionJournalProvider);
     ref.invalidate(userExperienceProfileProvider);
     ref.invalidate(habitTasksProvider);
     ref.invalidate(habitStudyTimerProvider);

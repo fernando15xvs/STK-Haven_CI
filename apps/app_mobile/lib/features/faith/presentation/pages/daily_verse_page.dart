@@ -9,15 +9,45 @@ import 'package:core/features/faith/application/bible_reader_provider.dart';
 import 'package:gym_tracker/features/faith/presentation/widgets/contextual_passage_details.dart';
 import 'bible_reader_page.dart';
 import 'package:core/features/faith/services/verse_widget_sync.dart';
-import 'package:core/features/faith/application/favorites_provider.dart';
 import 'package:core/features/faith/application/reflection_journal_provider.dart';
 import 'reflection_history_page.dart';
 
-class DailyVersePage extends ConsumerWidget {
+class DailyVersePage extends ConsumerStatefulWidget {
   const DailyVersePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DailyVersePage> createState() => _DailyVersePageState();
+}
+
+class _DailyVersePageState extends ConsumerState<DailyVersePage> {
+  bool _saving = false;
+  bool _openingChapter = false;
+
+  Future<void> _readChapter(String book, int chapter) async {
+    if (_openingChapter) return;
+    _openingChapter = true;
+    try {
+      await ref.read(bibleReaderProvider.future);
+      if (!mounted) return;
+      await ref.read(bibleReaderProvider.notifier).selectBook(book);
+      if (!mounted) return;
+      await ref.read(bibleReaderProvider.notifier).selectChapter(chapter);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const BibleReaderPage(),
+      ));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo abrir el capítulo.')),
+      );
+    } finally {
+      _openingChapter = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppUiTokens.of(context);
     final stateAsync = ref.watch(dailyVerseProvider);
     final mood = stateAsync.value?.mood ?? 'General';
     final moodAsync = mood == 'General'
@@ -41,7 +71,8 @@ class DailyVersePage extends ConsumerWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(20)),
+        padding: SecondaryScreenInsets.scrollPadding(context,
+          AppSpacing.pagePadding.copyWith(top: tokens.itemGap, bottom: tokens.sectionGap)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -54,7 +85,10 @@ class DailyVersePage extends ConsumerWidget {
             const SizedBox(height: 12),
             stateAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Center(child: Text('Error: $err')),
+              error: (_, _) => Center(child: TextButton(
+                onPressed: () => ref.invalidate(dailyVerseProvider),
+                child: const Text('Reintentar reflexión'),
+              )),
               data: (state) => Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -125,50 +159,24 @@ class DailyVersePage extends ConsumerWidget {
                   );
                 }
 
-                final favorites = ref.watch(favoritesProvider);
-                final isFavorite = favorites.any((v) => v.id == verse.id);
+                final saved = ref.watch(reflectionJournalProvider).any(
+                  (entry) => entry.savedOn(verse, DateTime.now()),
+                );
 
                 return Column(
                   children: [
                     PremiumCard(
-                      padding: const EdgeInsets.all(24),
+                      padding: EdgeInsets.all(tokens.cardPadding),
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Icon(
-                                Icons.format_quote,
-                                color: AppColors.of(
-                                  context,
-                                ).primary.withValues(alpha: 0.5),
-                                size: 32,
-                              ),
-                              IconButton(
-                                icon: Icon(
-                                  isFavorite
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  color: isFavorite
-                                      ? AppColors.of(context).error
-                                      : AppColors.of(context).textSecondary,
-                                ),
-                                onPressed: () => ref
-                                    .read(favoritesProvider.notifier)
-                                    .toggleFavorite(verse),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
                           Text(
                             '“${verse.text}”',
-                            style: AppTypography.headlineMedium.copyWith(
-                              fontSize: 20,
+                            style: AppTypography.bodyLarge.copyWith(
                               height: 1.5,
                             ),
                             textAlign: TextAlign.center,
                           ),
-                          const SizedBox(height: 24),
+                          SizedBox(height: tokens.itemGap),
                           Text(
                             verse.reference,
                             style: AppTypography.bodyMedium.copyWith(
@@ -178,117 +186,81 @@ class DailyVersePage extends ConsumerWidget {
                           ),
                           ContextualPassageDetails(
                             verse: verse,
-                            onReadChapter: () async {
-                              await ref.read(bibleReaderProvider.future);
-                              await ref.read(bibleReaderProvider.notifier).selectBook(verse.book);
-                              await ref.read(bibleReaderProvider.notifier).selectChapter(verse.chapter);
-                              if (!context.mounted) return;
-                              Navigator.push(context, MaterialPageRoute(builder: (_) => const BibleReaderPage()));
-                            },
+                            compact: true,
+                            onReadChapter: () => _readChapter(verse.book, verse.chapter),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    SizedBox(height: tokens.itemGap),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.tonalIcon(
-                        onPressed: () async {
-                          await ref
-                              .read(reflectionJournalProvider.notifier)
-                              .saveVerse(verse, state.mood);
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Reflexión guardada. Puedes añadir una nota en tu historial.',
-                              ),
-                            ),
-                          );
+                        onPressed: saved || _saving ? null : () async {
+                          setState(() => _saving = true);
+                          try {
+                            await ref.read(reflectionJournalProvider.notifier)
+                                .saveVerse(verse, state.mood);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Reflexión guardada.')),
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('No se pudo guardar. Inténtalo de nuevo.')),
+                            );
+                          } finally {
+                            if (mounted) setState(() => _saving = false);
+                          }
                         },
-                        icon: const Icon(Icons.bookmark_add_outlined),
-                        label: const Text('Guardar en mis reflexiones'),
+                        icon: Icon(saved ? Icons.bookmark_added_outlined : Icons.bookmark_add_outlined),
+                        label: Text(saved ? 'Guardada en mis reflexiones' :
+                            _saving ? 'Guardando…' : 'Guardar reflexión'),
                       ),
                     ),
                   ],
                 );
               },
             ),
-            const SizedBox(height: 18),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.widgets_outlined),
-                title: const Text('Versículo en pantalla de bloqueo'),
-                trailing: const Icon(Icons.info_outline),
-                onTap: () async {
-                  final diagnostics = await VerseWidgetSync.diagnostics();
-                  if (!context.mounted) return;
-                  final message = diagnostics == null
-                      ? 'No se pudo consultar la instalación nativa del widget.'
-                      : diagnostics['extensionBundled'] != true
-                      ? 'El widget no está instalado en la aplicación firmada. '
-                            'En Sideloadly desactiva Remove App Extensions. '
-                            'No elimines STK Haven para corregirlo.'
-                      : diagnostics['appGroupAvailable'] != true
-                      ? 'El widget está incluido, pero la firma no '
-                            'permite el App Group compartido. Revisa '
-                            'los permisos y perfiles de firma.'
-                      : 'Extensión y App Group detectados. Si el '
-                            'widget no aparece en iOS, reinicia el '
-                            'iPhone y revisa los registros de Sideloadly.';
-                  await showDialog<void>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Diagnóstico del widget'),
-                      content: Text(message),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Entendido'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-                subtitle: const Text(
-                  'iPhone: mantén pulsada la pantalla de bloqueo, toca '
-                  'Personalizar y añade el widget rectangular STK Haven. '
-                  'Android: añade el widget STK Haven desde Widgets; '
-                  'en la pantalla de bloqueo solo aparece si tu dispositivo '
-                  'permite widgets allí. Se actualiza al abrir la app.',
+            if (VerseWidgetSync.isSupportedPlatform) ...[
+              SizedBox(height: tokens.sectionGap),
+              PremiumCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.widgets_outlined),
+                  title: const Text('Widget del versículo'),
+                  subtitle: const Text('Cómo añadirlo a tu dispositivo'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+                    final diagnostics = ios ? await VerseWidgetSync.diagnostics() : null;
+                    if (!context.mounted) return;
+                    final message = !ios
+                        ? 'Mantén pulsada la pantalla de inicio, abre Widgets y añade STK Haven. La pantalla de bloqueo depende del dispositivo.'
+                        : diagnostics == null
+                            ? 'Mantén pulsada la pantalla de bloqueo, toca Personalizar y añade el widget STK Haven. No se pudo comprobar su instalación.'
+                            : diagnostics['extensionBundled'] != true
+                                ? 'La extensión no está incluida. En Sideloadly desactiva Remove App Extensions. No elimines la app.'
+                                : diagnostics['appGroupAvailable'] != true
+                                    ? 'El widget está incluido, pero la firma no permite el App Group compartido. Revisa los perfiles de firma.'
+                                    : 'Mantén pulsada la pantalla de bloqueo, toca Personalizar y añade el widget rectangular STK Haven.';
+                    await showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Añadir widget'),
+                        scrollable: true,
+                        content: Text(message),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Entendido')),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
-            stateAsync.when(
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-              data: (state) {
-                final verse = state.mood == 'General'
-                    ? state.verse
-                    : moodAsync?.value;
-                if (verse == null) return const SizedBox.shrink();
-                return Center(
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      await ref.read(bibleReaderProvider.future);
-                      await ref.read(bibleReaderProvider.notifier).selectBook(verse.book);
-                      await ref.read(bibleReaderProvider.notifier).selectChapter(verse.chapter);
-                      if (!context.mounted) return;
-                      Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => const BibleReaderPage(),
-                      ));
-                    },
-                    icon: const Icon(Icons.menu_book_outlined),
-                    label: const Text('Leer el capítulo'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.of(context).surfaceHigh,
-                      foregroundColor: AppColors.of(context).textPrimary,
-                    ),
-                  ),
-                );
-              },
-            ),
+            ],
           ],
         ),
       ),

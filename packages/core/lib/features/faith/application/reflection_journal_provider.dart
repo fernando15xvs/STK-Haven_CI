@@ -1,11 +1,16 @@
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/verse.dart';
+import 'package:core/domain/models/hive_favorite_verse.dart';
 import 'package:core/features/faith/data/reflection_journal_repository.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 
 final reflectionJournalRepositoryProvider = Provider<ReflectionJournalRepository>((ref) {
-  return ReflectionJournalRepository(Hive.box(HiveBoxes.metadata));
+  return ReflectionJournalRepository(
+    Hive.box(HiveBoxes.metadata),
+    favorites: Hive.isBoxOpen(HiveBoxes.favoriteVerses)
+        ? Hive.box<HiveFavoriteVerse>(HiveBoxes.favoriteVerses) : null,
+  );
 });
 
 final reflectionJournalProvider =
@@ -19,10 +24,12 @@ class ReflectionJournalNotifier extends Notifier<List<ReflectionJournalEntry>> {
     return ref.read(reflectionJournalRepositoryProvider).getEntries();
   }
 
-  Future<void> saveVerse(Verse verse, String mood) async {
+  Future<void> saveVerse(Verse verse, String mood, {
+    bool onceAcrossDays = false,
+  }) async {
     state = await ref
         .read(reflectionJournalRepositoryProvider)
-        .saveVerse(verse: verse, mood: mood);
+        .saveVerse(verse: verse, mood: mood, onceAcrossDays: onceAcrossDays);
   }
 
   Future<void> updateNote(String id, String note) async {

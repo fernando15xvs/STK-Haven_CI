@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:intl/intl.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 
 class ReflectionHistoryPage extends ConsumerStatefulWidget {
   const ReflectionHistoryPage({super.key});
@@ -18,6 +19,80 @@ class ReflectionHistoryPage extends ConsumerStatefulWidget {
 class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
   final TextEditingController _search = TextEditingController();
   String? _mood;
+  static const _pageSize = 30;
+  int _limit = _pageSize;
+
+  Future<void> _editNote(ReflectionJournalEntry entry) async {
+    var note = entry.note;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Nota personal'),
+        scrollable: true,
+        content: TextFormField(
+          initialValue: note,
+          onChanged: (value) => note = value,
+          autofocus: true,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          minLines: 3,
+          maxLines: 6,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            hintText: '¿Qué quieres recordar de esta reflexión?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, note),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (value != null && mounted) {
+      try {
+        await ref.read(reflectionJournalProvider.notifier).updateNote(entry.id, value);
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar la nota.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _delete(ReflectionJournalEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar reflexión'),
+        content: const Text('Se eliminará también la nota personal asociada.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      try {
+        await ref.read(reflectionJournalProvider.notifier).delete(entry.id);
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo eliminar la reflexión.')),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -29,10 +104,11 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
   Widget build(BuildContext context) {
     final entries = ref.watch(reflectionJournalProvider);
     final moods = entries.map((entry) => entry.mood).toSet().toList()..sort();
+    final activeMood = moods.contains(_mood) ? _mood : null;
     final query = _search.text.trim().toLowerCase();
     final filtered = entries
         .where((entry) {
-          if (_mood != null && entry.mood != _mood) return false;
+          if (activeMood != null && entry.mood != activeMood) return false;
           if (query.isEmpty) return true;
           return entry.verseText.toLowerCase().contains(query) ||
               entry.verseReference.toLowerCase().contains(query) ||
@@ -41,72 +117,104 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
         })
         .toList(growable: false);
 
+    final tokens = AppUiTokens.of(context);
+    final visible = filtered.take(_limit).toList(growable: false);
     return Scaffold(
       appBar: AppBar(title: const Text('Mis reflexiones')),
-      body: entries.isEmpty
-          ? const _EmptyState()
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: AppSearchField(
-                    controller: _search,
-                    hint: 'Buscar texto, cita o nota',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                if (moods.isNotEmpty)
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+      body: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverPadding(
+            padding: SecondaryScreenInsets.scrollPadding(context,
+                AppSpacing.pagePadding.copyWith(top: tokens.itemGap, bottom: tokens.sectionGap)),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (entries.isEmpty) return const _EmptyState();
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ChoiceChip(
-                          label: const Text('Todas'),
-                          selected: _mood == null,
-                          onSelected: (_) => setState(() => _mood = null),
+                        AppSearchField(
+                          controller: _search,
+                          hint: 'Buscar texto, cita o nota',
+                          onChanged: (_) => setState(() => _limit = _pageSize),
                         ),
-                        const SizedBox(width: 8),
-                        ...moods.expand(
-                          (mood) => [
-                            ChoiceChip(
-                              label: Text(mood),
-                              selected: _mood == mood,
-                              onSelected: (_) => setState(() => _mood = mood),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(28),
-                            child: Text(
-                              'No hay reflexiones que coincidan con estos filtros.',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.of(context).textSecondary,
+                        SizedBox(height: tokens.itemGap),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              ChoiceChip(
+                                label: const Text('Todas'),
+                                selected: activeMood == null,
+                                onSelected: (_) => setState(() {
+                                  _mood = null;
+                                  _limit = _pageSize;
+                                }),
                               ),
-                            ),
+                              for (final mood in moods) ...[
+                                const SizedBox(width: AppSpacing.xs),
+                                ChoiceChip(
+                                  label: Text(mood),
+                                  selected: activeMood == mood,
+                                  onSelected: (_) => setState(() {
+                                    _mood = mood;
+                                    _limit = _pageSize;
+                                  }),
+                                ),
+                              ],
+                            ],
                           ),
-                        )
-                      : ListView.separated(
-                          padding: SecondaryScreenInsets.scrollPadding(context, AppSpacing.pagePadding),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) =>
-                              _ReflectionCard(entry: filtered[index]),
                         ),
-                ),
-              ],
+                        SizedBox(height: tokens.itemGap),
+                        Text(filtered.length == 1 ? '1 reflexión' : '${filtered.length} reflexiones',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.of(context).textSecondary,
+                          )),
+                        SizedBox(height: tokens.itemGap),
+                      ],
+                    );
+                  }
+                  if (filtered.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        children: [
+                          const Text('No hay reflexiones que coincidan con estos filtros.',
+                            textAlign: TextAlign.center),
+                          TextButton(onPressed: () {
+                            _search.clear();
+                            setState(() {
+                              _mood = null;
+                              _limit = _pageSize;
+                            });
+                          }, child: const Text('Limpiar filtros')),
+                        ],
+                      ),
+                    );
+                  }
+                  if (index > visible.length) {
+                    return TextButton(
+                      onPressed: () => setState(() => _limit += _pageSize),
+                      child: const Text('Cargar más reflexiones'),
+                    );
+                  }
+                  final entry = visible[index - 1];
+                  return Padding(
+                    key: ValueKey(entry.id),
+                    padding: EdgeInsets.only(bottom: tokens.itemGap),
+                    child: _ReflectionCard(entry: entry,
+                      onEdit: () => _editNote(entry), onDelete: () => _delete(entry)),
+                  );
+                },
+                childCount: entries.isEmpty ? 1 : filtered.isEmpty ? 2 :
+                    1 + visible.length + (filtered.length > _limit ? 1 : 0),
+              ),
             ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -135,7 +243,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Desde Reflexión diaria puedes guardar un mensaje y añadirle una nota personal. El historial se conserva localmente para poder consultarlo sin conexión.',
+              'Guarda un pasaje desde Reflexión diaria o La Biblia y añade una nota si lo deseas. Puedes consultarlo sin conexión.',
               style: AppTypography.bodySmall,
               textAlign: TextAlign.center,
             ),
@@ -146,87 +254,21 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-class _ReflectionCard extends ConsumerWidget {
+class _ReflectionCard extends StatelessWidget {
   final ReflectionJournalEntry entry;
-  const _ReflectionCard({required this.entry});
-
-  Future<void> _editNote(BuildContext context, WidgetRef ref) async {
-    final controller = TextEditingController(text: entry.note);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Nota personal'),
-        scrollable: true,
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.multiline,
-          textInputAction: TextInputAction.newline,
-          minLines: 3,
-          maxLines: 6,
-          maxLength: 500,
-          decoration: const InputDecoration(
-            hintText: '¿Qué quieres recordar de esta reflexión?',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value != null) {
-      await ref
-          .read(reflectionJournalProvider.notifier)
-          .updateNote(entry.id, value);
-    }
-  }
-
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Eliminar reflexión'),
-        content: const Text('Se eliminará también la nota personal asociada.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await ref.read(reflectionJournalProvider.notifier).delete(entry.id);
-    }
-  }
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  const _ReflectionCard({required this.entry, required this.onEdit, required this.onDelete});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surfaceHigh,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
-      ),
+  Widget build(BuildContext context) {
+    return PremiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
+              Flexible(child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: AppColors.of(context).primaryFaded,
@@ -238,16 +280,18 @@ class _ReflectionCard extends ConsumerWidget {
                     color: AppColors.of(context).primary,
                   ),
                 ),
-              ),
-              const Spacer(),
-              Text(
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
                 DateFormat('dd MMM yyyy', 'es').format(entry.createdAt),
                 style: AppTypography.bodySmall,
-              ),
+                textAlign: TextAlign.end,
+              )),
               PopupMenuButton<String>(
+                tooltip: 'Opciones de reflexión',
                 onSelected: (value) {
-                  if (value == 'note') _editNote(context, ref);
-                  if (value == 'delete') _delete(context, ref);
+                  if (value == 'note') onEdit();
+                  if (value == 'delete') onDelete();
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'note', child: Text('Editar nota')),

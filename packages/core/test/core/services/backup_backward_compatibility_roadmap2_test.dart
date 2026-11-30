@@ -12,6 +12,8 @@ import 'package:core/database/hive/models/hive_personal_record.dart';
 import 'package:core/database/hive/models/hive_routine.dart';
 import 'package:core/database/hive/models/hive_workout_session.dart';
 import 'package:core/domain/models/hive_favorite_verse.dart';
+import 'package:core/features/faith/data/reflection_journal_repository.dart';
+import 'package:core/domain/models/verse.dart';
 import 'package:test/test.dart';
 import 'package:hive/hive.dart';
 
@@ -436,4 +438,32 @@ void main() {
     expect(metadata.get('backup_owner_hint'), 'guest-device');
   });
 
+
+  test('reflection backup restores old favorites and migrated journal notes', () async {
+    final metadata = Hive.box(HiveBoxes.metadata);
+    final favorites = Hive.box<HiveFavoriteVerse>(HiveBoxes.favoriteVerses);
+    await metadata.delete(ReflectionJournalRepository.storageKey);
+    await favorites.clear();
+    const verse = Verse(book: 'Mateo', chapter: 11, verse: 28,
+      endVerse: 30, text: 'Pasaje de prueba');
+    final day = DateTime(2026, 10, 15, 8);
+    await favorites.put(verse.id, HiveFavoriteVerse(id: verse.id, book: verse.book,
+      chapter: verse.chapter, verse: verse.verse, text: verse.text, savedAt: day));
+    final service = BackupService();
+    final old = service.validateBackup(service.createBackup());
+    expect(old.isValid, isTrue);
+    await service.restoreBackup(old.parsedData!, schemaVersion: old.schemaVersion!);
+    final journal = ReflectionJournalRepository(metadata, favorites: favorites);
+    expect(journal.getEntries().single.verseReference, verse.reference);
+    await journal.updateNote(journal.getEntries().single.id, 'Nota conservada');
+    final migrated = service.validateBackup(service.createBackup());
+    expect(migrated.isValid, isTrue);
+    await journal.delete(journal.getEntries().single.id);
+    await service.restoreBackup(migrated.parsedData!, schemaVersion: migrated.schemaVersion!);
+    final restored = journal.getEntries().single;
+    expect(restored.note, 'Nota conservada');
+    expect(restored.createdAt, day);
+    expect(restored.verseReference, verse.reference);
+    expect(favorites.values, isEmpty);
+  });
 }

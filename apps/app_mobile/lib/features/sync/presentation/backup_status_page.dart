@@ -7,6 +7,7 @@ import 'package:core/core/services/backup_service.dart';
 import 'package:core/core/services/legacy_hive_import_service.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
+import 'package:core/features/faith/application/reflection_journal_provider.dart';
 import 'package:core/features/habits/application/habit_study_timer_provider.dart';
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
 import 'package:core/features/habits/application/study_plan_provider.dart';
@@ -397,6 +398,7 @@ class BackupStatusPage extends ConsumerWidget {
         await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
         await BackupActivityService.markRestored(source: 'archivo antiguo');
         ref.invalidate(settingsProvider);
+        ref.invalidate(reflectionJournalProvider);
         ref.invalidate(userExperienceProfileProvider);
         ref.invalidate(habitTasksProvider);
         ref.invalidate(habitStudyTimerProvider);
@@ -522,6 +524,7 @@ class BackupStatusPage extends ConsumerWidget {
       // Record a restore only after Hive/program hydration succeeds.
       await BackupActivityService.markRestored(source: 'local');
       ref.invalidate(settingsProvider);
+      ref.invalidate(reflectionJournalProvider);
       ref.invalidate(userExperienceProfileProvider);
       ref.invalidate(habitTasksProvider);
       ref.invalidate(habitStudyTimerProvider);
