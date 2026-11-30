@@ -49,15 +49,25 @@ void main(){
       expect(container.read(sleepDiaryProvider).minutesFor(now),0);
       expect(container.read(sleepDiaryProvider).goalMinutes,480);
       final lease=recovery.storageIdentity;
+      // Subscribe before saving so the regression covers live consumers even
+      // while today's provider remains null for historical edits.
+      final historyEvents=<List<RecoveryCheckIn>>[];
+      final subscription=container.listen(recoveryHistoryProvider,(_,next)=>historyEvents.add(next),fireImmediately:true);
+      expect(historyEvents.single,isEmpty);
       await recovery.save(date:previous,energy:4,sleep:5,stress:2,soreness:2,expectedStorage:lease);
       expect(container.read(recoveryProvider),isNull);
       expect(container.read(recoveryHistoryProvider).single.date,previous);
+      await container.pump();
+      expect(historyEvents.last.single.sleep,5);
       expect(container.read(sleepDiaryProvider).qualityFor(previous),isNull);
       expect(SleepHistorySnapshot.from(container.read(sleepDiaryProvider),container.read(recoveryHistoryProvider),
         RecoveryHistoryRange.last(now,7)).averageQuality,5);
       await recovery.save(date:previous,energy:3,sleep:4,stress:2,soreness:2,expectedStorage:lease);
       expect(box.length,1);
       expect(container.read(recoveryHistoryProvider).single.sleep,4);
+      await container.pump();
+      expect(historyEvents.last.single.sleep,4);
+      subscription.close();
       await sleep.deleteNight(previous);
       expect(container.read(recoveryHistoryProvider).single.sleep,4);
       await expectLater(recovery.save(date:now,energy:3,sleep:3,stress:3,soreness:3,expectedStorage:Object()),throwsStateError);

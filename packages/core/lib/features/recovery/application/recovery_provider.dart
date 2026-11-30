@@ -99,6 +99,18 @@ class RecoveryCheckIn {
 final recoveryProvider =
     NotifierProvider<RecoveryNotifier, RecoveryCheckIn?>(RecoveryNotifier.new);
 
+// History changes independently of today's check-in (including null -> null).
+// Both consumers observe upstream providers; the writer never invalidates a
+// downstream provider that depends on itself.
+final _recoveryHistoryRevisionProvider =
+    NotifierProvider<_RecoveryHistoryRevision, int>(_RecoveryHistoryRevision.new);
+
+class _RecoveryHistoryRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bump() => state++;
+}
+
 class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
   Box<dynamic> get _box => Hive.box(HiveBoxes.recovery);
   Object? get storageIdentity => Hive.isBoxOpen(HiveBoxes.recovery)?RecoveryStorageLease(_box):null;
@@ -148,7 +160,7 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
       await write();
       if(ref.mounted&&Hive.isBoxOpen(HiveBoxes.recovery)&&lease.matches(_box)){
         state=_readFor(DateTime.now());
-        ref.invalidate(recoveryHistoryProvider);
+        ref.read(_recoveryHistoryRevisionProvider.notifier).bump();
       }
     });
     _pending=task.then<void>((_) {},onError:(Object _,StackTrace __){});
@@ -191,5 +203,6 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
 
 final recoveryHistoryProvider = Provider<List<RecoveryCheckIn>>((ref) {
   ref.watch(recoveryProvider);
+  ref.watch(_recoveryHistoryRevisionProvider);
   return ref.read(recoveryProvider.notifier).recent(limit: null);
 });

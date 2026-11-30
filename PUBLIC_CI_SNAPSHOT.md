@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: d11036d1436a8a5567749f08ab50b42f8913586f
-Inicio y Bienestar 2.0 delivery 1 A–F: single check-in rating, duration-only quick sleep, dedicated filtered histories, serialized local writes and regression tests.
+Canonical main: 06dc3d9d7cd30a6bdc7f0a72375a08c785905044
+Inicio y Bienestar 2.0 delivery 1: fix CI #1248 recovery history dependency cycle and check-in scrolling tests; full validation pending.
 Product files: 1727; manifest: ci/public/product_snapshot.json.
-CI pending. Web paused; private docs and credentials excluded.
+Web paused; private docs and credentials excluded.

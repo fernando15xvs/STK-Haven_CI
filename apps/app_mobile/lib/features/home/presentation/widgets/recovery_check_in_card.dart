@@ -424,7 +424,8 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
           Expanded(child:Text('Check-in diario',style:AppTypography.headlineLarge)),
           IconButton(tooltip:'Cerrar check-in',onPressed:busy?null:close,icon:const Icon(Icons.close)),
         ])),
-        Expanded(child:ListView(padding:ui.pageInsets(top:ui.itemGap),children:[
+        Expanded(child:SingleChildScrollView(key:const ValueKey('recovery_check_in_body'),
+          padding:ui.pageInsets(top:ui.itemGap),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('¿Cómo te sientes? · ${widget.date.day}/${widget.date.month}',style:AppTypography.bodySmall),
           SizedBox(height:ui.sectionGap),
           _RatingRow(icon:Icons.bolt_outlined,label:'Energía',hint:'Muy baja|Excelente',value:energy,onChanged:(v)=>change(()=>energy=v)),
@@ -443,7 +444,7 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
             subtitle:const Text('Distinto de la fatiga habitual.'),value:pain,onChanged:busy?null:(v)=>change(()=>pain=v)),
           if(pain)const Text('Evita los movimientos que provoquen dolor y busca valoración profesional si es intenso o persistente.'),
           if(error!=null)Text(error!,style:TextStyle(color:AppColors.of(context).error)),
-        ])),
+        ]))),
         Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('$completed de 4 respuestas',textAlign:TextAlign.center,style:AppTypography.bodySmall),
           SizedBox(height:ui.itemGap),
@@ -488,6 +489,7 @@ class _RatingRow extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.only(right: index == 4 ? 0 : AppSpacing.xs),
                 child: Semantics(button:true,selected:selected,label:'$label $rating de 5',child: InkWell(
+                  key: ValueKey('recovery_rating_${label}_$rating'),
                   onTap: () => onChanged(rating),
                   borderRadius: AppRadius.sm_,
                   child: AnimatedContainer(

@@ -181,16 +181,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Check-in diario'), findsOneWidget);
     for (final label in ['Energía', 'Calidad del sueño', 'Estrés', 'Fatiga muscular']) {
-      expect(find.text(label), findsOneWidget);
+      final question=find.text(label);
+      expect(question, findsOneWidget);
+      await tester.ensureVisible(question);
+      await tester.pumpAndSettle();
+      expect(question.hitTestable(),findsOneWidget);
     }
-    expect(find.text('Guardar check-in'), findsOneWidget);
+    expect(find.text('Guardar check-in').hitTestable(), findsOneWidget);
     expect(find.text('Sueño'),findsNothing);
     expect(find.byTooltip('Cerrar check-in'),findsOneWidget);
-    final rating=find.text('4').at(1);
+    final rating=find.byKey(const ValueKey('recovery_rating_Calidad del sueño_4'));
     await tester.ensureVisible(rating);
     await tester.tap(rating);
     await tester.pumpAndSettle();
     expect(find.text('Calidad del sueño'),findsOneWidget);
+    expect(find.text('1 de 4 respuestas'),findsOneWidget);
+    final replacement=find.byKey(const ValueKey('recovery_rating_Calidad del sueño_5'));
+    await tester.ensureVisible(replacement);
+    await tester.tap(replacement);
+    await tester.pumpAndSettle();
+    expect(find.text('1 de 4 respuestas'),findsOneWidget);
     await tester.tap(find.byTooltip('Cerrar check-in'));
     await tester.pumpAndSettle();
     expect(find.text('¿Descartar cambios?'),findsOneWidget);
