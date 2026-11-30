@@ -192,7 +192,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ListTile(
                 key: const ValueKey('notifications_open_nutrition'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Configurar en Nutrición'),
+                title: const Text('Configurar en Bienestar'),
                 subtitle: const Text('Metas, horarios y recordatorios de agua y pasos.'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push<void>(

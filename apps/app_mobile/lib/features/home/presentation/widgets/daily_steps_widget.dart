@@ -36,6 +36,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
   Timer? _refreshTimer;
   DateTime? _lastReminderSyncAt;
   bool _busy = false;
+  bool _readFailed=false;
   DailyStepsAccessStatus? _accessStatus;
   bool _appResumed = true;
 
@@ -136,6 +137,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
           !HomeRefreshPolicy.sameLocalDay(sampledAt, DateTime.now())) {
         return;
       }
+      _readFailed=steps==null;
       if (steps != null) {
         final preferences = ref.read(stepGoalPreferencesProvider);
         final previous = ref.read(dailyStepsProvider);
@@ -147,6 +149,8 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
         final isAtTarget = steps >= preferences.targetSteps;
         await _syncGoalReminders(force: wasAtTarget != isAtTarget);
       }
+    } catch (_) {
+      if(mounted)_readFailed=true;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -228,7 +232,13 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
     final format = NumberFormat.decimalPattern('es');
     final freshness=StepsReadingFreshnessPolicy.resolve(
       state,now:DateTime.now());
-    final readingLabel=switch(freshness){
+    final hasReading=state.hasReading;
+    final readingLabel=!hasReading?(_busy?'Actualizando…':switch(_accessStatus){
+      DailyStepsAccessStatus.denied=>'Sin permiso',
+      DailyStepsAccessStatus.restricted=>'Acceso restringido',
+      DailyStepsAccessStatus.unavailable=>'Sensor no disponible',
+      _=>_readFailed?'Sin lectura disponible':'Sin datos',
+    }):_readFailed?'Última lectura guardada':switch(freshness){
       StepsReadingFreshness.manual=>'Sin sincronizar',
       StepsReadingFreshness.unknownTime=>'Dispositivo · hora desconocida',
       StepsReadingFreshness.recent=>'Desde el dispositivo',
@@ -239,7 +249,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
       ?'No se dispone de la hora de la última lectura.'
       :'Última lectura del dispositivo: '
         '${DateFormat('dd/MM HH:mm').format(readingTime.toLocal())}.';
-    final deviceTooltip=state.deviceSynced
+    final deviceTooltip=_readFailed&&state.deviceSynced?'$readingDescription No se pudo actualizar.':state.deviceSynced
       ?'$readingDescription '
         '${freshness==StepsReadingFreshness.stale ?
            "La lectura puede no reflejar los pasos actuales." :
@@ -261,7 +271,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            format.format(state.steps),
+            hasReading?format.format(state.steps):'—',
             style: AppTypography.headlineMedium.copyWith(
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -276,11 +286,11 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
           ClipRRect(
             borderRadius: AppRadius.sm_,
             child: LinearProgressIndicator(
-              value: progress,
+              value: hasReading?progress:0.0,
               minHeight: 7,
               backgroundColor: colors.surfaceBorder,
               color: colors.primary,
-              semanticsLabel: 'Progreso de pasos',
+              semanticsLabel: hasReading?'Progreso de pasos':'Sin lectura de pasos',
             ),
           ),
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
@@ -300,7 +310,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
               ),
             ),
           ),
-          if (!state.deviceSynced &&
+          if ((!state.deviceSynced || _readFailed) &&
               _accessStatus != DailyStepsAccessStatus.authorized) ...[
             const SizedBox(height: AppSpacing.xs),
             Align(
@@ -319,7 +329,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
           if (!widget.compact) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              remaining == 0
+              !hasReading?'Sin registro de pasos para hoy.':remaining == 0
                   ? 'Meta completada por hoy.'
                   : 'Te faltan ${format.format(remaining)} pasos para tu meta.',
               style: AppTypography.bodySmall.copyWith(

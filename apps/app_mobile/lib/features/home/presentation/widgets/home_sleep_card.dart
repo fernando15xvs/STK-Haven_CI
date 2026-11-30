@@ -46,7 +46,7 @@ class HomeSleepCard extends ConsumerWidget {
           Icon(Icons.bedtime_outlined,color:colors.primary,size:24),
           const SizedBox(width:AppSpacing.sm),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('Descanso nocturno',style:AppTypography.headlineSmall),
+            Text('Descanso nocturno',style:AppTypography.bodyMedium.copyWith(fontWeight:FontWeight.w600)),
             Text(minutes==null?'Registrar horas de sueño':[
               _duration(minutes),if(goal!=null)'Meta: ${_duration(goal)}','Registro manual',
             ].join(' · '),style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),

@@ -26,9 +26,9 @@ class RecoveryCheckInCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final checkIn = ref.watch(recoveryProvider);
-    final history = ref.watch(recoveryHistoryProvider);
+    final history = compact ? const <RecoveryCheckIn>[] : ref.watch(recoveryHistoryProvider);
     final snapshot = RecoveryHistorySnapshot.fromEntries(history);
-    final onHistory = history.isEmpty
+    final onHistory = compact || history.isEmpty
         ? null
         : () {
             showRecoveryHistorySheet(context, history, ref.read(recoveryPerformanceProvider),

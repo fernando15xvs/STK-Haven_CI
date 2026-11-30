@@ -21,7 +21,7 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
   Future<void> _toggle(HabitTask task,bool value) async {
     if(!_busy.add(task.id))return;
     setState((){});
-    try {await ref.read(habitTasksProvider.notifier).setHomeChecklist(task.id,value,DateTime.now());}
+    try {await ref.read(habitTasksProvider.notifier).setHomeChecklist(task.id,value,widget.now);}
     catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo actualizar el hábito.')));}
     finally{if(mounted)setState(()=>_busy.remove(task.id));}
   }
@@ -61,7 +61,7 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
                 title:Text(task.title),
                 subtitle:Text(done(task)?'Completado':HabitScheduleService.isResolvedOn(task,completions,widget.now)
                   ?'Omitido': 'Abrir tarea'),trailing:const Icon(Icons.chevron_right),onTap:_open),
-          if(rows.length>3)Text('+${rows.length-3} hábitos más',style:AppTypography.bodySmall),
+          if(rows.length>3)TextButton(onPressed:_open,child:Text('Ver ${rows.length-3} hábitos más')),
           if(rows.isEmpty) TextButton(onPressed:_open,child:const Text('Gestionar hábitos')),
         ]),
       ),

@@ -381,8 +381,8 @@ class _FloatingMenuButtonState extends State<_FloatingMenuButton>
                           ),
                         ],
                         QuickAccessOption(
-                          icon: Icons.restaurant_menu_outlined,
-                          label: 'Nutrición',
+                          icon: Icons.favorite_outline_rounded,
+                          label: 'Bienestar',
                           onTap: () => _openPage(
                             const NutritionIntelligencePageMobile(),
                           ),

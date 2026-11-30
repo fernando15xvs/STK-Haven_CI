@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/features/home/presentation/widgets/quick_access_menu.dart';
 
-const labels = ['Coach', 'Hábitos', 'La Biblia', 'Haven Faith', 'Nutrición',
+const labels = ['Coach', 'Hábitos', 'La Biblia', 'Haven Faith', 'Bienestar',
   'Motivation', 'Herramientas'];
 
 void main() {

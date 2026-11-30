@@ -11,6 +11,9 @@ class DailyStepsState {
     this.lastSyncedAt,
   });
 
+  /// Legacy positive manual readings remain visible; unsynced zero is unknown.
+  bool get hasReading=>deviceSynced||steps>0;
+
   DailyStepsState copyWith({
     String? dateString,
     int? steps,

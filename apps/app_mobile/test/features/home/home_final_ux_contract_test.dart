@@ -86,6 +86,8 @@ void main() {
     expect(s, contains('HomeHabitsCard(now: _observedAt)'));
     expect(s, contains('homePreferences?.habitsEnabled == true'));
     expect(s, isNot(contains('            120,')));
-    expect(s, contains("label:const Text('Nutrición')"));
+    expect(s, contains("label:const Text('Bienestar')"));
+    expect(s, contains("'AGUA Y PASOS'"));
+    expect(recovery.readAsStringSync(),contains('compact || history.isEmpty'));
   });
 }

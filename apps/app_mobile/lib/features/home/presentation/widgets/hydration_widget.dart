@@ -105,6 +105,23 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
     finally { if (mounted) setState(() => _addingWater = false); }
   }
 
+  Future<void> _undo(String date,String id,int ml,bool duringWorkout) async {
+    if(_addingWater)return;
+    final repository=ref.read(hydrationRepositoryProvider);
+    setState(()=>_addingWater=true);
+    try{
+      final confirmed=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+        title:const Text('Deshacer último registro'),
+        content:Text('Quitar $ml ml registrados ${duringWorkout?"durante el entrenamiento":"fuera del entrenamiento"}.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Deshacer'))]));
+      if(!mounted||confirmed!=true)return;
+      final changed=identical(repository,ref.read(hydrationRepositoryProvider))&&await undoHydration(ref,date,id);
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(changed?'Registro deshecho.':'El último registro cambió. No se quitó agua.')));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo deshacer el registro.')));}
+    finally{if(mounted)setState(()=>_addingWater=false);}
+  }
+
   @override
   Widget build(BuildContext context) {
     // Dashboard refreshes daily totals at midnight even when this tile is
@@ -199,17 +216,17 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
               children: [
                 TextButton(
                   key: const ValueKey('home_hydration_quick_add'),
-                  onPressed: _addingWater ? null : () => _addWater(250),
-                  child: const Text('+250 ml'),
+                  onPressed: _addingWater ? null : () => _addWater(preferences.bottleMl),
+                  child: Text('+${preferences.bottleMl} ml'),
                 ),
                 PopupMenuButton<int>(
-                  tooltip: 'Más cantidades de agua',
+                  tooltip: 'Más cantidades y acciones de agua',
                   icon: Icon(Icons.more_horiz, color: colors.textSecondary),
                   enabled: !_addingWater,
-                  onSelected: _addWater,
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 500, child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Añadir 500 ml')),
-                    PopupMenuItem(value: 750, child: AppMenuLabel(icon: Icons.water_drop_outlined, label: 'Añadir 750 ml')),
+                  onSelected: (value){if(value==0){if(hydration.canUndoLast)_undo(hydration.dateString,hydration.lastRegistrationId!,hydration.lastRegistrationMl,hydration.lastRegistrationDuringWorkout);}else{_addWater(value);}},
+                  itemBuilder: (_) => [
+                    for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'Añadir $amount ml')),
+                    if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer último registro')),
                   ],
                 ),
               ],
@@ -222,6 +239,7 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
                 _addButton('+250 ml', 250),
                 _addButton('+500 ml', 500),
                 _addButton('+750 ml', 750),
+                if(hydration.canUndoLast)TextButton.icon(onPressed:_addingWater?null:()=>_undo(hydration.dateString,hydration.lastRegistrationId!,hydration.lastRegistrationMl,hydration.lastRegistrationDuringWorkout),icon:const Icon(Icons.undo),label:const Text('Deshacer último registro')),
               ],
             ),
         ],

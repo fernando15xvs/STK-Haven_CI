@@ -161,7 +161,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
     );
     final allPRs = prRepo.getAllPRs()
       ..sort((a, b) => b.achievedAt.compareTo(a.achievedAt));
-    final recentPR = allPRs.isNotEmpty ? allPRs.first : null;
+    final now=DateTime.now();
+    final recentPR = allPRs.where((pr)=>HomeDashboardSessionPolicy.isRecentNews(pr.achievedAt,now)).firstOrNull;
 
     return Scaffold(
       backgroundColor: AppColors.of(context).background,
@@ -192,30 +193,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
               ),
             ],
             SizedBox(height: AppUiTokens.of(context).sectionGap),
-            Text(
-              'RECUPERACIÓN',
-              style: AppTypography.labelLarge.copyWith(
-                color: AppColors.of(context).textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            RecoveryCheckInCard(
-              compact: true,
-              trainingContext: activeWorkout.isActive
-                  ? RecoveryCheckInTiming.active
-                  : completedToday != null
-                      ? RecoveryCheckInTiming.completed
-                      : RecoveryCheckInTiming.planned,
-            ),
-            if (homePreferences?.showSleepOnHome ?? true) ...[
-              const SizedBox(height: AppSpacing.sm),
-              HomeSleepCard(now: _observedAt),
-            ],
-            SizedBox(height: AppUiTokens.of(context).sectionGap),
             Row(
               children: [
                 Expanded(child:Text(
-                  'BIENESTAR',
+                  'RECUPERACIÓN',
                   style:AppTypography.labelLarge.copyWith(
                     color:AppColors.of(context).textSecondary),
                 )),
@@ -232,14 +213,27 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                       builder:(_)=>const NutritionIntelligencePageMobile(),
                     ),
                   ),
-                  icon:const Icon(Icons.restaurant_menu_outlined,size:18),
-                  label:const Text('Nutrición'),
+                  icon:const Icon(Icons.favorite_outline_rounded,size:18),
+                  label:const Text('Bienestar'),
                 ),
               ],
             ),
-            // The nutrition action already supplies 48dp of header height.
-            // Align its visual baseline without adding a second full gap.
             const SizedBox(height: AppSpacing.xxs),
+            RecoveryCheckInCard(
+              compact: true,
+              trainingContext: activeWorkout.isActive
+                  ? RecoveryCheckInTiming.active
+                  : completedToday != null
+                      ? RecoveryCheckInTiming.completed
+                      : RecoveryCheckInTiming.planned,
+            ),
+            if (homePreferences?.showSleepOnHome ?? true) ...[
+              SizedBox(height: AppUiTokens.of(context).itemGap),
+              HomeSleepCard(now: _observedAt),
+            ],
+            SizedBox(height: AppUiTokens.of(context).sectionGap),
+            Text('AGUA Y PASOS',style:AppTypography.labelLarge.copyWith(color:AppColors.of(context).textSecondary)),
+            SizedBox(height:AppUiTokens.of(context).itemGap),
             HomeWellnessLayout(
               hydration: HydrationWidget(
                 compact: true,

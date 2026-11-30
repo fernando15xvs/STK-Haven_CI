@@ -385,10 +385,10 @@ abstract class _NutritionPageStateBase
         },
         child: MobileKeyboardScope(visible:MobileKeyboard.isVisible(context),child: Scaffold(
         appBar: AppBar(
-          title: Text(_showMobileHistory ? 'Alimentación' : _showManualMeal ? 'Registro manual' : _showMobileFood ? 'Registrar comida' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : _showMobileReview ? 'Revisión nutricional' : 'Nutrición'),
+          title: Text(_showMobileHistory ? 'Alimentación' : _showManualMeal ? 'Registro manual' : _showMobileFood ? 'Registrar comida' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : _showMobileReview ? 'Revisión nutricional' : 'Bienestar'),
           leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview || _showMobileReview)
               ? IconButton(
-                  tooltip: _mobileMacroGuide != null && _showMobilePlanner ? 'Volver a Mi plan' : 'Volver a Nutrición',
+                  tooltip: _mobileMacroGuide != null && _showMobilePlanner ? 'Volver a Mi plan' : 'Volver a Bienestar',
                   onPressed: _savingMeal ? null : () => setState(_closeMobileSubview),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
@@ -430,6 +430,8 @@ abstract class _NutritionPageStateBase
                 : _showMobileReview && hasAdultAccess
                 ? [_buildMobileFollowUp(colors, detailed:true)]
                 : [
+                    Text('Nutrición',style:Theme.of(context).textTheme.titleLarge),
+                    SizedBox(height:AppUiTokens.of(context).itemGap),
                     if (hasAdultAccess)
                       _buildMobileAdultPlan(colors, goalSelector)
                     else ...[
@@ -450,12 +452,13 @@ abstract class _NutritionPageStateBase
                     SizedBox(height: AppUiTokens.of(context).itemGap),
                     _buildMobileDailyIntake(colors),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
-                    _buildMobileWellness(colors, hasAdultAccess),
-                    SizedBox(height: AppUiTokens.of(context).sectionGap),
                     if (hasAdultAccess && _activePlan!=null) ...[
                       _buildMobileFollowUp(colors),
                       SizedBox(height: AppUiTokens.of(context).sectionGap),
                     ],
+                    const WellbeingRecoveryLinks(),
+                    SizedBox(height: AppUiTokens.of(context).sectionGap),
+                    _buildMobileWellness(colors, hasAdultAccess),
                   ],
           )),
           const KeyboardFieldNavigation(useActiveGroup:true,androidFallback:true),

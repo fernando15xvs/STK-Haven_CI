@@ -48,6 +48,13 @@ void main() {
     expect(restored.reminderCadence, StepReminderCadence.balanced);
   });
 
+  test('unsynced zero is unknown but measured zero remains a reading',(){
+    const unknown=DailyStepsState(dateString:'2026-11-30');
+    expect(unknown.hasReading,isFalse);
+    expect(unknown.copyWith(deviceSynced:true).hasReading,isTrue);
+    expect(unknown.copyWith(steps:1234).hasReading,isTrue);
+  });
+
   test('daily steps state survives json round-trip', () {
     final now = DateTime(2026, 9, 27, 9, 30);
     final original = DailyStepsState(

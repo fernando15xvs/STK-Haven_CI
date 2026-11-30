@@ -23,6 +23,13 @@ class HomeDashboardSessionPolicy {
     return latest;
   }
 
+  /// Novedades are a rolling 30 calendar-day window; future records are invalid.
+  static bool isRecentNews(DateTime achievedAt,DateTime now) {
+    final day=now.toLocal();
+    final start=DateTime(day.year,day.month,day.day-29);
+    return !achievedAt.isAfter(now)&&!achievedAt.toLocal().isBefore(start);
+  }
+
   /// Count fully completed effective sessions in this legacy program only.
   /// Partial, warm-up-only, foreign and pre-start snapshots never qualify.
   static int completedProgramSessions({

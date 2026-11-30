@@ -31,15 +31,23 @@ class HydrationNotifier extends Notifier<HydrationState> {
     }
   }
 
-  Future<void> addWater(int amountMl, {bool duringWorkout = false, String? registrationId}) {
-    final date = _getTodayString();
+  Future<void> addWater(int amountMl, {bool duringWorkout = false, String? registrationId}) async {
+    await _mutate(_getTodayString(),(previous)=>previous.register(amountMl,duringWorkout:duringWorkout,registrationId:registrationId));
+  }
+
+  Future<bool> undoLast(String date,String id) =>
+    _mutate(date,(previous)=>date==_getTodayString()?previous.undoLast(id):previous);
+
+  Future<bool> _mutate(String date,HydrationState Function(HydrationState) change) {
     final repository = _repository;
     final task = _pending.then((_) async {
+      if(!ref.mounted||!identical(_repository,repository))return false;
       final previous = repository.getHydrationForDate(date);
-      final updated = previous.register(amountMl, duringWorkout: duringWorkout, registrationId: registrationId);
-      if (identical(updated, previous)) return;
+      final updated = change(previous);
+      if (identical(updated, previous)) return false;
       await repository.saveHydration(updated);
       if (ref.mounted && _getTodayString() == date && identical(_repository, repository)) state = updated;
+      return true;
     });
     _pending = task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return task;

@@ -8,7 +8,7 @@ void main() {
     ).readAsStringSync();
     expect(dashboard.split('HomeWellnessLayout(').length-1,1);
     expect(dashboard.split("ValueKey('home_open_nutrition_plan')").length-1,1);
-    expect(dashboard,contains("label:const Text('Nutrición')"));
+    expect(dashboard,contains("label:const Text('Bienestar')"));
     expect(dashboard,contains('const NutritionIntelligencePageMobile()'));
     expect(dashboard.indexOf("ValueKey('home_open_nutrition_plan')"),
       lessThan(dashboard.indexOf('HomeWellnessLayout(')));

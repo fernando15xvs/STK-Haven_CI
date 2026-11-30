@@ -11,6 +11,17 @@ Future<void> recordHydration(WidgetRef ref, int ml, {bool duringWorkout = false}
   final notifier = ref.read(hydrationProvider.notifier);
   await notifier.addWater(ml, duringWorkout: duringWorkout, registrationId: const Uuid().v4());
   if (!context.mounted) return;
+  await _syncHydrationReminder(ref);
+}
+
+Future<bool> undoHydration(WidgetRef ref,String date,String id) async {
+  final context=ref.context;
+  final changed=await ref.read(hydrationProvider.notifier).undoLast(date,id);
+  if(changed&&context.mounted)await _syncHydrationReminder(ref);
+  return changed;
+}
+
+Future<void> _syncHydrationReminder(WidgetRef ref) async {
   final water = ref.read(hydrationProvider);
   final preferences = ref.read(hydrationPreferencesProvider);
   try {

@@ -22,6 +22,25 @@ void main() {
     expect(restored.register(500,registrationId:'home').waterMl,3000);
     expect(restored.register(10000,duringWorkout:true).waterMl,9999);
   });
+  test('undo is exact, persisted and does not allow duplicate replay',(){
+    final old=HydrationState.fromJson({'dateString':'2026-11-29','waterMl':500});
+    final gym=old.register(2000,duringWorkout:true,registrationId:'gym');
+    final home=gym.register(750,registrationId:'home');
+    expect(home.undoLast('gym'),same(home));
+    final restored=HydrationState.fromJson(home.toJson());
+    expect(restored.canUndoLast,isTrue);
+    final undone=restored.undoLast('home');
+    expect(undone.waterMl,2500);
+    expect(undone.workoutMl,2000);
+    expect(undone.canUndoLast,isFalse);
+    expect(undone.register(750,registrationId:'home'),same(undone));
+    expect(undone.undoLast('home'),same(undone));
+    final gymUndone=gym.undoLast('gym');
+    expect(gymUndone.waterMl,500);
+    expect(gymUndone.workoutMl,0);
+    expect(old.canUndoLast,isFalse);
+    expect(old.register(-250),same(old));
+  });
   test('legacy wellness preferences preserve custom targets and default bottle', () {
     final water=HydrationPreferences.fromJson({'targetMl':3200});
     final steps=StepGoalPreferences.fromJson({'targetSteps':10000});
@@ -50,6 +69,14 @@ void main() {
       expect(state.workoutMl,2000);
       expect(repo.getHydrationForDate(state.dateString).outsideWorkoutMl,500);
       expect(repo.getHydrationForDate('1900-01-01').waterMl,0);
+      expect(await notifier.undoLast('1900-01-01','gym'),isFalse);
+      expect(await notifier.undoLast(state.dateString,'home'),isFalse);
+      final results=await Future.wait([notifier.undoLast(state.dateString,'gym'),notifier.undoLast(state.dateString,'gym')]);
+      expect(results,[true,false]);
+      expect(repo.getHydrationForDate(state.dateString).waterMl,500);
+      expect(container.read(hydrationProvider).workoutMl,0);
+      await notifier.addWater(2000,duringWorkout:true,registrationId:'gym');
+      expect(container.read(hydrationProvider).waterMl,500);
     } finally { container.dispose(); await Hive.close(); await dir.delete(recursive:true); }
   });
 }

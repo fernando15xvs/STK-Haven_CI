@@ -19,6 +19,8 @@ import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'nutrition_wellness_settings.dart';
+import 'package:gym_tracker/features/home/presentation/widgets/recovery_history_sheet.dart';
+import 'package:gym_tracker/features/home/presentation/widgets/home_sleep_card.dart';
 
 class NutritionPlanOverview extends StatelessWidget {
   const NutritionPlanOverview({super.key,required this.plan,required this.goal,required this.onReview,required this.onMacros,this.goalHeader,this.showMacros=true});
@@ -46,22 +48,22 @@ class NutritionPlanOverview extends StatelessWidget {
           if (goalHeader != null) ...[goalHeader!, const Divider()],
           Row(children: [
             Icon(Icons.local_fire_department_outlined, color: colors.primary),
-            const SizedBox(width:8),
+            SizedBox(width:ui.itemGap),
             Expanded(child:Text('Plan energético',style:text.titleMedium?.copyWith(color:colors.onSurface))),
           ]),
-          const SizedBox(height:8),
+          SizedBox(height:ui.itemGap),
           Text(plan != null && active ? '${plan.estimate.targetLow}–${plan.estimate.targetHigh} kcal/día'
             : plan == null ? 'Configura tu plan'
             : plan.isPaused ? 'Plan en pausa' : 'Nuevo objetivo por confirmar',
             style:text.headlineSmall),
-          const SizedBox(height:4),
+          SizedBox(height:ui.itemGap/2),
           Text(plan != null && active ? 'Referencia guardada · ${DateFormat('dd/MM').format(plan.savedAt)}'
             : plan != null && !matches ? 'El plan anterior se conserva hasta que confirmes otro.'
             : 'Estimación orientativa, no prescripción.',
             style:text.bodySmall?.copyWith(color:colors.onSurface)),
           if (example != null) ...[
             SizedBox(height: ui.itemGap),
-            Wrap(spacing: 16, runSpacing: 8, children: [
+            Wrap(spacing:ui.sectionGap,runSpacing:ui.itemGap,children: [
               for (final item in [('Proteínas',example.proteinG),('Carbohidratos',example.carbsG),('Grasas',example.fatG)])
                 Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(item.$1, style: text.bodySmall), Text('${item.$2} g', style: text.titleMedium),
@@ -87,6 +89,26 @@ class NutritionPlanOverview extends StatelessWidget {
   }
 }
 
+/// Recovery records do not depend on permission to calculate nutrition.
+class WellbeingRecoveryLinks extends StatelessWidget {
+  const WellbeingRecoveryLinks({super.key});
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Recuperación',style:Theme.of(context).textTheme.titleLarge),
+      SizedBox(height:ui.itemGap),
+      ActionNavigationGroup(children:[
+        ActionNavigationTile(key:const ValueKey('wellbeing_recovery_history'),icon:Icons.favorite_outline_rounded,
+          title:'Recuperación',subtitle:'Check-ins y rendimiento',
+          onTap:()=>Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const RecoveryHistoryPage()))),
+        ActionNavigationTile(key:const ValueKey('wellbeing_sleep_history'),icon:Icons.bedtime_outlined,
+          title:'Sueño',subtitle:'Evolución, historial y ajustes',onTap:()=>showSleepHistoryPage(context)),
+      ]),
+    ]);
+  }
+}
+
 class NutritionWellnessOverview extends ConsumerWidget {
   const NutritionWellnessOverview({super.key,required this.intent,required this.adultAuthorized,required this.onHistory,
     this.sessionIsCurrent});
@@ -100,7 +122,7 @@ class NutritionWellnessOverview extends ConsumerWidget {
     final steps=ref.watch(stepGoalPreferencesProvider);
     final ui=AppUiTokens.of(context);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Mis recomendaciones',style:Theme.of(context).textTheme.titleLarge),
+      Text('Hidratación y actividad',style:Theme.of(context).textTheme.titleLarge),
       SizedBox(height:ui.itemGap),
       ActionNavigationGroup(children:[
         ActionNavigationTile(key:const ValueKey('nutrition_water_settings'),
