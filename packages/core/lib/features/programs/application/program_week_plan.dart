@@ -47,9 +47,7 @@ class ProgramWeekPlan {
 
   static ProgramWeekPlan calculate({required TrainingProgram program,
       required Iterable<Routine> routines, required DateTime now}) {
-    if (program.adaptation == null) {
-      return calculateBase(program: program, routines: routines, now: now);
-    }
+    // The base projection seeds the ledger; reads never persist it.
     final p = ProgramAdaptationPolicy.prepare(program, routines, now);
     final state = p.adaptation!;
     final completions = {for (final c in p.completions) c.workoutSessionId: c};
@@ -68,6 +66,7 @@ class ProgramWeekPlan {
           isPaused: state.routinePausedAt(o.routineId, now)),
     ];
     final next = ProgramAdaptationPolicy.nextOccurrence(p, routines, now);
+    final nextDate = next == null ? null : ProgramAdaptationPolicy.scheduledOpportunity(p, routines, next, now);
     final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
     final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
     final future = ProgramAdaptationPolicy.forecastNextWeek(p, routines, now);
@@ -77,8 +76,8 @@ class ProgramWeekPlan {
       nextSuggestion: next == null || completed >= target ? null : ProgramNextSuggestion(
         next.routineId, occurrenceId: next.id,
         date: p.scheduleMode == ProgramScheduleMode.flexible && next.notBefore == null &&
-            ProgramAdaptationPolicy.availableDate(p, routines, next, now) == ProgramAdaptationPolicy.day(now)
-          ? null : ProgramAdaptationPolicy.availableDate(p, routines, next, now)));
+            nextDate == ProgramAdaptationPolicy.day(now)
+          ? null : nextDate));
   }
 
   static ProgramWeekPlan calculateBase({required TrainingProgram program,
@@ -95,7 +94,8 @@ class ProgramWeekPlan {
         weekdays.isNotEmpty);
     final calendar = hasDates ? ProgramScheduleProjector.projectWeek(
         program: program, routines: routines, weekStart: start) : const <ProgramScheduledSession>[];
-    final opportunities = calendar.where((item) => !item.date.isBefore(today)).toList();
+    final usedDays = completed.map((c) => ProgramAdaptationPolicy.day(c.completedAt)).toSet();
+    final opportunities = calendar.where((item) => !item.date.isBefore(today) && !usedDays.contains(item.date)).toList();
     final slots = <ProgramWeekSlot>[];
     void add(String routine, {DateTime? date, ProgramCompletion? completion}) {
       slots.add(ProgramWeekSlot(id: '${program.id}:${start.toIso8601String()}:${slots.length}',

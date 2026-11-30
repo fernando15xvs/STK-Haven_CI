@@ -7,6 +7,7 @@ import 'package:core/features/programs/application/program_week_plan.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
+import 'package:core/features/workout/application/todays_workout_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -179,9 +180,10 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'swap'), child: const Text('Intercambiar sesión')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'recover'), child: const Text('Recuperar hoy y desplazar pendientes')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'omit'), child: const Text('Omitir sesión')),
-          if (!prepared.adaptation!.routinePausedAt(row.routineId, now) &&
+          if (TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) == null &&
+              !prepared.adaptation!.routinePausedAt(row.routineId, now) &&
               !ProgramWeekPlan.calculate(program: prepared, routines: ref.read(routineListProvider), now: now).goalReached &&
-              ProgramAdaptationPolicy.availableDate(prepared, ref.read(routineListProvider), row, now) == ProgramAdaptationPolicy.day(now))
+              ProgramAdaptationPolicy.scheduledOpportunity(prepared, ref.read(routineListProvider), row, now) == ProgramAdaptationPolicy.day(now))
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'start'), child: const Text('Entrenar esta sesión')),
         ],
       ]));
@@ -307,6 +309,10 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                     ),
                     const ActionSectionHeading('Disponibilidad'),
                     ActionNavigationGroup(children: [
+                      if (TodaysWorkoutStatus.latestCompletedToday(history, now) == null &&
+                          !plan.goalReached && !plan.isPaused &&
+                          plan.nextSuggestion != null && (plan.nextSuggestion!.date == null ||
+                            plan.nextSuggestion!.date == ProgramAdaptationPolicy.day(now)))
                       ActionNavigationTile(icon: Icons.event_busy_outlined, title: 'No puedo entrenar hoy',
                         subtitle: 'Conservar las sesiones; no es una omisión',
                         onTap:_busy?null:()=>_apply('Descansar hoy','La sesión quedará pendiente. En modo fijo podrás recuperarla explícitamente.',

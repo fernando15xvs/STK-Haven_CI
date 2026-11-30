@@ -13,6 +13,20 @@ class WorkoutRepository {
     await _box.put(session.id, _toHive(session));
   }
 
+  /// Only change the note on the latest stored session.
+  Future<bool> updateSessionNote(String id, String note) async {
+    final stored = _box.get(id);
+    if (stored == null) return false;
+    await _box.put(id, HiveWorkoutSession(
+      id: stored.id, routineId: stored.routineId,
+      startedAt: stored.startedAt, finishedAt: stored.finishedAt,
+      exercises: stored.exercises, durationSeconds: stored.durationSeconds,
+      notes: note.trim(), routineNameSnapshot: stored.routineNameSnapshot,
+      currentRestEndsAt: stored.currentRestEndsAt,
+    ));
+    return true;
+  }
+
   List<WorkoutSession> getAllSessions() {
     return _box.values.map(_fromHive).toList();
   }

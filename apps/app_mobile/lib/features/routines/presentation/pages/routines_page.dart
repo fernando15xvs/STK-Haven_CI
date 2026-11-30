@@ -105,6 +105,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       hasProgram: activeProgram != null, programPaused: plan?.isPaused ?? false,
       goalReached: plan?.goalReached ?? false,
     );
+    final ui = AppUiTokens.of(context);
     final featuredRoutineId = day.featuredRoutineId;
     final eligibleRoutines = routines
         .where((routine) => routine.id != featuredRoutineId)
@@ -128,10 +129,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       body: SafeArea(
         bottom: false,
         child: ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                AppUiTokens.of(context).pageHorizontalPadding, AppSpacing.sm,
-                AppUiTokens.of(context).pageHorizontalPadding, AppSpacing.xxl,
-              ),
+              padding: ui.pageInsets(top: AppSpacing.sm, bottom: ui.sectionGap),
               itemCount: 1 +
                   (routines.isEmpty
                       ? 1
@@ -147,11 +145,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         musclesFor: musclesFor,
                         decision: day,
                         routineMenu: (routine) => _routineMenu(context, ref, routine),
+                        completedRoutineMenu: (routine) => _routineMenu(context, ref, routine, completed: true),
                       ),
-                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(height: ui.itemGap),
                       _ProgramOrganizerCard(routines: routines,
                         onPlanning: () => _showWeeklyPlan(context, ref, routines)),
-                      const SizedBox(height: AppSpacing.sm),
+                      SizedBox(height: ui.itemGap),
                       LayoutBuilder(builder: (context, constraints) {
                         final links = [
                           _TrainingQuickLink(
@@ -182,7 +181,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                                 children: [for(final link in links) Expanded(child:link)]),
                         );
                       }),
-                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(height: ui.sectionGap),
                       Row(
                         children: [
                           Expanded(
@@ -196,7 +195,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                             ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.sm),
+                      SizedBox(height: ui.itemGap),
                     ],
                   );
                 }
@@ -208,7 +207,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                 final routine = eligibleRoutines[index - 1];
                 final muscleGroups = musclesFor(routine);
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  padding: EdgeInsets.only(bottom: ui.itemGap),
                   child: _RoutineCard(
                     key: ValueKey('train_routine_${routine.id}'),
                     routine: routine,
@@ -250,7 +249,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     }
   }
 
-  Widget _routineMenu(BuildContext context, WidgetRef ref, Routine routine) {
+  Widget _routineMenu(BuildContext context, WidgetRef ref, Routine routine, {bool completed = false}) {
     PopupMenuItem<String> item(String value, String label, IconData icon,
         {bool destructive = false}) => PopupMenuItem<String>(
       value: value,
@@ -272,13 +271,15 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
               builder: (_) => CreateRoutinePage(editingRoutine: routine)));
             break;
           case 'notes': _editRoutineNotes(context, ref, routine); break;
+          case 'independent': _startRoutine(context, ref, routine, const TrainingDayDecision(TrainingDayKind.completed)); break;
           case 'duplicate': _duplicateRoutine(context, ref, routine); break;
           case 'delete': _confirmDelete(context, ref, routine); break;
         }
       },
       itemBuilder: (_) => [
-        item('edit', 'Editar', Icons.edit_outlined),
-        item('notes', 'Nota', Icons.sticky_note_2_outlined),
+        item('edit', completed ? 'Editar rutina' : 'Editar', Icons.edit_outlined),
+        item('notes', completed ? 'Nota de rutina' : 'Nota', Icons.sticky_note_2_outlined),
+        if (completed) item('independent', 'Entrenar de forma independiente', Icons.play_circle_outline),
         item('duplicate', 'Duplicar', Icons.copy_outlined),
         const PopupMenuDivider(height: 1),
         item('delete', 'Eliminar', Icons.delete_outline, destructive: true),
@@ -729,7 +730,6 @@ class _ProgramOrganizerCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(activeTrainingProgramProvider);
-    final programs = ref.watch(trainingProgramListProvider);
     final history = ref.watch(workoutHistoryProvider);
     final now = ref.watch(trainingDayClockProvider);
     final plan = active == null ? null : ProgramRotationCoordinator.reconcile(active, history);
@@ -749,8 +749,7 @@ class _ProgramOrganizerCard extends ConsumerWidget {
           Icon(Icons.layers_outlined, color: colors.primary, size: 24),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(plan == null ? (programs.any((p) => !p.isTemplate)
-                ? 'Programa pausado' : 'Sin programa activo') : 'Programa ${plan.name}',
+            Text(plan == null ? 'Sin programa activo' : 'Programa ${plan.name}',
                 style: AppTypography.headlineSmall),
             Text(plan == null ? 'Tus rutinas siguen disponibles.'
                 : '$mode · ${plan.scheduleMode == ProgramScheduleMode.fixed ? '' : plan.repeatsWeekly ? 'Semanal · ' : 'Rotativo · '}${insights!.targetSessionsPerWeek} sesiones/sem',

@@ -11,6 +11,7 @@ import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
+import 'package:core/features/workout/application/todays_workout_status.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
@@ -267,6 +268,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     if (active == null) return null;
     final id = const Uuid().v4();
     await adaptActive((p, routines, now) {
+      if (!independent && TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null) {
+        throw StateError('Ya entrenaste hoy. La próxima sesión queda pendiente.');
+      }
       final prepared = ProgramAdaptationPolicy.prepare(p, routines, now);
       return ProgramAdaptationPolicy.bind(prepared, routines, id, routineId, now,
         slotId: occurrenceId, independent: independent);

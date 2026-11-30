@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/routines/application/routine_card_evidence.dart';
 import 'package:gym_tracker/features/workout/application/workout_launcher.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_page.dart';
@@ -72,6 +73,7 @@ class NextTrainingSessionHero extends ConsumerStatefulWidget {
     required this.musclesFor,
     this.decision,
     this.routineMenu,
+    this.completedRoutineMenu,
   });
 
   final List<Routine> routines;
@@ -79,6 +81,7 @@ class NextTrainingSessionHero extends ConsumerStatefulWidget {
   final List<String> Function(Routine routine) musclesFor;
   final TrainingDayDecision? decision;
   final Widget Function(Routine routine)? routineMenu;
+  final Widget Function(Routine routine)? completedRoutineMenu;
 
   @override
   ConsumerState<NextTrainingSessionHero> createState() =>
@@ -88,6 +91,7 @@ class NextTrainingSessionHero extends ConsumerStatefulWidget {
 class _NextTrainingSessionHeroState
     extends ConsumerState<NextTrainingSessionHero> {
   bool _opening = false;
+  bool _editingNote = false;
 
   Future<void> _open(Routine? routine) async {
     if (_opening) return;
@@ -106,33 +110,48 @@ class _NextTrainingSessionHeroState
   }
 
   Future<void> _editNotes(WorkoutSession session) async {
-    final controller = TextEditingController(text: session.notes);
+    if (_editingNote) return;
+    setState(() => _editingNote = true);
+    var draft = session.notes;
     try {
-      final value = await showDialog<String>(
+      await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Editar nota del entrenamiento'),
-          content: TextField(controller: controller, maxLines: 4, maxLength: 1000),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-                child: const Text('Guardar')),
-          ],
-        ),
+        barrierDismissible: false,
+        builder: (ctx) {
+          var saving = false;
+          String? error;
+          return StatefulBuilder(builder: (ctx, refresh) => PopScope(
+            canPop: !saving,
+            child: AlertDialog(
+              scrollable: true,
+              title: const Text('Editar nota del entrenamiento'),
+              content: TextFormField(initialValue: draft, maxLines: 4, maxLength: 1000,
+                enabled: !saving, onChanged: (value) => draft = value,
+                decoration: InputDecoration(labelText: 'Nota de sesión', errorText: error)),
+              actions: [
+                TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancelar')),
+                FilledButton(onPressed: saving ? null : () async {
+                  refresh(() { saving = true; error = null; });
+                  try {
+                    final saved = await ref.read(workoutRepositoryProvider).updateSessionNote(session.id, draft);
+                    if (!ctx.mounted) return;
+                    if (!saved) {
+                      refresh(() { saving = false; error = 'El entrenamiento ya no existe.'; });
+                      return;
+                    }
+                    if (mounted) ref.read(workoutHistoryProvider.notifier).refresh();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  } catch (_) {
+                    if (ctx.mounted) refresh(() { saving = false; error = 'No se pudo guardar. Reintenta.'; });
+                  }
+                }, child: Text(saving ? 'Guardando…' : 'Guardar')),
+              ],
+            ),
+          ));
+        },
       );
-      if (value == null || !mounted) return;
-      await ref.read(workoutRepositoryProvider).saveWorkoutSession(
-        WorkoutSession(
-          id: session.id, routineId: session.routineId,
-          routineNameSnapshot: session.routineNameSnapshot,
-          startedAt: session.startedAt, finishedAt: session.finishedAt,
-          exercises: session.exercises, durationSeconds: session.durationSeconds,
-          notes: value, currentRestEndsAt: session.currentRestEndsAt,
-        ),
-      );
-      if (mounted) ref.read(workoutHistoryProvider.notifier).refresh();
     } finally {
-      controller.dispose();
+      if (mounted) setState(() => _editingNote = false);
     }
   }
 
@@ -174,9 +193,8 @@ class _NextTrainingSessionHeroState
     final rest = day.kind == TrainingDayKind.rest;
     final running = day.kind == TrainingDayKind.active;
     final session = day.session;
-    final tint = completed ? colors.success : rest ? colors.textSecondary : colors.primary;
-    final background = completed ? colors.success.withValues(alpha: 0.10)
-        : rest ? colors.surface : colors.primaryFaded;
+    final tint = rest ? colors.textSecondary : colors.primary;
+    final background = rest ? colors.surface : colors.primaryFaded;
     final stale = running && session != null &&
         UnfinishedWorkoutReminderPolicy.isStale(
           ref.watch(activeWorkoutLastActivityProvider) ?? session.startedAt, now);
@@ -198,7 +216,9 @@ class _NextTrainingSessionHeroState
     for (final item in widget.routines) {
       if (item.id == day.featuredRoutineId) { managed = item; break; }
     }
-    final menu = managed == null || rest || running ? null : widget.routineMenu?.call(managed);
+    final menu = managed == null || rest || running ? null : completed
+        ? (widget.completedRoutineMenu ?? widget.routineMenu)?.call(managed)
+        : widget.routineMenu?.call(managed);
     final action = day.allowsSuggestedStart
         ? IconButton(
             key: const ValueKey('train_start_next_session'),
@@ -231,14 +251,14 @@ class _NextTrainingSessionHeroState
     if (completed && session != null) {
       items.add(FilledButton(
         key: const ValueKey('train_view_completed'),
-        style: FilledButton.styleFrom(backgroundColor: tint,
-            foregroundColor: ThemeData.estimateBrightnessForColor(tint) == Brightness.dark
-                ? Colors.white : Colors.black),
+        style: AdaptiveActionRow.filledStyle(context),
         onPressed: () => RecentWorkoutDetails.show(context, session, ref.read(settingsProvider).weightUnit),
         child: const Text('Ver entrenamiento')));
-      items.add(OutlinedButton.icon(
-        onPressed: () => _editNotes(session), icon: const Icon(Icons.edit_outlined),
-        label: const Text('Editar nota')));
+      items.add(OutlinedButton(
+        key: const ValueKey('train_edit_session_note'),
+        style: AdaptiveActionRow.outlinedStyle(context),
+        onPressed: _editingNote ? null : () => _editNotes(session),
+        child: const Text('Editar nota')));
     }
 
     final recovery = day.allowsSuggestedStart && routine != null
@@ -268,8 +288,7 @@ class _NextTrainingSessionHeroState
                 borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius)),
               child: Icon(rest ? Icons.nightlight_round : completed
                   ? Icons.check_rounded : Icons.fitness_center_rounded,
-                color: rest ? tint : ThemeData.estimateBrightnessForColor(tint) == Brightness.dark
-                    ? Colors.white : Colors.black),
+                color: rest ? tint : colors.onPrimary),
             );
             final labels = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: AppTypography.labelMedium.copyWith(color: tint)),
@@ -314,8 +333,11 @@ class _NextTrainingSessionHeroState
           ],
           if (items.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
-            Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center, children: items),
+            if (completed)
+              AdaptiveActionRow(children: items, weights: const [3, 2])
+            else
+              Wrap(spacing: ui.itemGap, runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center, children: items),
           ],
           if (recovery != null && recovery.needsReview) ...[
             const SizedBox(height: AppSpacing.sm),

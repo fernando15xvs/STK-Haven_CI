@@ -107,7 +107,7 @@ class WorkoutLauncher {
     final completedToday = TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null;
     final scheduledDate = programSession?.scheduledDate;
     final future = scheduledDate != null && TrainingDayDecision.localDay(scheduledDate).isAfter(TrainingDayDecision.localDay(now));
-    if (!independent && currentProgram != null && (occurrenceId == null && (completedToday || programSession == null || future))) {
+    if (!independent && currentProgram != null && (completedToday || (occurrenceId == null && (programSession == null || future)))) {
       final proceed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
         title: Text(completedToday ? 'Ya entrenaste hoy' : 'No hay sesión disponible hoy'),
         content: const Text('Puedes realizar un entrenamiento independiente sin avanzar el programa.'),

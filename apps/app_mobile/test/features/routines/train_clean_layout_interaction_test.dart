@@ -375,6 +375,7 @@ void main() {
     await _pumpTrain(tester, completed: true);
     expect(find.text('FINALIZADO HOY'), findsOneWidget);
     expect(find.byKey(const ValueKey('train_view_completed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('train_edit_session_note')), findsOneWidget);
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
     expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
     expect(tester.takeException(), isNull);

@@ -146,9 +146,11 @@ class ProgramAdaptationPolicy {
     if (fixed && occurrence.notBefore == null && occurrence.date != null &&
         occurrence.date!.isBefore(day(now))) return null;
     final pauses = program.adaptation!.pauses;
+    final usedDays = program.completions.where((c) => !c.completedAt.isAfter(now))
+        .map((c) => day(c.completedAt)).toSet();
     for (var i = 0; i < 370; i++) {
       if (fixed && lower != null && candidate != day(lower)) return null;
-      if (program.adaptation!.unavailableDays.contains(candidate)) {
+      if (usedDays.contains(candidate) || program.adaptation!.unavailableDays.contains(candidate)) {
         candidate = TrainingProgram.shiftCalendarDays(candidate, 1);
         continue;
       }
@@ -196,25 +198,16 @@ class ProgramAdaptationPolicy {
   }
 
   static Set<String> _forecastRemainingIds(TrainingProgram p, Iterable<Routine> routines, DateTime now) {
-    final state = p.adaptation!;
-    final end = TrainingProgram.shiftCalendarDays(state.week,7);
-    final projected = p.scheduleMode == ProgramScheduleMode.continuous || state.unavailableDays.isNotEmpty
-        ? projectedDates(p,routines,now) : null;
-    final result = <String>{};
     final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p,routines);
     final completed = p.completionsInLocalWeek(now).where((c)=>!c.completedAt.isAfter(now)).length;
-    for(final o in current(p).where(_pending)) {
-      if(result.length>=target-completed) break;
-      if(!p.routineIds.contains(o.routineId))continue;
-      final date=projected==null?availableDate(p,routines,o,now):projected[o.id];
-      if(date!=null&&date.isBefore(end))result.add(o.id);
-    }
-    return result;
+    final remaining = (target - completed).clamp(0, target).toInt();
+    return projectedDates(p, routines, now).keys.take(remaining).toSet();
   }
 
   static List<String> forecastRemainingThisWeek(TrainingProgram p, Iterable<Routine> routines, DateTime now) {
     final ids=_forecastRemainingIds(p,routines,now);
-    return [for(final o in current(p)) if(ids.contains(o.id)) o.routineId];
+    final byId = {for (final o in current(p)) o.id: o.routineId};
+    return [for (final id in ids) if (byId.containsKey(id)) byId[id]!];
   }
 
   /// Assign at most one opportunity per day for the continuous forecast.
@@ -240,6 +233,18 @@ class ProgramAdaptationPolicy {
     return result;
   }
 
+  /// Dated occurrences use the same opportunity as the calendar.
+  /// Only rolling debt may extend beyond this week.
+  static DateTime? scheduledOpportunity(TrainingProgram program,
+      Iterable<Routine> routines, PlanOccurrence occurrence, DateTime now) {
+    final date = availableDate(program, routines, occurrence, now);
+    if (date == null || program.scheduleMode == ProgramScheduleMode.flexible) return date;
+    final projected = projectedDates(program, routines, now)[occurrence.id];
+    if (projected != null) return projected;
+    final end = TrainingProgram.shiftCalendarDays(program.adaptation!.week, 7);
+    return !date.isBefore(end) ? date : null;
+  }
+
   static PlanOccurrence? nextOccurrence(TrainingProgram program, Iterable<Routine> routines, DateTime now) {
     if (program.adaptation!.programPausedAt(now)) return null;
     final candidates = current(program).where((o) => _pending(o) &&
@@ -249,7 +254,7 @@ class ProgramAdaptationPolicy {
     PlanOccurrence? result;
     DateTime? earliest;
     for (final occurrence in candidates) {
-      final date = availableDate(program, routines, occurrence, now);
+      final date = scheduledOpportunity(program, routines, occurrence, now);
       if (date == null) continue;
       if (earliest == null || date.isBefore(earliest)) {
         earliest = date;
@@ -425,7 +430,7 @@ class ProgramAdaptationPolicy {
           state.bindings.containsValue(selected.id)) {
         throw StateError('Adapta la planificación o inicia una sesión independiente.');
       }
-      final date = availableDate(p, routines, selected, now);
+      final date = scheduledOpportunity(p, routines, selected, now);
       if (date == null || date.isAfter(day(now))) {
         throw StateError('La sesión todavía no está disponible.');
       }

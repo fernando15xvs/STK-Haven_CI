@@ -286,4 +286,37 @@ void main() {
     expect(slots(nextWeekly).map((o) => o.routineId), ['A','B','C','D','A']);
     expect(slots(nextWeekly).first.id, isNot(slots(weekly).first.id));
   });
+
+  test('completed day is excluded from calendar, suggestion and explicit binding', () {
+    final day = DateTime(2026,11,23,18);
+    final p = ProgramAdaptationPolicy.prepare(plan(mode: ProgramScheduleMode.continuous)
+      .recordCompletion(workoutSessionId:'done', routineId:'A', completedAt: day),
+      const [], day);
+    final week = view(p, day);
+    final next = week.nextSuggestion!;
+    expect(next.date, DateTime(2026,11,24));
+    expect(week.slots.singleWhere((s) => s.id == next.occurrenceId).date, next.date);
+    expect(() => ProgramAdaptationPolicy.bind(p, const [], 'second', next.routineId,
+      day, slotId: next.occurrenceId), throwsStateError);
+    final independent = ProgramAdaptationPolicy.bind(p, const [], 'free', next.routineId,
+      day, independent: true);
+    expect(independent.adaptation!.bindings['free'], '');
+    expect(independent.completions, p.completions);
+  });
+
+  test('exchanges recalculate retained positions in next-week forecast', () {
+    final thursday = DateTime(2026,11,26,9);
+    final p = ProgramAdaptationPolicy.prepare(plan(mode: ProgramScheduleMode.continuous)
+      .copyWith(trainingWeekdays:{1,2,4,5,6}), const [], thursday);
+    final rows = slots(p);
+    final before = view(p, thursday).nextWeekRoutineIds;
+    final exchanged = ProgramAdaptationPolicy.exchange(p, const [], rows[0].id, rows[3].id, thursday);
+    final after = view(exchanged, thursday).nextWeekRoutineIds;
+    expect(before.first, 'D');
+    expect(after.first, 'A');
+    expect(exchanged.routineIds, p.routineIds);
+    expect(exchanged.completions, p.completions);
+    expect(TrainingProgram.fromJson(exchanged.toJson()).adaptation!.nextUnallocatedRotationIndex,
+      p.adaptation!.nextUnallocatedRotationIndex);
+  });
 }
