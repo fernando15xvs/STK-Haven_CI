@@ -13,14 +13,17 @@ class _SweatLossDialog extends StatefulWidget {
 }
 class _SweatLossDialogState extends State<_SweatLossDialog> {
   final fields = List.generate(5, (_) => TextEditingController());
+  final nodes=List.generate(5,(_)=>FocusNode());
   double? rate;
   bool calculated = false;
   @override
   void dispose() {
     for (final field in fields) { field.dispose(); }
+    for(final node in nodes){node.dispose();}
     super.dispose();
   }
   void _calculate() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final values = fields.take(4).map((e) => NumericInput.parseDecimal(e.text)).toList();
     final minutes = NumericInput.parseInteger(fields[4].text);
     setState(() {
@@ -38,7 +41,7 @@ class _SweatLossDialogState extends State<_SweatLossDialog> {
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Usa mediciones de la misma sesión, con condiciones de pesaje similares. No se guardan ni modifican tus Medidas.'),
         for (var i=0;i<fields.length;i++) Padding(padding: const EdgeInsets.only(top: 12), child: TextField(
-          controller: fields[i], keyboardType: TextInputType.numberWithOptions(decimal: i!=4),
+          controller: fields[i], focusNode:nodes[i], onSubmitted:(_)=>KeyboardFieldNavigation.next(nodes[i],nodes), keyboardType: TextInputType.numberWithOptions(decimal: i!=4),
           inputFormatters: [NumericDraftFormatter(integer: i==4)],
           textInputAction: i==4?TextInputAction.done:TextInputAction.next,
           decoration: InputDecoration(labelText: labels[i]),
@@ -49,8 +52,13 @@ class _SweatLossDialogState extends State<_SweatLossDialog> {
         const SizedBox(height:8),
         const Text('Evita beber más de lo que pierdes. Las pérdidas cambian según la sesión, el clima y la intensidad.'),
       ]), actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
-        FilledButton(onPressed: _calculate, child: const Text('Estimar')),
+        Column(mainAxisSize:MainAxisSize.min,children:[
+          KeyboardFieldNavigation(fields:nodes,androidFallback:true),
+          Wrap(alignment:WrapAlignment.end,spacing:8,children:[
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+            FilledButton(onPressed: _calculate, child: const Text('Estimar')),
+          ]),
+        ]),
       ]);
   }
 }

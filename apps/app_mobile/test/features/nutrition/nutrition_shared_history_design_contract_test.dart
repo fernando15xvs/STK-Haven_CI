@@ -8,11 +8,12 @@ void main(){
     final summary=File('lib/features/progress/presentation/widgets/body_measurement_summary.dart').readAsStringSync();
     expect(overview,contains('PremiumCard('));
     expect(overview,isNot(contains('color: colors.primaryContainer')));
-    expect(overview,contains('NutritionDailyContext.recordedTrainingToday('));
-    expect(overview,contains('LatestBodyMeasurements.fromRecords(records,asOf:now)'));
-    expect(overview,contains('NutritionWeightTrend.fromRecords(records,asOf:now)'));
-    expect(overview,contains('FitnessFormatter.formatMeasuredWeight('));
-    expect(overview,contains('FitnessFormatter.formatWeightChange('));
+    final review=File('../../packages/core/lib/features/nutrition/application/nutrition_review_policy.dart').readAsStringSync();
+    expect(overview,contains('NutritionReview.evaluate('));
+    expect(review,contains('LatestBodyMeasurements.fromRecords(records,asOf:now)'));
+    expect(review,contains('NutritionDailyContext.weightReview('));
+    expect(overview,isNot(contains('FitnessFormatter.formatMeasuredWeight(')));
+    expect(overview,isNot(contains('FitnessFormatter.formatWeightChange(')));
     expect(summary,contains('FitnessFormatter.formatMeasuredWeight('));
     expect(summary,contains('FitnessFormatter.formatWeightChange('));
     expect(overview.split('openNutritionWellnessSettings(context,water:true').length-1,1);

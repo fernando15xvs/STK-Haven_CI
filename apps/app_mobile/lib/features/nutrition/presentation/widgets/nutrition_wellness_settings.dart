@@ -10,6 +10,9 @@ import 'package:core/features/home/application/wellness_provider.dart';
 import 'package:core/features/nutrition/application/hydration_context_guidance.dart';
 import 'package:core/features/nutrition/application/wellness_goal_suggestions.dart';
 import 'package:core/features/nutrition/application/wellness_reference_policy.dart';
+import 'package:core/features/nutrition/application/nutrition_access_state.dart';
+import 'package:core/features/nutrition/data/nutrition_adult_access_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:core/features/nutrition/application/stk_age_aware_nutrition_plans.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
@@ -26,13 +29,14 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 /// Both screens edit the same providers used by Home. No numeric nutrition
 /// authorization is needed to manage ordinary wellbeing preferences.
 Future<void> openNutritionWellnessSettings(BuildContext context,
-    {required bool water, required bool adultAuthorized, StkNutritionIntent? intent}) =>
+    {required bool water, required bool adultAuthorized, StkNutritionIntent? intent, bool Function()? sessionIsCurrent}) =>
   showModalBottomSheet<void>(context:context,isScrollControlled:true,
     useSafeArea:true,showDragHandle:true,
-    builder:(_)=>_WellnessSettings(water:water,adultAuthorized:adultAuthorized,intent:intent));
+    builder:(_)=>_WellnessSettings(water:water,adultAuthorized:adultAuthorized,intent:intent,sessionIsCurrent:sessionIsCurrent));
 
 class _WellnessSettings extends ConsumerStatefulWidget {
-  const _WellnessSettings({required this.water,required this.adultAuthorized,this.intent});
+  const _WellnessSettings({required this.water,required this.adultAuthorized,this.intent,this.sessionIsCurrent});
+  final bool Function()? sessionIsCurrent;
   final StkNutritionIntent? intent;
   final bool water, adultAuthorized;
   @override
@@ -45,6 +49,8 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
   late int bottle;
   late bool usesReference;
   bool reviewedSuitability=false;
+  bool selectedNewReference=false;
+  bool get sessionIsCurrent=>widget.sessionIsCurrent?.call()??true;
   late final String openedDay;
   late StepReminderCadence cadence;
   bool hot=false,sweat=false,prolonged=false,restricted=false,busy=false;
@@ -72,13 +78,23 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
 
   Future<void> _save() async {
     if(busy || (widget.water && restricted))return;
+    if(!sessionIsCurrent){setState(()=>error='Tu sesión cambió. Vuelve a abrir esta configuración.');return;}
     setState((){busy=true;error=null;});
     try{
+      if(selectedNewReference&&usesReference){
+        final allowed=ref.read(nutritionAccessStateProvider(widget.adultAuthorized)).canViewNumericNutrition&&
+          await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
+        if(!mounted)return;
+        if(!allowed||!sessionIsCurrent||!ref.read(nutritionAccessStateProvider(widget.adultAuthorized)).canViewNumericNutrition){
+          setState((){busy=false;error='No pudimos comprobar el acceso actual. Conserva tu meta o vuelve a abrir la configuración.';});return;
+        }
+      }
+      if(!sessionIsCurrent){setState((){busy=false;error='Tu sesión cambió. Vuelve a abrir esta configuración.';});return;}
       bool granted;
       if(widget.water){
         await ref.read(hydrationPreferencesProvider.notifier).configure(
           targetMl:target,reminderEnabled:reminders,reminderHour:hour,bottleMl:bottle,usesStkReference:usesReference);
-        if(!mounted)return;
+        if(!mounted||!sessionIsCurrent)return;
         if(openedDay==SleepDiary.dayKey(DateTime.now())) {
           ref.read(hydrationDayContextProvider.notifier).apply(prolonged:prolonged,hot:hot,sweat:sweat);
         }
@@ -89,7 +105,7 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
       }else{
         await ref.read(stepGoalPreferencesProvider.notifier).configure(
           targetSteps:target,reminderEnabled:reminders,cadence:cadence,usesStkReference:usesReference);
-        if(!mounted)return;
+        if(!mounted||!sessionIsCurrent)return;
         ref.read(dailyStepsProvider.notifier).checkDateAndRefresh();
         final steps=ref.read(dailyStepsProvider);
         granted=await StepGoalReminderService.syncToday(
@@ -117,14 +133,14 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
     final history=widget.water?null:ref.read(wellnessRepositoryProvider).recentRecordedSteps(days:14);
     final profile=ref.watch(userExperienceProfileProvider).value;
     final age=profile?.ageAt(now);
-    final authorized=widget.adultAuthorized && age!=null && age>=18;
+    final authorized=sessionIsCurrent&&ref.watch(nutritionAccessStateProvider(widget.adultAuthorized)).canViewNumericNutrition;
     final recovery=ref.watch(recoveryProvider);
     final slept=ref.watch(sleepDiaryProvider).minutesFor(now);
     final lowRecovery=(slept!=null && slept<360)||(recovery!=null && !recovery.updatedAt.isAfter(now) &&
       SleepDiary.dayKey(recovery.date)==SleepDiary.dayKey(now) &&
       (recovery.painReported || recovery.energy<=2 || recovery.soreness>=4));
     final recorded=history?.where((e)=>e.deviceSynced&&e.lastSyncedAt!=null &&
-      e.dateString!=SleepDiary.dayKey(now)).map((e)=>e.steps).toList()??const <int>[];
+      !e.lastSyncedAt!.isAfter(now) && e.dateString.compareTo(SleepDiary.dayKey(now))<0).map((e)=>e.steps).toList()??const <int>[];
     final baseline=WellnessGoalSuggestions.stepsFromBaseline(recorded);
     final stepReference=WellnessReferencePolicy.steps(age:age,adultAuthorized:authorized,
       recordedSteps:recorded,dailyActivity:profile?.dailyActivityLevel,lowRecovery:lowRecovery);
@@ -152,7 +168,7 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
             Text(widget.water?'Estimación inicial de líquidos: 30 ml/kg, redondeada a 100 ml. Otras bebidas también cuentan; no es una obligación de beber esa cantidad de agua.':
               baseline!=null?'Basada en la mediana de días anteriores con sensor.':'Punto de partida según tu actividad cotidiana declarada; no es una medición.'),
             if(widget.water && body?.weightKg!=null) Text('Peso utilizado: ${FitnessFormatter.formatMeasuredWeight(body!.weightKg!.value,unit)} · Medidas'),
-            if(!restricted) OutlinedButton(onPressed:busy||(!widget.water&&lowRecovery&&suggestion>target)?null:()=>setState((){target=suggestion;usesReference=true;}),
+            if(!restricted) OutlinedButton(onPressed:busy||(!widget.water&&lowRecovery&&suggestion>target)?null:()=>setState((){target=suggestion;usesReference=true;selectedNewReference=true;}),
               child:Text(usesReference&&target==suggestion?'Referencia seleccionada':'Usar referencia de STK')),
           ] else Text(widget.water
             ?'La referencia por peso se muestra solo si es apropiada. Conserva tu meta o revisa tus necesidades con un profesional.'
@@ -164,7 +180,7 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
         Text(widget.water?'$target ml/día':'$target pasos/día',style:AppTypography.headlineLarge),
         Text(usesReference?'Referencia elegida · no se actualiza sin confirmar':'Meta personalizada',style:AppTypography.bodySmall),
         Slider(value:target.toDouble().clamp(1000.0,widget.water?5000.0:50000.0).toDouble(),min:1000,max:widget.water?5000:50000,
-          divisions:widget.water?40:98,onChanged:busy||restricted?null:(v)=>setState((){target=v.round();usesReference=false;})),
+          divisions:widget.water?40:98,onChanged:busy||restricted?null:(v)=>setState((){target=v.round();usesReference=false;selectedNewReference=false;})),
         if(widget.water)...[
           if(completedMinutes>0) Text('Entrenamiento registrado hoy: $completedMinutes min.'),
           ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Contexto de hoy'),
@@ -203,7 +219,7 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
         const SizedBox(height:AppSpacing.md),
         if(error!=null)Text(error!,style:TextStyle(color:colors.error)),
         if(busy)const LinearProgressIndicator(),
-        FilledButton(onPressed:busy||(widget.water&&restricted)?null:_save,child:const Text('Guardar configuración')),
+        FilledButton(onPressed:busy||!sessionIsCurrent||(widget.water&&restricted)?null:_save,child:const Text('Guardar configuración')),
       ]),
     )));
   }

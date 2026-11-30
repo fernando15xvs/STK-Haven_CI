@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: c13442bfec56443dffcd4836063a435968b3be7f
-Nutrition 3.0 delivery 3 CI #1245 fix: restore energy result widget return; preserve diary changes.
-Product files: 1717; manifest: ci/public/product_snapshot.json.
+Canonical main: fdae9fb3ff8c9721726ffce105a82f240ce4040e
+Nutrition 3.0 delivery 4 N/Q/R: read-only plan review, shared destinations, session safeguards, keyboard accessibility, bounded diary and regression tests.
+Product files: 1721; manifest: ci/public/product_snapshot.json.
 CI pending. Web paused; private docs and credentials excluded.

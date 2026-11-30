@@ -1,6 +1,11 @@
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:uuid/uuid.dart';
 import 'package:core/features/nutrition/application/nutrition_food_diary.dart';
+import 'package:core/features/recovery/application/recovery_provider.dart';
+import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
+import 'package:core/features/recovery/application/sleep_diary.dart';
+import 'package:gym_tracker/features/home/presentation/widgets/recovery_history_sheet.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/progress_intelligence_page.dart';
 import 'package:gym_tracker/features/nutrition/presentation/widgets/manual_meal_editor.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -178,6 +183,7 @@ abstract class _NutritionPageStateBase
   NutritionHistoryEntry? _editingMeal;
   DateTime _diaryDay=DateTime.now();
   int _diaryTab=0;
+  int _diaryVisibleCount=30;
   bool get _foodSubview => _showMobileFood || _showManualMeal;
   void _clearMealDraft(){
     _analysisEpoch++; _photo=null; _foodEstimate=null; _analyzing=false;
@@ -188,9 +194,10 @@ abstract class _NutritionPageStateBase
     setState((){_clearMealDraft();_showMobileHistory=false;_showMobileFood=!manual;_showManualMeal=manual;});
   }
   void _openDiary({int tab=0}) {
-    setState((){_clearMealDraft();_showMobileFood=false;_showManualMeal=false;_showMobileHistory=true;_diaryTab=tab;});
+    setState((){_clearMealDraft();_showMobileFood=false;_showManualMeal=false;_showMobileHistory=true;_diaryTab=tab;_diaryVisibleCount=30;});
   }
   bool _showMobilePlanner=false;
+  bool _showMobileReview=false;
   bool _editingMobilePlan=false;
   AdultMacroGuide? _mobileMacroGuide;
   MacroDistribution? _mobileMacroExample;
@@ -213,6 +220,7 @@ abstract class _NutritionPageStateBase
   void _closeMobileSubview() {
     if (_savingMeal) return;
     if (_foodSubview) {
+      MobileKeyboard.dismiss();
       _clearMealDraft(); _showMobileFood=false; _showManualMeal=false; return;
     }
     if (_editingMacros) {
@@ -225,6 +233,7 @@ abstract class _NutritionPageStateBase
       _mobileMacroPlan = null;
       return;
     }
+    if (_showMobileReview) { _showMobileReview=false; return; }
     if (_showMobilePlanner) _restoreCommittedGoal();
     _editingMobilePlan = false;
     _showMobileHistory = false;
@@ -281,6 +290,7 @@ abstract class _NutritionPageStateBase
     _mobileMacroPlan=null;
     _editingMacros=false;
     _showMobilePlanner=false;
+    _showMobileReview=false;
     _message=null;
   }
 
@@ -367,23 +377,23 @@ abstract class _NutritionPageStateBase
                       embedded: hasAdultAccess,
                     );
       return PopScope(
-        canPop: !_showMobileHistory && !_showMobilePlanner && _mobileMacroGuide == null && !_foodSubview && !_savingMeal,
+        canPop: !_showMobileHistory && !_showMobilePlanner && _mobileMacroGuide == null && !_foodSubview && !_savingMeal && !_showMobileReview,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview) && mounted) {
+          if (!didPop && (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview || _showMobileReview) && mounted) {
             setState(_closeMobileSubview);
           }
         },
-        child: Scaffold(
+        child: MobileKeyboardScope(visible:MobileKeyboard.isVisible(context),child: Scaffold(
         appBar: AppBar(
-          title: Text(_showMobileHistory ? 'Alimentación' : _showManualMeal ? 'Registro manual' : _showMobileFood ? 'Registrar comida' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : 'Nutrición'),
-          leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview)
+          title: Text(_showMobileHistory ? 'Alimentación' : _showManualMeal ? 'Registro manual' : _showMobileFood ? 'Registrar comida' : _mobileMacroGuide != null ? 'Macronutrientes' : _showMobilePlanner ? 'Mi plan' : _showMobileReview ? 'Revisión nutricional' : 'Nutrición'),
+          leading: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview || _showMobileReview)
               ? IconButton(
                   tooltip: _mobileMacroGuide != null && _showMobilePlanner ? 'Volver a Mi plan' : 'Volver a Nutrición',
                   onPressed: _savingMeal ? null : () => setState(_closeMobileSubview),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
               : null,
-          actions: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview)
+          actions: (_showMobileHistory || _showMobilePlanner || _mobileMacroGuide != null || _foodSubview || _showMobileReview)
               ? null
               : [
                   if (widget.onOpenInternalDemo != null)
@@ -397,10 +407,11 @@ abstract class _NutritionPageStateBase
                 ],
         ),
         body: SafeArea(
-          bottom: false, child: ListView(
+          bottom: false, child: Column(children:[Expanded(child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             key: ValueKey(_showMobileHistory
                 ? 'nutrition_mobile_history_view'
-                : _showManualMeal ? 'nutrition_mobile_manual_view' : _showMobileFood ? 'nutrition_mobile_food_view' : _mobileMacroGuide != null ? 'nutrition_mobile_macro_view' : _showMobilePlanner ? 'nutrition_mobile_plan_view' : 'nutrition_mobile_overview'),
+                : _showManualMeal ? 'nutrition_mobile_manual_view' : _showMobileFood ? 'nutrition_mobile_food_view' : _mobileMacroGuide != null ? 'nutrition_mobile_macro_view' : _showMobilePlanner ? 'nutrition_mobile_plan_view' : _showMobileReview ? 'nutrition_mobile_review_view' : 'nutrition_mobile_overview'),
             padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: _showMobileHistory
                 ? [
@@ -416,6 +427,8 @@ abstract class _NutritionPageStateBase
                 ? [_buildMobileMacroGuide(colors)]
                 : _showMobilePlanner && hasAdultAccess
                 ? [_buildEnergyPlanner(colors)]
+                : _showMobileReview && hasAdultAccess
+                ? [_buildMobileFollowUp(colors, detailed:true)]
                 : [
                     if (hasAdultAccess)
                       _buildMobileAdultPlan(colors, goalSelector)
@@ -439,14 +452,16 @@ abstract class _NutritionPageStateBase
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
                     _buildMobileWellness(colors, hasAdultAccess),
                     SizedBox(height: AppUiTokens.of(context).sectionGap),
-                    if (hasAdultAccess) ...[
+                    if (hasAdultAccess && _activePlan!=null) ...[
                       _buildMobileFollowUp(colors),
                       SizedBox(height: AppUiTokens.of(context).sectionGap),
                     ],
                   ],
-          ),
+          )),
+          const KeyboardFieldNavigation(useActiveGroup:true,androidFallback:true),
+          ]),
         ),
-        ),
+        )),
       );
     }
     return Scaffold(
@@ -533,14 +548,21 @@ abstract class _NutritionPageStateBase
     ]));
   }
 
-  Widget _buildMobileWellness(ColorScheme colors,bool adultAuthorized) =>
-    NutritionWellnessOverview(intent:adultAuthorized && _activePlan != null ? _intentFor(_activePlan!.goal) : _stkGoal,adultAuthorized:adultAuthorized,
-      onHistory:_showWellnessGoalHistory);
+  Widget _buildMobileWellness(ColorScheme colors,bool adultAuthorized) {
+    final token=_currentNutritionToken;
+    return NutritionWellnessOverview(intent:adultAuthorized && _activePlan != null ? _intentFor(_activePlan!.goal) : _stkGoal,adultAuthorized:adultAuthorized,
+      onHistory:_showWellnessGoalHistory,sessionIsCurrent:()=>mounted&&_sameMutationSession(token));
+  }
 
-  Widget _buildMobileFollowUp(ColorScheme colors) => NutritionFollowUp(
-    plan:_activePlan,previousCount:_planRepository?.previousPlans().length??0,
-    onMeasurements:widget.onOpenMeasurements,onReview:_openAdultPlanFromGoals,
-    onPrevious:_showPreviousPlans);
+  Widget _buildMobileFollowUp(ColorScheme colors,{bool detailed=false}) => NutritionFollowUp(
+    plan:_activePlan,adultAuthorized:_hasAdultNumericAccess,detailed:detailed,
+    onOpen:()=>setState(()=>_showMobileReview=true),
+    onMeasurements:widget.onOpenMeasurements,
+    onProfile:widget.onOpenProfile==null?null:()=>widget.onOpenProfile!(),
+    onPerformance:()=>Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const ProgressIntelligencePage())),
+    onRecovery:()=>showRecoveryHistorySheet(context,ref.read(recoveryHistoryProvider),
+      ref.read(recoveryPerformanceProvider),sleep:ref.read(sleepDiaryProvider)),
+    onReview:(){setState(()=>_showMobileReview=false);_openAdultPlanFromGoals();});
 
   Future<void> _showPreviousPlans() async {
     final token=_currentNutritionToken;
@@ -822,6 +844,7 @@ abstract class _NutritionPageStateBase
   /// A nutrition-plan edit never changes either target. Offer an optional,
   /// one-time review rather than introducing a second set of Home controls.
   Future<void> _reviewWellnessAfterPlanSave() async {
+    final token=_currentNutritionToken;
     final water=ref.read(hydrationPreferencesProvider);
     final steps=ref.read(stepGoalPreferencesProvider);
     final history=ref.read(wellnessRepositoryProvider)
@@ -846,9 +869,9 @@ abstract class _NutritionPageStateBase
             child:const Text('Revisar pasos')),
         ],
       ));
-    if(!mounted)return;
+    if(!mounted||!_sameMutationSession(token))return;
     if(widget.mobileCompactLayout && (selected=='water'||selected=='steps')){
-      await openNutritionWellnessSettings(context,water:selected=='water',adultAuthorized:_hasAdultNumericAccess,intent:_activePlan==null?null:_intentFor(_activePlan!.goal));
+      await openNutritionWellnessSettings(context,water:selected=='water',adultAuthorized:_hasAdultNumericAccess,intent:_activePlan==null?null:_intentFor(_activePlan!.goal),sessionIsCurrent:()=>mounted&&_sameMutationSession(token));
       return;
     }
     if(selected=='water')await _reviewWaterTarget();

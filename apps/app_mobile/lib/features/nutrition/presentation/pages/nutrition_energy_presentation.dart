@@ -70,7 +70,8 @@ mixin _NutritionEnergyPresentation on _NutritionPageStateBase {
           ActionNavigationTile(icon: Icons.more_horiz, title: 'Administrar plan', onTap: _confirmRemoveEnergyPlan),
         ]),
         ExpansionTile(initiallyExpanded: demographic?.trainingExperience == TrainingExperience.advanced, title: const Text('Origen del cálculo'), children: [
-          Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
+          if (demographic?.trainingExperience == TrainingExperience.beginner)
+            Text('Mantenimiento estimado: ${plan.estimate.maintenanceLow}–${plan.estimate.maintenanceHigh} kcal/día'),
           Text('Peso y altura registrados en Medidas: ${dateFormat.format(plan.weightRecordedAt)} y ${dateFormat.format(plan.heightRecordedAt)}.'),
           Text('Edad: ${plan.ageYears} · actividad total: ${plan.activityLevel.name}.'),
           Text('Método: ${plan.estimate.method}. Versión: ${plan.formulaVersion}.'),

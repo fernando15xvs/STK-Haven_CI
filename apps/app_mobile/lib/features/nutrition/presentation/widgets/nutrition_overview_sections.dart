@@ -1,16 +1,14 @@
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
-import 'package:core/core/utils/fitness_formatter.dart';
-import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:core/domain/models/nutrition_goal_plan.dart';
 import 'package:core/domain/models/nutrition_intelligence.dart';
-import 'package:core/features/nutrition/application/adult_activity_suggestion.dart';
-import 'package:core/features/nutrition/application/latest_body_measurements.dart';
 import 'package:core/features/nutrition/application/nutrition_daily_context.dart';
-import 'package:core/features/nutrition/application/nutrition_plan_measurement_review.dart';
-import 'package:core/features/nutrition/application/nutrition_weight_trend.dart';
+import 'package:core/features/nutrition/application/nutrition_review_policy.dart';
+import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
+import 'package:core/features/nutrition/application/nutrition_access_state.dart';
+import 'package:core/features/progress/application/progress_metrics_service.dart' show progressObservationClockProvider;
 import 'package:core/features/nutrition/application/stk_age_aware_nutrition_plans.dart';
 import 'package:core/features/nutrition/data/nutrition_development_config.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
@@ -18,7 +16,6 @@ import 'package:core/features/progress/application/body_measurement_provider.dar
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
-import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'nutrition_wellness_settings.dart';
@@ -91,29 +88,17 @@ class NutritionPlanOverview extends StatelessWidget {
 }
 
 class NutritionWellnessOverview extends ConsumerWidget {
-  const NutritionWellnessOverview({super.key,required this.intent,required this.adultAuthorized,required this.onHistory});
+  const NutritionWellnessOverview({super.key,required this.intent,required this.adultAuthorized,required this.onHistory,
+    this.sessionIsCurrent});
   final StkNutritionIntent intent;
   final bool adultAuthorized;
   final VoidCallback onHistory;
+  final bool Function()? sessionIsCurrent;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors=Theme.of(context).colorScheme;
     final water=ref.watch(hydrationPreferencesProvider);
     final steps=ref.watch(stepGoalPreferencesProvider);
-    final now=DateTime.now();
-    final sleep=ref.watch(sleepDiaryProvider);
-    final recovery=ref.watch(recoveryProvider);
-    final sessions=ref.watch(workoutHistoryProvider);
-    final next=ref.watch(nextProgramSessionProvider);
-    final training=NutritionDailyContext.recordedTrainingToday(sessions,now);
-    final completedMinutes=training.minutes;
-    final done=training.count>0;
     final ui=AppUiTokens.of(context);
-    final scheduled=next?.scheduledDate;
-    final planned=scheduled!=null && SleepDiary.dayKey(scheduled.toLocal())==SleepDiary.dayKey(now);
-    final advice=NutritionDailyContext.guidance(intent:intent,
-      adultAuthorized:adultAuthorized,now:now,sleep:sleep,recovery:recovery,
-      trainingCompleted:done,trainingPlanned:planned);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('Mis recomendaciones',style:Theme.of(context).textTheme.titleLarge),
       SizedBox(height:ui.itemGap),
@@ -121,74 +106,118 @@ class NutritionWellnessOverview extends ConsumerWidget {
         ActionNavigationTile(key:const ValueKey('nutrition_water_settings'),
           icon:Icons.water_drop_outlined,title:'Hidratación',
           subtitle:'${water.targetMl} ml/día · ${water.usesStkReference?"Referencia elegida":"Meta personal"}',
-          onTap:()=>openNutritionWellnessSettings(context,water:true,adultAuthorized:adultAuthorized,intent:intent)),
+          onTap:()=>openNutritionWellnessSettings(context,water:true,adultAuthorized:adultAuthorized,intent:intent,sessionIsCurrent:sessionIsCurrent)),
         ActionNavigationTile(key:const ValueKey('nutrition_steps_settings'),
           icon:Icons.directions_walk_outlined,title:'Actividad diaria',
           subtitle:'${steps.targetSteps} pasos · ${steps.usesStkReference?"Referencia elegida":"Meta personal"}',
-          onTap:()=>openNutritionWellnessSettings(context,water:false,adultAuthorized:adultAuthorized,intent:intent)),
+          onTap:()=>openNutritionWellnessSettings(context,water:false,adultAuthorized:adultAuthorized,intent:intent,sessionIsCurrent:sessionIsCurrent)),
         if(water.goalChanges.isNotEmpty || steps.goalChanges.isNotEmpty)
           ActionNavigationTile(icon:Icons.history_rounded,title:'Cambios de mis metas',
             onTap:onHistory),
       ]),
-      if (done || planned || (recovery != null && recovery.painReported)) ...[
-      SizedBox(height:ui.itemGap),
-      PremiumCard(padding:ui.compactCardInsets,child:Column(
-        crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[Icon(Icons.fitness_center_outlined,size:20,color:colors.primary),
-            const SizedBox(width:8),Expanded(child:Text(done?'Entrenamiento registrado${completedMinutes>0?" · $completedMinutes min":""}':planned?'Entrenamiento previsto':'Sin sesión confirmada para hoy',style:Theme.of(context).textTheme.titleSmall))]),
-          if(sleep.minutesFor(now) case final minutes?)
-            Text('Sueño registrado: ${minutes~/60} h ${minutes%60} min'),
-          if(recovery!=null && !recovery.updatedAt.isAfter(now) && SleepDiary.dayKey(recovery.date)==SleepDiary.dayKey(now))
-            Text('Recuperación: ${recovery.status.label}'),
-          const SizedBox(height:6),
-          Text(advice,style:Theme.of(context).textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
-        ],
-      )),
-      ],
     ]);
   }
 }
 
 class NutritionFollowUp extends ConsumerWidget {
-  const NutritionFollowUp({super.key,required this.plan,required this.previousCount,required this.onMeasurements,required this.onReview,required this.onPrevious});
+  const NutritionFollowUp({super.key,required this.plan,required this.adultAuthorized,
+    required this.onOpen,required this.onReview,this.onMeasurements,this.onProfile,
+    this.onPerformance,this.onRecovery,this.detailed=false});
   final NutritionGoalPlan? plan;
-  final int previousCount;
-  final VoidCallback? onMeasurements;
-  final VoidCallback onReview,onPrevious;
+  final bool adultAuthorized,detailed;
+  final VoidCallback onOpen,onReview;
+  final VoidCallback? onMeasurements,onProfile,onPerformance,onRecovery;
+
+  static String headline(NutritionReviewStatus status)=>switch(status){
+    NutritionReviewStatus.unavailable=>'Orientación no disponible',
+    NutritionReviewStatus.noPlan=>'Configura tu objetivo',
+    NutritionReviewStatus.paused=>'Plan en pausa',
+    NutritionReviewStatus.missingInputs=>'Faltan datos para revisar',
+    NutritionReviewStatus.reviewDue=>'Conviene revisar tu plan',
+    NutritionReviewStatus.collecting=>'Recopilando información',
+    NutritionReviewStatus.keepPlan=>'Conserva tu plan',
+  };
+  static String description(NutritionReviewStatus status)=>switch(status){
+    NutritionReviewStatus.unavailable=>'Completa la comprobación de acceso en Nutrición.',
+    NutritionReviewStatus.noPlan=>'Primero confirma una referencia nutricional.',
+    NutritionReviewStatus.paused=>'Tu referencia se conserva. Decide cuándo retomarla.',
+    NutritionReviewStatus.missingInputs=>'Revisa los datos de Perfil y Medidas antes de recalcular.',
+    NutritionReviewStatus.reviewDue=>'Hay motivos para consultar el cálculo, no para cambiarlo automáticamente.',
+    NutritionReviewStatus.collecting=>'Todavía falta evidencia suficiente para interpretar tu evolución.',
+    NutritionReviewStatus.keepPlan=>'No hay motivos detectados para modificar la referencia. Esto no confirma por sí solo que sea adecuada.',
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final authorized=ref.watch(nutritionAccessStateProvider(adultAuthorized)).canViewNumericNutrition;
+    if(!authorized)return const SizedBox.shrink();
+    final now=ref.watch(progressObservationClockProvider);
     final records=ref.watch(bodyMeasurementProvider);
-    final now=DateTime.now();
-    final ui=AppUiTokens.of(context);
-    final unit=ref.watch(settingsProvider.select((s)=>s.weightUnit));
-    final body=LatestBodyMeasurements.fromRecords(records,asOf:now);
-    final trend=NutritionWeightTrend.fromRecords(records,asOf:now);
-    final fortnight=NutritionDailyContext.weightReview(records,now);
     ref.watch(dailyStepsProvider.select((s)=>(s.steps,s.lastSyncedAt,s.deviceSynced)));
-    final plan=this.plan;
-    final review=plan==null?null:NutritionPlanMeasurementReview.compare(plan,body);
-    final activity=AdultActivitySuggestionPolicy.suggest(recordedSteps:ref.read(wellnessRepositoryProvider).recentRecordedSteps(days:14),sessions:ref.watch(workoutHistoryProvider),now:now);
-    final activityChanged=plan!=null&&activity!=null&&plan.activityLevel!=activity.level;
-    final nextReview=plan?.nextReviewAt;
-    final due=nextReview!=null&&!nextReview.isAfter(now);
+    final review=NutritionReview.evaluate(adultAuthorized:authorized,plan:plan,
+      profile:ref.watch(userExperienceProfileProvider).value,records:records,
+      steps:ref.read(wellnessRepositoryProvider).recentRecordedSteps(days:14),
+      sessions:ref.watch(workoutHistoryProvider),sleep:ref.watch(sleepDiaryProvider),
+      recovery:ref.watch(recoveryProvider),now:now);
+    return NutritionReviewContent(review:review,hasActivePlan:plan!=null&&!plan!.isPaused,
+      hasPlan:plan!=null,detailed:detailed,onOpen:onOpen,onReview:onReview,
+      onMeasurements:onMeasurements,onProfile:onProfile,onPerformance:onPerformance,onRecovery:onRecovery);
+  }
+}
+
+/// Presentation only; the review itself is calculated by the shared Core policy.
+class NutritionReviewContent extends StatelessWidget {
+  const NutritionReviewContent({super.key,required this.review,required this.hasPlan,
+    required this.hasActivePlan,required this.detailed,required this.onOpen,required this.onReview,
+    this.onMeasurements,this.onProfile,this.onPerformance,this.onRecovery});
+  final NutritionReview review;
+  final bool hasPlan,hasActivePlan,detailed;
+  final VoidCallback onOpen,onReview;
+  final VoidCallback? onMeasurements,onProfile,onPerformance,onRecovery;
+  @override
+  Widget build(BuildContext context) {
+    if(review.status==NutritionReviewStatus.unavailable)return const SizedBox.shrink();
+    final ui=AppUiTokens.of(context);
+    if(!detailed)return ActionNavigationGroup(children:[
+      ActionNavigationTile(key:const ValueKey('nutrition_review_open'),icon:Icons.event_outlined,
+        title:'Revisión nutricional',subtitle:NutritionFollowUp.headline(review.status),onTap:onOpen),
+    ]);
+    final text=Theme.of(context).textTheme;
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Seguimiento',style:Theme.of(context).textTheme.titleLarge),
-      SizedBox(height:ui.itemGap),
-      ActionNavigationGroup(children:[
-        ActionNavigationTile(icon:Icons.monitor_weight_outlined,title:'Medidas corporales',
-          subtitle:body.weightKg==null?'Sin peso registrado':
-            '${FitnessFormatter.formatMeasuredWeight(body.weightKg!.value,unit)} · ${DateFormat('dd/MM').format(body.weightKg!.recordedAt.toLocal())}${trend==null||fortnight!=null?"":" · ${FitnessFormatter.formatWeightChange(trend.differenceKg,unit)}"}',
-          onTap:onMeasurements),
-        if(fortnight!=null) ActionNavigationTile(icon:Icons.show_chart_rounded,title:'Últimas dos semanas',
-          subtitle:'${FitnessFormatter.formatMeasuredWeight(fortnight.earlier,unit)} → ${FitnessFormatter.formatMeasuredWeight(fortnight.recent,unit)} · medianas de ${fortnight.earlierDays} y ${fortnight.recentDays} días',
-          onTap:onMeasurements),
-        if(plan!=null) ActionNavigationTile(icon:Icons.event_outlined,title:'Revisar evolución',
-          subtitle:review?.needsReview==true?'Medidas actualizadas · revisa el cálculo':
-            due?'Fecha de revisión alcanzada':activityChanged?'Actividad diferente a la seleccionada':'Sin ajustes automáticos',
-          onTap:onReview),
-        if(previousCount>0) ActionNavigationTile(icon:Icons.history_rounded,title:'Planes anteriores',
-          subtitle:'$previousCount referencias guardadas',onTap:onPrevious),
-      ]),
+      PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Estado de mi plan',style:text.bodySmall),
+        Text(NutritionFollowUp.headline(review.status),key:const ValueKey('nutrition_review_status'),style:text.headlineSmall),
+        SizedBox(height:ui.itemGap),
+        Text(NutritionFollowUp.description(review.status)),
+        if(review.due)const Text('• Llegó la fecha de revisión que elegiste.'),
+        if(review.measurementsChanged)const Text('• Cambiaron datos de Medidas utilizados en el plan.'),
+        if(review.profileChanged)const Text('• Cambiaron datos de Perfil utilizados en el plan.'),
+        if(review.activityDiffers)const Text('• La referencia de actividad observada difiere de la que confirmaste.'),
+      ])),
+      if(hasActivePlan)...[
+        SizedBox(height:ui.sectionGap),
+        Text('Información disponible',style:text.titleLarge),
+        SizedBox(height:ui.itemGap),
+        ActionNavigationGroup(children:[
+          ActionNavigationTile(icon:Icons.monitor_weight_outlined,title:'Medidas',
+            subtitle:!review.hasMeasurements?'Faltan datos del cálculo':review.hasWeightEvidence?'Hay registros suficientes para comparar dos semanas':'Aún no hay suficientes días para interpretar la evolución',
+            onTap:onMeasurements),
+          ActionNavigationTile(icon:Icons.person_outline,title:'Actividad habitual y Perfil',
+            subtitle:review.hasActivityEvidence?'Hay una referencia de actividad registrada':'Falta evidencia suficiente de actividad',
+            onTap:onProfile),
+          ActionNavigationTile(icon:Icons.fitness_center_outlined,title:'Rendimiento',
+            subtitle:review.hasTrainingEvidence?'Hay entrenamiento registrado recientemente':'Sin actividad de entrenamiento registrada en el período',
+            onTap:onPerformance),
+          ActionNavigationTile(icon:Icons.bedtime_outlined,title:'Recuperación',
+            subtitle:review.recoveryNeedsAttention?'Prioriza descanso y alimentación suficiente':review.hasRecoveryEvidence?'Hay información reciente':'Sin información de hoy',
+            onTap:onRecovery),
+        ]),
+        SizedBox(height:ui.itemGap),
+        Text('Una medición aislada, una mala noche o una sesión perdida no justifican por sí solas cambiar calorías. No evaluamos el éxito del plan únicamente por el peso.',
+          style:text.bodySmall),
+      ],
+      SizedBox(height:ui.sectionGap),
+      FilledButton(onPressed:onReview,child:Text(hasPlan?'Consultar mi plan':'Configurar mi plan')),
     ]);
   }
 }

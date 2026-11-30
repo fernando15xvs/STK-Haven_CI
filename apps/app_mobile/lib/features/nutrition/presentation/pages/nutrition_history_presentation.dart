@@ -196,17 +196,17 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
       Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
         for(final tab in const [(0,'Diario'),(1,'Análisis guardados'),(2,'Favoritos'),(3,'Recientes')])
           ChoiceChip(key:ValueKey('nutrition_diary_tab_${tab.$1}'),label:Text(tab.$2),selected:_diaryTab==tab.$1,
-            onSelected:(_)=>setState(()=>_diaryTab=tab.$1)),
+            onSelected:(_)=>setState((){_diaryTab=tab.$1;_diaryVisibleCount=30;})),
       ]),
       SizedBox(height:ui.sectionGap),
       if(_diaryTab==0)...[
         Row(children:[
-          IconButton(tooltip:'Día anterior',onPressed:()=>setState(()=>_diaryDay=DateTime(day.year,day.month,day.day-1)),icon:const Icon(Icons.chevron_left)),
+          IconButton(tooltip:'Día anterior',onPressed:day.isAfter(DateTime(2000))?()=>setState((){_diaryDay=DateTime(day.year,day.month,day.day-1);_diaryVisibleCount=30;}):null,icon:const Icon(Icons.chevron_left)),
           Expanded(child:TextButton.icon(onPressed:()async{
             final date=await showDatePicker(context:context,initialDate:day,firstDate:DateTime(2000),lastDate:today);
-            if(mounted&&date!=null)setState(()=>_diaryDay=date);
+            if(mounted&&date!=null)setState((){_diaryDay=date;_diaryVisibleCount=30;});
           },icon:const Icon(Icons.calendar_today_outlined),label:Text(day==today?'Hoy':DateFormat('dd/MM/yyyy').format(day)))),
-          IconButton(tooltip:'Día siguiente',onPressed:day.isBefore(today)?()=>setState(()=>_diaryDay=DateTime(day.year,day.month,day.day+1)):null,icon:const Icon(Icons.chevron_right)),
+          IconButton(tooltip:'Día siguiente',onPressed:day.isBefore(today)?()=>setState((){_diaryDay=DateTime(day.year,day.month,day.day+1);_diaryVisibleCount=30;}):null,icon:const Icon(Icons.chevron_right)),
         ]),
         if(allowed && meals.isNotEmpty) PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text('Consumo registrado',style:Theme.of(context).textTheme.titleMedium),
@@ -230,7 +230,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
         2=>'Marca tus comidas habituales como favoritas.',
         _=>'Tus comidas confirmadas aparecerán aquí para reutilizarlas.',
       })),
-      for(final entry in rows) ...[
+      for(final entry in rows.take(_diaryVisibleCount)) ...[
         SizedBox(height:ui.itemGap),
         PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -271,6 +271,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
           ]else const Text('Cifras de una sesión adulta anterior. Requieren acceso vigente.'),
         ])),
       ],
+      if(rows.length>_diaryVisibleCount) TextButton(onPressed:()=>setState(()=>_diaryVisibleCount+=30),child:const Text('Mostrar más registros')),
       SizedBox(height:ui.sectionGap),
       FilledButton.icon(onPressed:()=>_openMobileFood(),icon:const Icon(Icons.add),label:const Text('Registrar comida')),
       if(_historyRepository.hasLegacyEntries)TextButton(onPressed:_importLegacyHistory,child:const Text('Trasladar historial anterior')),

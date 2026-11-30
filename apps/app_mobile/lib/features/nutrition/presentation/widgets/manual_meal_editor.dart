@@ -23,6 +23,7 @@ class _ManualMealEditorState extends State<ManualMealEditor> {
   final query=TextEditingController();
   final portion=TextEditingController();
   final items=<FoodVisionItem>[];
+  final fields=List.generate(3,(_)=>FocusNode());
   ManualFoodReference? selected;
   String? error;
   @override
@@ -33,7 +34,7 @@ class _ManualMealEditorState extends State<ManualMealEditor> {
     if(initial!=null)items.addAll((widget.adultAuthorized?initial:initial.withoutNumericNutrition()).items);
   }
   @override
-  void dispose(){name.dispose();query.dispose();portion.dispose();super.dispose();}
+  void dispose(){name.dispose();query.dispose();portion.dispose();for(final field in fields){field.dispose();}super.dispose();}
   void add(){
     try{
       if(items.length>=30)throw const FormatException('Hasta 30 alimentos por comida.');
@@ -60,8 +61,8 @@ class _ManualMealEditorState extends State<ManualMealEditor> {
     final matches=widget.adultAuthorized&&q.isNotEmpty
       ? ManualMealCatalog.foods.where((f)=>f.name.toLowerCase().contains(q)).take(6)
       : const <ManualFoodReference>[];
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      TextField(controller:name,maxLength:100,enabled:!widget.saving,textInputAction:TextInputAction.next,
+    return KeyboardFieldGroup(fields:widget.saving?const <FocusNode>[]:fields,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      TextField(controller:name,focusNode:fields[0],onSubmitted:(_)=>KeyboardFieldNavigation.next(fields[0],fields),maxLength:100,enabled:!widget.saving,textInputAction:TextInputAction.next,
         decoration:const InputDecoration(labelText:'Nombre de la comida',hintText:'Ej. Almuerzo')),
       for(var i=0;i<items.length;i++) ListTile(contentPadding:EdgeInsets.zero,
         title:Text(items[i].name),subtitle:Text(items[i].portionDescription),
@@ -70,14 +71,14 @@ class _ManualMealEditorState extends State<ManualMealEditor> {
       SizedBox(height:ui.itemGap),
       PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text('Añadir alimento',style:Theme.of(context).textTheme.titleMedium),
-        TextField(controller:query,enabled:!widget.saving,maxLength:100,textInputAction:TextInputAction.next,
+        TextField(controller:query,focusNode:fields[1],onSubmitted:(_)=>KeyboardFieldNavigation.next(fields[1],fields),enabled:!widget.saving,maxLength:100,textInputAction:TextInputAction.next,
           onChanged:(_)=>setState(()=>selected=null),
           decoration:const InputDecoration(labelText:'Buscar o escribir alimento')),
         if(selected==null)for(final food in matches) ListTile(contentPadding:EdgeInsets.zero,
           title:Text(food.name),subtitle:const Text('INS Perú · composición por 100 g'),
           onTap:widget.saving?null:()=>setState((){selected=food;query.text=food.name;portion.clear();})),
         if(selected!=null)Text('Fuente: INS Perú · ${selected!.code} · parte comestible'),
-        TextField(key:ValueKey(selected?.code??'descriptive'),controller:portion,enabled:!widget.saving,
+        TextField(key:ValueKey(selected?.code??'descriptive'),controller:portion,focusNode:fields[2],textInputAction:TextInputAction.done,onSubmitted:(_)=>fields[2].unfocus(),enabled:!widget.saving,
           maxLength:100,keyboardType:selected==null?TextInputType.text:const TextInputType.numberWithOptions(decimal:true),
           inputFormatters:selected==null?null:const [NumericDraftFormatter()],
           decoration:InputDecoration(labelText:selected==null?'Porción (opcional)':'Gramos de parte comestible',
@@ -89,6 +90,6 @@ class _ManualMealEditorState extends State<ManualMealEditor> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       FilledButton(onPressed:widget.saving?null:confirm,child:Text(widget.saving?'Guardando…':'Confirmar comida')),
       TextButton(onPressed:widget.saving?null:widget.onCancel,child:const Text('Cancelar')),
-    ]);
+    ]));
   }
 }
