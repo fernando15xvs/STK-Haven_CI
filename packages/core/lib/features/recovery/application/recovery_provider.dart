@@ -2,6 +2,7 @@ import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 
 import '../../../database/hive/hive_boxes.dart';
+import 'recovery_storage_lease.dart';
 
 enum RecoveryStatus { ready, moderate, low }
 
@@ -100,6 +101,8 @@ final recoveryProvider =
 
 class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
   Box<dynamic> get _box => Hive.box(HiveBoxes.recovery);
+  Object? get storageIdentity => Hive.isBoxOpen(HiveBoxes.recovery)?RecoveryStorageLease(_box):null;
+  Future<void> _pending=Future<void>.value();
 
   @override
   RecoveryCheckIn? build() => Hive.isBoxOpen(HiveBoxes.recovery) ? _readFor(DateTime.now()) : null;
@@ -111,10 +114,16 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
     required int soreness,
     List<String> fatiguedAreas = const [],
     bool painReported = false,
+    DateTime? date,
+    Object? expectedStorage,
   }) async {
+    final box=_box;
+    if(expectedStorage!=null&&(expectedStorage is! RecoveryStorageLease||!expectedStorage.matches(box)))throw StateError('La cuenta cambió.');
     final now = DateTime.now();
+    final day=date?.toLocal()??now;
+    if(DateTime(day.year,day.month,day.day).isAfter(DateTime(now.year,now.month,now.day)))throw ArgumentError('Fecha futura.');
     final entry = RecoveryCheckIn(
-      date: DateTime(now.year, now.month, now.day),
+      date: DateTime(day.year, day.month, day.day),
       energy: RecoveryCheckIn._bounded(energy, min: 1, max: 5),
       sleep: RecoveryCheckIn._bounded(sleep, min: 1, max: 5),
       stress: RecoveryCheckIn._bounded(stress, min: 1, max: 5),
@@ -123,18 +132,32 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
       fatiguedAreas: List.unmodifiable(fatiguedAreas),
       painReported: painReported,
     );
-    await _box.put(_key(entry.date), entry.toMap());
-    state = entry;
+    await _enqueue(box,()=>box.put(_key(entry.date),entry.toMap()));
   }
 
   Future<void> clearToday() async {
     final now = DateTime.now();
-    await _box.delete(_key(now));
-    state = null;
+    final box=_box;
+    await _enqueue(box,()=>box.delete(_key(now)));
   }
 
-  List<RecoveryCheckIn> recent({int limit = 14}) {
+  Future<void> _enqueue(Box<dynamic> box,Future<void> Function() write){
+    final lease=RecoveryStorageLease(box);
+    final task=_pending.then((_)async{
+      if(!ref.mounted||!Hive.isBoxOpen(HiveBoxes.recovery)||!lease.matches(_box))throw StateError('La cuenta cambió.');
+      await write();
+      if(ref.mounted&&Hive.isBoxOpen(HiveBoxes.recovery)&&lease.matches(_box)){
+        state=_readFor(DateTime.now());
+        ref.invalidate(recoveryHistoryProvider);
+      }
+    });
+    _pending=task.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return task;
+  }
+
+  List<RecoveryCheckIn> recent({int? limit = 14}) {
     final entries = <RecoveryCheckIn>[];
+    if(!Hive.isBoxOpen(HiveBoxes.recovery))return const [];
     for (final value in _box.values) {
       if (value is Map) {
         try {
@@ -145,7 +168,7 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
       }
     }
     entries.sort((a, b) => b.date.compareTo(a.date));
-    return entries.take(limit).toList(growable: false);
+    return List.unmodifiable(limit==null?entries:entries.take(limit));
   }
 
   RecoveryCheckIn? _readFor(DateTime date) {
@@ -168,5 +191,5 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
 
 final recoveryHistoryProvider = Provider<List<RecoveryCheckIn>>((ref) {
   ref.watch(recoveryProvider);
-  return ref.read(recoveryProvider.notifier).recent(limit: 90);
+  return ref.read(recoveryProvider.notifier).recent(limit: null);
 });

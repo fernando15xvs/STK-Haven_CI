@@ -170,7 +170,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact empty state opens linked sleep and explicit check-in questions',
+  testWidgets('compact empty state opens the single check-in editor and keeps sleep rating editable',
       (tester) async {
     await tester.pumpWidget(app(
       timing: RecoveryCheckInTiming.planned,
@@ -179,10 +179,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('¿Cómo está tu cuerpo hoy?'));
     await tester.pumpAndSettle();
-    expect(find.text('Check-in de recuperación'), findsOneWidget);
-    for (final label in ['Energía', 'Sueño', 'Estrés', 'Fatiga muscular']) {
+    expect(find.text('Check-in diario'), findsOneWidget);
+    for (final label in ['Energía', 'Calidad del sueño', 'Estrés', 'Fatiga muscular']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Guardar check-in'), findsOneWidget);
+    expect(find.text('Sueño'),findsNothing);
+    expect(find.byTooltip('Cerrar check-in'),findsOneWidget);
+    final rating=find.text('4').at(1);
+    await tester.ensureVisible(rating);
+    await tester.tap(rating);
+    await tester.pumpAndSettle();
+    expect(find.text('Calidad del sueño'),findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar check-in'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'),findsOneWidget);
+    await tester.tap(find.text('Descartar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check-in diario'),findsNothing);
+    expect(tester.takeException(),isNull);
   });
 }

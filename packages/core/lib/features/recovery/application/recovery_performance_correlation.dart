@@ -5,6 +5,7 @@ import 'package:core/features/workout/application/workout_history_provider.dart'
 import 'package:riverpod/riverpod.dart';
 
 import 'recovery_provider.dart';
+import 'recovery_history_range.dart';
 import 'recovery_session_snapshot.dart';
 
 enum RecoveryPerformanceAssociation {
@@ -90,6 +91,7 @@ class RecoveryPerformanceCorrelation {
     required Iterable<RecoveryCheckIn> checkIns,
     required Iterable<WorkoutSession> sessions,
     RecoverySessionSnapshot? Function(String id)? snapshotFor,
+    RecoveryHistoryRange? range,
   }) {
     final recoveryByDay = <String, RecoveryCheckIn>{};
     for (final entry in checkIns) {
@@ -114,6 +116,7 @@ class RecoveryPerformanceCorrelation {
       final currentVolume = _workingVolume(session);
       final previous = previousByRoutine[routineKey];
       if (currentVolume > 0) previousByRoutine[routineKey] = session;
+      if(range!=null&&!range.contains(session.startedAt))continue;
       final dayKey = _dateKey(session.startedAt);
       final recovery = recoveryByDay[dayKey];
       final score = context != null ? context.score :
@@ -266,3 +269,7 @@ final recoveryPerformanceProvider =
     snapshotFor: RecoverySessionSnapshot.read,
   );
 });
+
+final recoveryPerformanceForRangeProvider=Provider.family<RecoveryPerformanceInsight,RecoveryHistoryRange>((ref,range)=>
+  RecoveryPerformanceCorrelation.analyze(checkIns:ref.watch(recoveryHistoryProvider),
+    sessions:ref.watch(workoutHistoryProvider),snapshotFor:RecoverySessionSnapshot.read,range:range));

@@ -1,4 +1,11 @@
 import 'package:core/features/recovery/application/sleep_diary.dart';
+import 'package:core/features/recovery/application/recovery_provider.dart';
+import 'package:core/features/recovery/application/recovery_history_range.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
+import 'recovery_history_filter.dart';
+import 'recovery_check_in_card.dart';
 import 'package:core/features/recovery/application/adaptive_recovery.dart';
 import 'package:flutter/material.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
@@ -7,9 +14,18 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:intl/intl.dart';
 
-Future<void> showSleepDiarySheet(BuildContext context, DateTime today) =>
-    showModalBottomSheet<void>(context: context, isScrollControlled: true,
-      useSafeArea: true, showDragHandle: true, builder: (_) => _SleepSheet(today: today));
+Future<void> showSleepDiarySheet(BuildContext context,DateTime today) async {
+  final manage=await _showDurationSheet(context,today,allowManage:true);
+  if(manage==true&&context.mounted)await showSleepHistoryPage(context);
+}
+Future<void> showSleepHistoryPage(BuildContext context) =>
+  Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const SleepHistoryPage()));
+
+Future<bool?> _showDurationSheet(BuildContext context,DateTime date,{bool allowManage=false,bool goal=false}) =>
+  showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,
+    isDismissible:false,enableDrag:false,backgroundColor:AppColors.of(context).surfaceHigh,
+    shape:RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(AppUiTokens.of(context).cardRadius+4))),
+    builder:(_)=>_DurationEditor(date:date,allowManage:allowManage,goal:goal));
 
 String _duration(int minutes) => '${minutes ~/ 60} h ${minutes % 60} min';
 
@@ -48,184 +64,285 @@ class HomeSleepCard extends ConsumerWidget {
   }
 }
 
-class _SleepSheet extends ConsumerStatefulWidget {
-  const _SleepSheet({required this.today});
-  final DateTime today;
+class _DurationEditor extends ConsumerStatefulWidget {
+  const _DurationEditor({required this.date,required this.allowManage,required this.goal});
+  final DateTime date;
+  final bool allowManage,goal;
   @override
-  ConsumerState<_SleepSheet> createState()=>_SleepSheetState();
+  ConsumerState<_DurationEditor> createState()=>_DurationEditorState();
 }
-class _SleepSheetState extends ConsumerState<_SleepSheet> {
-  bool _busy=false;
-  int _days = 7;
-  String? _error;
-  Future<void> _run(Future<void> Function() action) async {
-    if(_busy)return;
-    setState((){_busy=true;_error=null;});
-    try {await action();}
-    catch(_){if(mounted)setState(()=>_error='No se pudo guardar. Inténtalo de nuevo.');}
-    finally{if(mounted)setState(()=>_busy=false);}
-  }
-  Future<int?> _durationDialog(String title,int? initial,{bool goal=false}) async {
-    var hours=(initial??0)~/60;
-    var minutes=(initial??0)%60;
-    final form=GlobalKey<FormState>();
-    return showDialog<int>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(title),
-      content:Form(key:form,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextFormField(initialValue:'$hours',keyboardType:TextInputType.number,
-          decoration:const InputDecoration(labelText:'Horas'),
-          validator:(v){final n=int.tryParse(v??'');return n==null||n<0||n>24?'0 a 24':null;},
-          onChanged:(v)=>hours=int.tryParse(v)??-1),
-        const SizedBox(height:AppSpacing.xs),
-        TextFormField(initialValue:'$minutes',keyboardType:TextInputType.number,
-          decoration:const InputDecoration(labelText:'Minutos'),
-          validator:(v){final n=int.tryParse(v??'');return n==null||n<0||n>59?'0 a 59':null;},
-          onChanged:(v)=>minutes=int.tryParse(v)??-1),
-      ]))),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-        FilledButton(onPressed:(){
-          if(!(form.currentState?.validate()??false))return;
-          final total=hours*60+minutes;
-          if(total>1440 || (goal&&total==0)){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Revisa la duración.')));
-            return;
-          }
-          Navigator.pop(ctx,total);
-        },child:const Text('Guardar')),
-      ],
-    ));
-  }
-  Future<void> _edit(DateTime date) async {
-    final diary = ref.read(sleepDiaryProvider);
-    final value=await _durationDialog('Horas de sueño · ${DateFormat('dd/MM').format(date)}',
-      diary.minutesFor(date));
-    if(value==null||!mounted)return;
-    await _run(()=>ref.read(sleepDiaryProvider.notifier).saveNight(date,value));
-  }
-  Future<void> _quality(DateTime date) async {
-    final quality = await showDialog<int>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Calidad percibida del sueño'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final item in const [(1,'Muy poco reparador'),(2,'Poco reparador'),(3,'Normal'),(4,'Bueno'),(5,'Muy reparador')])
-          ListTile(title: Text('${item.$1} · ${item.$2}'),
-            onTap: () => Navigator.pop(ctx,item.$1)),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx),child: const Text('Cancelar'))],
-    ));
-    if (quality != null && mounted) {
-      await _run(() => ref.read(sleepDiaryProvider.notifier).saveQuality(date,quality));
-    }
-  }
-
+class _DurationEditorState extends ConsumerState<_DurationEditor>{
+  late DateTime date;
+  late final Object? storage;
+  final hours=TextEditingController(),minutes=TextEditingController();
+  final nodes=[FocusNode(),FocusNode()];
+  bool busy=false,dirty=false,closing=false;
+  String? error;
   @override
-  Widget build(BuildContext context) {
+  void initState(){
+    super.initState();date=widget.date;
+    storage=ref.read(sleepDiaryProvider.notifier).storageIdentity;
+    _load();
+  }
+  void _load(){
+    final diary=ref.read(sleepDiaryProvider);
+    final initial=widget.goal?diary.goalMinutes:diary.minutesFor(date);
+    hours.text=initial==null?'':'${initial~/60}';
+    minutes.text=initial==null?'':'${initial%60}';
+  }
+  @override
+  void dispose(){hours.dispose();minutes.dispose();for(final n in nodes){n.dispose();}super.dispose();}
+  int? get total{
+    final h=int.tryParse(hours.text),m=int.tryParse(minutes.text);
+    if(h==null||m==null||h<0||h>24||m<0||m>59||h*60+m>1440)return null;
+    if(widget.goal&&h*60+m==0)return null;
+    return h*60+m;
+  }
+  void step(int delta){
+    if(busy)return;
+    final old=total??0;
+    final value=(old+delta).clamp(0,1440).toInt();
+    setState((){hours.text='${value~/60}';minutes.text='${value%60}';dirty=true;error=null;});
+  }
+  Future<bool> discard()async{
+    if(!dirty)return true;
+    return await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(title:const Text('¿Descartar cambios?'),
+      content:const Text('El registro anterior se conservará.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Seguir editando')),
+        FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Descartar'))]))==true;
+  }
+  Future<void> close({bool manage=false})async{
+    if(busy||closing)return;
+    closing=true;
+    final allowed=await discard();
+    closing=false;
+    if(mounted&&allowed)Navigator.pop(context,manage);
+  }
+  Future<void> selectDate()async{
+    if(busy||closing)return;
+    closing=true;
+    final allowed=await discard();
+    if(!mounted)return;
+    if(!allowed){closing=false;return;}
+    final now=DateTime.now();
+    final chosen=await showDatePicker(context:context,initialDate:date,
+      firstDate:date.isBefore(DateTime(2000))?date:DateTime(2000),lastDate:DateTime(now.year,now.month,now.day));
+    closing=false;
+    if(mounted&&chosen!=null)setState((){date=chosen;dirty=false;error=null;_load();});
+  }
+  Future<void> save()async{
+    final value=total;
+    if(value==null||busy||closing)return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState((){busy=true;error=null;});
+    try{
+      final notifier=ref.read(sleepDiaryProvider.notifier);
+      if(widget.goal){await notifier.setGoal(value,expectedStorage:storage);}
+      else{await notifier.saveNight(date,value,expectedStorage:storage);}
+      if(mounted)Navigator.pop(context,false);
+    }catch(_){if(mounted)setState((){busy=false;error='No se pudo guardar. Comprueba tu sesión e inténtalo otra vez.';});}
+  }
+  Widget field(String label,TextEditingController controller,int index,int delta){
+    return Column(children:[
+      Text(label,style:AppTypography.bodySmall),
+      Row(children:[
+        IconButton(tooltip:'Restar $label',onPressed:busy?null:()=>step(-delta),icon:const Icon(Icons.remove_circle_outline)),
+        Expanded(child:TextField(controller:controller,focusNode:nodes[index],enabled:!busy,
+          keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],
+          textInputAction:index==0?TextInputAction.next:TextInputAction.done,textAlign:TextAlign.center,
+          decoration:InputDecoration(isDense:true,hintText:'—',labelText:label),
+          onChanged:(_)=>setState((){dirty=true;error=null;}),
+          onSubmitted:(_)=>KeyboardFieldNavigation.next(nodes[index],nodes))),
+        IconButton(tooltip:'Añadir $label',onPressed:busy?null:()=>step(delta),icon:const Icon(Icons.add_circle_outline)),
+      ]),
+    ]);
+  }
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
     final diary=ref.watch(sleepDiaryProvider);
-    final colors=AppColors.of(context);
-    final minutes=diary.minutesFor(widget.today);
-    final quality=diary.qualityFor(widget.today);
-    final goal=diary.goalMinutes;
-    final age=AdaptiveRecovery.consentedAge(ref.watch(userExperienceProfileProvider).value, widget.today);
-    final guidance=SleepDiary.suggestedMinimumMinutes(age);
-    final window=diary.window(widget.today,_days);
-    final average=diary.average(widget.today,_days);
-    return SafeArea(top:false,child:ConstrainedBox(
-      constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height*.8),
-      child:SingleChildScrollView(padding:AppUiTokens.of(context).pageInsets(top:0),child:Column(
-        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('Sueño y descanso',style:AppTypography.headlineLarge),
-          Text('Registra duración y calidad en la fecha de despertar.',
-            style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
-          const SizedBox(height:AppSpacing.md),
-          PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Última noche · ${DateFormat('dd/MM').format(widget.today)}',
-              style: AppTypography.labelMedium.copyWith(color: colors.textSecondary)),
-            const SizedBox(height: AppSpacing.xs),
-            Text(minutes == null ? 'Sin registro' : _duration(minutes),
-              style: AppTypography.displaySmall),
-            if (minutes != null && goal != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              LinearProgressIndicator(value: (minutes/goal).clamp(0.0,1.0).toDouble()),
-              const SizedBox(height: AppSpacing.xs),
-              Text(minutes < goal ? '${_duration(goal-minutes)} bajo tu meta personal' : 'Meta personal alcanzada',
-                style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+    final value=total,goal=diary.goalMinutes;
+    return PopScope(canPop:!dirty&&!busy,onPopInvokedWithResult:(popped,_){if(!popped)close();},
+      child:BottomActionSheet.adapt(context,child:FractionallySizedBox(heightFactor:.92,child:Column(children:[
+        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:0),child:Row(children:[
+          Expanded(child:Text(widget.goal?'Meta personal':'Sueño y descanso',style:AppTypography.headlineLarge)),
+          IconButton(tooltip:'Cerrar',onPressed:busy?null:close,icon:const Icon(Icons.close)),
+        ])),
+        Expanded(child:ListView(keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+          padding:ui.pageInsets(top:ui.itemGap),children:[
+          Text(widget.goal?'Duración de referencia por noche':'Fecha de despertar · ${DateFormat('dd/MM/yyyy').format(date)}',style:AppTypography.bodySmall),
+          SizedBox(height:ui.itemGap),
+          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(value==null?'Sin duración':_duration(value),textAlign:TextAlign.center,style:AppTypography.headlineLarge),
+            SizedBox(height:ui.itemGap),
+            KeyboardFieldGroup(fields:nodes,child:LayoutBuilder(builder:(context,constraints){
+              final h=field('Horas',hours,0,60),m=field('Minutos',minutes,1,5);
+              return constraints.maxWidth>=340&&MediaQuery.textScalerOf(context).scale(14)<24
+                ? Row(children:[Expanded(child:h),SizedBox(width:ui.itemGap),Expanded(child:m)])
+                : Column(children:[h,SizedBox(height:ui.itemGap),m]);
+            })),
+            if(!widget.goal&&goal!=null)...[
+              const Divider(),Text('Meta personal · ${_duration(goal)}',style:AppTypography.bodySmall),
+              if(value!=null)LinearProgressIndicator(value:(value/goal).clamp(0.0,1.0).toDouble(),semanticsLabel:'Duración frente a la meta'),
             ],
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _quality(widget.today),
-              icon: const Icon(Icons.bedtime_outlined),
-              label: Text(quality == null ? 'Valorar calidad del sueño' : 'Calidad percibida · $quality/5'),
-            ),
-            FilledButton.icon(onPressed:_busy?null:()=>_edit(widget.today),
-              icon:const Icon(Icons.edit_outlined),
-              label:Text(minutes == null ? 'Registrar anoche' : 'Editar última noche')),
           ])),
-          const SizedBox(height: AppSpacing.sm),
-          ListTile(contentPadding:EdgeInsets.zero,title:const Text('Meta personal'),
-            subtitle:Text(goal==null?'Sin meta configurada':_duration(goal)),
-            onTap:_busy?null:()async{
-              final value=await _durationDialog('Meta personal',goal,goal:true);
-              if(value!=null&&mounted)await _run(()=>ref.read(sleepDiaryProvider.notifier).setGoal(value));
-            },
-            trailing:const Icon(Icons.chevron_right)),
-          if (guidance != null) Text(age != null && age < 18
-            ? 'Orientación general para adolescentes: 8–10 h por noche.'
-            : 'Orientación general para adultos: al menos 7 h por noche.',
-            style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
-          if(goal!=null) Align(alignment: Alignment.centerRight,
-            child: TextButton(onPressed:_busy?null:()=>_run(()=>ref.read(sleepDiaryProvider.notifier).setGoal(null)),
-              child: const Text('Quitar meta'))),
-          const SizedBox(height: AppSpacing.md),
-          Text('Historial de sueño',style:AppTypography.headlineMedium),
-          SegmentedButton<int>(
-            segments: const [ButtonSegment(value:7,label:Text('7 días')),
-              ButtonSegment(value:30,label:Text('30 días'))],
-            selected:{_days},onSelectionChanged:(value)=>setState(()=>_days=value.first)),
-          const SizedBox(height:AppSpacing.sm),
-          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
-            Text(average == null ? 'Sin datos' : _duration(average.round()),
-              style:AppTypography.headlineLarge),
-            Text('Promedio · ${window.whereType<int>().length}/$_days noches registradas',
-              style:AppTypography.bodySmall),
-            const SizedBox(height:AppSpacing.md),
-            Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
-              for(final value in window)
-                Expanded(child: Padding(padding:const EdgeInsets.symmetric(horizontal:1),
-                  child:Semantics(label:value==null?'Sin registro':_duration(value),
-                    child:Container(height:value==null?3: (value/720*80).clamp(3,100).toDouble(),
-                      decoration:BoxDecoration(color:value==null?colors.surfaceBorder:
-                        goal!=null&&value<goal?colors.warning:colors.primary,
-                        borderRadius:BorderRadius.circular(3)))))),
-            ]),
-            const SizedBox(height:AppSpacing.xs),
-            Text('Las noches sin datos no se cuentan como cero.',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
-          ])),
-          const SizedBox(height:AppSpacing.md),
-          TextButton(onPressed:_busy?null:()async{
-            final today=widget.today;
-            final date=await showDatePicker(context:context,initialDate:today,
-              firstDate:DateTime(today.year-10),lastDate:today);
-            if(date!=null&&mounted)await _edit(date);
-          },child:const Text('Registrar otra fecha')),
-          Text('Últimos registros',style:AppTypography.headlineSmall),
-          if(diary.entries.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Todavía no tienes registros de sueño.')),
-          for(final row in diary.recent())
-            ListTile(contentPadding:EdgeInsets.zero,title:Text(DateFormat('dd/MM/yyyy').format(DateTime.parse(row.key))),
-              subtitle:Text([_duration(row.value),if(diary.qualityFor(DateTime.parse(row.key))!=null)
-                'Calidad ${diary.qualityFor(DateTime.parse(row.key))}/5'].join(' · ')),
-              onTap:_busy?null:()=>_edit(DateTime.parse(row.key)),
-              trailing:IconButton(tooltip:'Eliminar registro de ${row.key}',icon:const Icon(Icons.delete_outline),
-                onPressed:_busy?null:()async{
-                  final confirm=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-                    title:const Text('Eliminar registro de sueño'),content:const Text('Se eliminará solo esta noche.'),
-                    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-                      FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))]));
-                  if(confirm==true&&mounted)await _run(()=>ref.read(sleepDiaryProvider.notifier).deleteNight(DateTime.parse(row.key)));
-                })),
-          if(_error!=null)Text(_error!),
-          if(_busy)const LinearProgressIndicator(),
-        ],
-      )),
-    ));
+          if(!widget.goal&&widget.allowManage)...[
+            SizedBox(height:ui.itemGap),
+            ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:const Text('Cambiar fecha del registro'),trailing:const Icon(Icons.chevron_right),onTap:busy?null:selectDate),
+            ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.settings_outlined),title:const Text('Gestionar sueño'),subtitle:const Text('Historial y ajustes'),trailing:const Icon(Icons.chevron_right),onTap:busy?null:()=>close(manage:true)),
+          ],
+          if(value==null)const Text('Indica horas y minutos válidos. Puedes registrar cero si realmente no dormiste.'),
+          if(error!=null)Text(error!,style:TextStyle(color:AppColors.of(context).error)),
+        ])),
+        KeyboardFieldNavigation(fields:nodes,androidFallback:true),
+        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),child:SizedBox(width:double.infinity,
+          child:FilledButton(onPressed:busy||value==null?null:save,child:Text(busy?'Guardando…':widget.goal?'Guardar meta':'Guardar registro')))),
+      ]))));
+  }
+}
+
+class SleepHistoryPage extends ConsumerStatefulWidget {
+  const SleepHistoryPage({super.key});
+  @override
+  ConsumerState<SleepHistoryPage> createState()=>_SleepHistoryPageState();
+}
+class _SleepHistoryPageState extends ConsumerState<SleepHistoryPage>{
+  int? days=7;
+  DateTimeRange? custom;
+  int visible=30,chartPage=0;
+  bool showQuality=false;
+  @override
+  Widget build(BuildContext context){
+    final now=DateTime.now();
+    final diary=ref.watch(sleepDiaryProvider);
+    final checkIns=ref.watch(recoveryHistoryProvider);
+    final ui=AppUiTokens.of(context);
+    final keys=[...diary.entries.keys,...diary.qualities.keys,...checkIns.map((e)=>SleepDiary.dayKey(e.date))]..sort();
+    final filter=RecoveryHistoryFilter(now:now,days:days,custom:custom,earliest:keys.isEmpty?null:DateTime.parse(keys.first),
+      onDays:(v)=>setState((){days=v;custom=null;visible=30;chartPage=0;}),
+      onCustom:(v)=>setState((){custom=v;visible=30;chartPage=0;}));
+    final history=SleepHistorySnapshot.from(diary,checkIns,filter.range);
+    final goal=diary.goalMinutes;
+    final oldest=filter.range.startKey??(history.nights.isEmpty?filter.range.endKey:history.nights.last.day);
+    final end=DateTime.parse(filter.range.endKey);
+    final chartEnd=DateTime(end.year,end.month,end.day-chartPage*30);
+    final chartKeys=[for(var i=29;i>=0;i--)SleepDiary.dayKey(DateTime(chartEnd.year,chartEnd.month,chartEnd.day-i))]
+      .where((key)=>key.compareTo(oldest)>=0&&filter.range.containsKey(key)).toList();
+    final byDay={for(final night in history.nights)night.day:night};
+    return Scaffold(appBar:AppBar(title:const Text('Sueño'),actions:[
+      IconButton(tooltip:'Ajustes de sueño',onPressed:()=>Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const SleepSettingsPage())),icon:const Icon(Icons.settings_outlined)),
+    ]),body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
+      PremiumCard(onTap:()=>Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const SleepSettingsPage())),
+        child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Meta personal',style:AppTypography.bodySmall),
+          Text(goal==null?'Sin meta configurada':_duration(goal),style:AppTypography.headlineMedium),
+        ])),const Icon(Icons.chevron_right)])),
+      SizedBox(height:ui.sectionGap),
+      Text('Evolución del sueño',style:AppTypography.headlineMedium),
+      SizedBox(height:ui.itemGap),filter,
+      SizedBox(height:ui.itemGap),
+      PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Duración promedio',style:AppTypography.bodySmall),
+        Text(history.averageMinutes==null?'Sin datos':_duration(history.averageMinutes!.round()),style:AppTypography.headlineLarge),
+        Text('${history.durationCount} noches con duración registrada'),
+        SizedBox(height:ui.itemGap),
+        Wrap(spacing:ui.itemGap,children:[ChoiceChip(label:const Text('Duración'),selected:!showQuality,onSelected:(_)=>setState(()=>showQuality=false)),
+          ChoiceChip(label:const Text('Calidad'),selected:showQuality,onSelected:(_)=>setState(()=>showQuality=true))]),
+        if(chartKeys.isNotEmpty)SingleChildScrollView(scrollDirection:Axis.horizontal,reverse:true,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+          for(final key in chartKeys)_SleepBar(day:key,value:showQuality?byDay[key]?.quality:byDay[key]?.minutes,goal:showQuality?null:goal,quality:showQuality),
+        ])),
+        if(chartKeys.isNotEmpty)Wrap(children:[
+          TextButton(onPressed:chartPage>0?()=>setState(()=>chartPage--):null,child:const Text('Más recientes')),
+          TextButton(onPressed:SleepDiary.dayKey(DateTime(chartEnd.year,chartEnd.month,chartEnd.day-30)).compareTo(oldest)>=0?()=>setState(()=>chartPage++):null,child:const Text('Más antiguas')),
+        ]),
+        if(!showQuality&&goal!=null)Text('Línea de referencia: ${_duration(goal)} · meta actual',style:AppTypography.bodySmall),
+        const Text('Las noches sin datos no se cuentan como cero.'),
+      ])),
+      SizedBox(height:ui.itemGap),
+      PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Calidad percibida',style:AppTypography.bodySmall),
+        Text(history.averageQuality==null?'Sin valoraciones':'${history.averageQuality!.toStringAsFixed(1)} / 5',style:AppTypography.headlineMedium),
+        Text('${history.qualityCount} valoraciones · check-ins y registros anteriores',style:AppTypography.bodySmall),
+      ])),
+      SizedBox(height:ui.sectionGap),
+      Row(children:[Expanded(child:Text('Historial de sueño',style:AppTypography.headlineMedium)),
+        IconButton(tooltip:'Registrar otra noche',onPressed:()=>_showDurationSheet(context,now,allowManage:false),icon:const Icon(Icons.add))]),
+      if(history.nights.isEmpty)const Text('No hay registros en este período.'),
+      for(final night in history.nights.take(visible))Padding(padding:EdgeInsets.only(bottom:ui.itemGap),
+        child:PremiumCard(child:ExpansionTile(tilePadding:EdgeInsets.zero,
+          title:Text(DateFormat('dd/MM/yyyy').format(DateTime.parse(night.day))),
+          subtitle:Text([night.minutes==null?'Duración sin registrar':_duration(night.minutes!),
+            night.quality==null?'Calidad sin valorar':'Calidad ${night.quality}/5'].join(' · ')),
+          children:[
+            ListTile(title:const Text('Editar duración'),onTap:()=>_showDurationSheet(context,DateTime.parse(night.day))),
+            ListTile(title:const Text('Abrir check-in'),subtitle:const Text('La calidad se valora únicamente allí.'),
+              onTap:()=>showRecoveryCheckInSheet(context,DateTime.parse(night.day),current:checkIns.where((e)=>SleepDiary.dayKey(e.date)==night.day).firstOrNull)),
+            if(night.minutes!=null)ListTile(title:const Text('Eliminar duración'),onTap:()=>_delete(night)),
+          ]))),
+      if(history.nights.length>visible)TextButton(onPressed:()=>setState(()=>visible+=30),child:const Text('Mostrar más registros')),
+    ]));
+  }
+  Future<void> _delete(SleepHistoryNight night)async{
+    final storage=ref.read(sleepDiaryProvider.notifier).storageIdentity;
+    final confirmed=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(title:const Text('Eliminar duración'),
+      content:const Text('Se conservará cualquier valoración de calidad del sueño.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Eliminar'))]));
+    if(!mounted||confirmed!=true)return;
+    try{await ref.read(sleepDiaryProvider.notifier).deleteNight(DateTime.parse(night.day),expectedStorage:storage);}
+    catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo eliminar el registro.')));}
+  }
+}
+class _SleepBar extends StatelessWidget{
+  const _SleepBar({required this.day,required this.value,required this.quality,this.goal});
+  final String day;
+  final int? value,goal;
+  final bool quality;
+  @override
+  Widget build(BuildContext context){
+    final colors=AppColors.of(context);
+    final v=value;
+    final description=v==null?'Sin registro':quality?'$v/5':_duration(v);
+    final reference=goal;
+    return Tooltip(message:'$day · $description',child:Semantics(
+      label:'$day · $description',
+      child:SizedBox(width:64,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(v==null?'—':quality?'$v/5':(v/60).toStringAsFixed(1),style:AppTypography.labelSmall),
+        SizedBox(height:132,child:Stack(alignment:Alignment.bottomCenter,children:[
+          Container(width:28,height:v==null?3:(v/(quality?5:1440)*132).clamp(3,132).toDouble(),
+            decoration:BoxDecoration(color:v==null?colors.surfaceBorder:reference!=null&&v<reference?colors.warning:colors.primary,borderRadius:AppRadius.sm_)),
+          if(reference!=null)Positioned(bottom:(reference/1440*132).clamp(0,131).toDouble(),left:0,right:0,child:Container(height:1,color:colors.textSecondary)),
+        ])),
+        Text(DateFormat('dd/MM').format(DateTime.parse(day)),style:AppTypography.labelSmall),
+      ]))));
+  }
+}
+class SleepSettingsPage extends ConsumerWidget{
+  const SleepSettingsPage({super.key});
+  @override
+  Widget build(BuildContext context,WidgetRef ref){
+    final diary=ref.watch(sleepDiaryProvider);
+    final age=AdaptiveRecovery.consentedAge(ref.watch(userExperienceProfileProvider).value,DateTime.now());
+    final minimum=SleepDiary.suggestedMinimumMinutes(age);
+    final ui=AppUiTokens.of(context);
+    return Scaffold(appBar:AppBar(title:const Text('Ajustes de sueño')),body:ListView(
+      padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
+        PremiumCard(child:ListTile(contentPadding:EdgeInsets.zero,title:const Text('Meta personal'),
+          subtitle:Text(diary.goalMinutes==null?'Sin meta configurada':_duration(diary.goalMinutes!)),
+          trailing:const Icon(Icons.chevron_right),onTap:()=>_showDurationSheet(context,DateTime.now(),goal:true))),
+        SizedBox(height:ui.itemGap),
+        if(minimum!=null)Text(age!=null&&age<18?'Orientación general para adolescentes: 8–10 h por noche.':
+          'Orientación general para adultos: al menos 7 h por noche.',style:AppTypography.bodySmall),
+        if(diary.goalMinutes!=null)TextButton(onPressed:()async{
+          final storage=ref.read(sleepDiaryProvider.notifier).storageIdentity;
+          final confirmed=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(title:const Text('Quitar meta personal'),
+            content:const Text('Tus registros de sueño permanecerán guardados.'),
+            actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Cancelar')),
+              FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Quitar'))]));
+          if(!context.mounted||confirmed!=true)return;
+          try{await ref.read(sleepDiaryProvider.notifier).setGoal(null,expectedStorage:storage);}
+          catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo cambiar la meta.')));}
+        },child:const Text('Quitar meta personal')),
+      ]));
   }
 }

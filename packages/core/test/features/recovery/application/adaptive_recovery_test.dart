@@ -30,7 +30,7 @@ void main() {
       .withEntry(now.subtract(const Duration(days:1)),480);
     expect(diary.average(now,7),240);
     expect(SleepDiary.fromJson(diary.toJson()).qualityFor(now),4);
-    expect(diary.withoutEntry(now).qualityFor(now),isNull);
+    expect(diary.withoutEntry(now).qualityFor(now),4);
     expect(SleepDiary.suggestedMinimumMinutes(16),480);
     expect(SleepDiary.suggestedMinimumMinutes(25),420);
     expect(SleepDiary.suggestedMinimumMinutes(null),isNull);

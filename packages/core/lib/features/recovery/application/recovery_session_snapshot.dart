@@ -39,7 +39,7 @@ class RecoverySessionSnapshot {
       'score': valid?.score,
       'status': valid?.status.name,
       'sleepMinutes':sleep.minutesFor(startedAt),
-      'sleepQuality':sleep.qualityFor(startedAt) ?? valid?.sleep,
+      'sleepQuality':valid?.sleep ?? sleep.qualityFor(startedAt),
       'adapted':adapted,'globalCaution':advice.globalCaution,'pain':advice.pain,
       'affected':advice.affectedIds.toList(),'reasons':advice.reasons,
     });

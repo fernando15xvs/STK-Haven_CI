@@ -24,9 +24,9 @@ class RecoveryHistorySnapshot {
 
   factory RecoveryHistorySnapshot.fromEntries(
     Iterable<RecoveryCheckIn> source, {
-    int limit = 14,
+    int? limit = 14,
   }) {
-    if (limit <= 0) {
+    if (limit != null && limit <= 0) {
       return const RecoveryHistorySnapshot._(<RecoveryCheckIn>[]);
     }
 
@@ -43,7 +43,7 @@ class RecoveryHistorySnapshot {
       final key = _dateKey(entry.date);
       if (!seenDays.add(key)) continue;
       selected.add(entry);
-      if (selected.length == limit) break;
+      if (limit != null && selected.length == limit) break;
     }
 
     return RecoveryHistorySnapshot._(

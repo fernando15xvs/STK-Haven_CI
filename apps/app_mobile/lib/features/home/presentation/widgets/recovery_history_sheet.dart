@@ -2,6 +2,11 @@ import 'package:core/features/recovery/application/recovery_history.dart';
 import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'recovery_history_filter.dart';
+import 'recovery_check_in_card.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:core/features/recovery/application/adaptive_recovery.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -12,116 +17,74 @@ Future<void> showRecoveryHistorySheet(
   RecoveryPerformanceInsight performance, {
   SleepDiary? sleep,
 }) async {
-  final history = RecoveryHistorySnapshot.fromEntries(entries, limit: 30);
-  await showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    backgroundColor: AppColors.of(context).surfaceHigh,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-    ),
-    builder: (sheetContext) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.84,
-      minChildSize: 0.55,
-      maxChildSize: 0.94,
-      builder: (context, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.xxl,
-        ),
-        children: [
-          Center(
-            child: Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.of(context).textDisabled,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.of(context).primaryFaded,
-                  borderRadius: AppRadius.md_,
-                ),
-                child: Icon(
-                  Icons.insights_outlined,
-                  color: AppColors.of(context).primary,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Historial de recuperación',
-                      style: AppTypography.headlineLarge,
-                    ),
-                    Text(
-                      'Tus últimos ${history.completedDays} check-ins',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.of(context).textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          if (history.isEmpty)
-            const _EmptyHistory()
-          else ...[
-            _SummaryStrip(history: history, sleep: sleep),
-            if (AdaptiveRecovery.persistentFatigue(entries, DateTime.now())) ...[
-              const SizedBox(height: AppSpacing.md),
-              ListTile(
-                leading: Icon(Icons.battery_alert, color: AppColors.of(context).warning),
-                title: const Text('Revisa la exigencia de la semana'),
-                subtitle: const Text('Has registrado energía baja o fatiga elevada en varios días recientes. Considera revisar la planificación y una descarga con tu entrenador.'),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            _ScoreChart(history: history, maxPoints: 7),
-            const SizedBox(height: AppSpacing.md),
-            _PerformanceCorrelationCard(insight: performance),
-            if (performance.points.any((p) => p.sleepMinutes != null || p.rirChange != null)) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text('Contexto de sesiones comparables', style: AppTypography.headlineSmall),
-              for (final point in performance.points.where((p)=>p.sleepMinutes!=null || p.rirChange!=null).take(5))
-                ListTile(contentPadding: EdgeInsets.zero,
-                  title: Text('${_compactDate(point.date)} · ${point.routineName}'),
-                  subtitle: Text([
-                    if (point.sleepMinutes != null) 'Sueño: ${point.sleepMinutes!~/60} h ${point.sleepMinutes!%60} min',
-                    if (point.rirChange != null) 'Cambio RIR medio: ${point.rirChange!.toStringAsFixed(1)}',
-                  ].join(' · '))),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            Text('Detalle diario', style: AppTypography.headlineMedium),
-            const SizedBox(height: AppSpacing.sm),
-            ...history.entries.map(
-              (entry) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _HistoryEntryCard(entry: entry),
-              ),
-            ),
+  await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const RecoveryHistoryPage()));
+}
+
+class RecoveryHistoryPage extends ConsumerStatefulWidget {
+  const RecoveryHistoryPage({super.key});
+  @override
+  ConsumerState<RecoveryHistoryPage> createState()=>_RecoveryHistoryPageState();
+}
+class _RecoveryHistoryPageState extends ConsumerState<RecoveryHistoryPage>{
+  int? days=30;
+  DateTimeRange? custom;
+  int visible=30,chartPage=0;
+  @override
+  Widget build(BuildContext context){
+    final now=DateTime.now();
+    final all=ref.watch(recoveryHistoryProvider);
+    final ui=AppUiTokens.of(context);
+    final filter=RecoveryHistoryFilter(now:now,days:days,custom:custom,
+      earliest:all.isEmpty?null:all.last.date,
+      onDays:(value)=>setState((){days=value;custom=null;visible=30;chartPage=0;}),
+      onCustom:(value)=>setState((){custom=value;visible=30;chartPage=0;}));
+    final history=RecoveryHistorySnapshot.fromEntries(all.where((e)=>filter.range.contains(e.date)),limit:null);
+    final performance=ref.watch(recoveryPerformanceForRangeProvider(filter.range));
+    final chartRows=history.entries.skip(chartPage*30).take(30).toList();
+    final chartHistory=RecoveryHistorySnapshot.fromEntries(chartRows,limit:null);
+    return Scaffold(appBar:AppBar(title:const Text('Recuperación')),body:ListView(
+      padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
+        filter,
+        SizedBox(height:ui.sectionGap),
+        if(history.isEmpty)const _EmptyHistory() else ...[
+          _SummaryStrip(history:history),
+          if(AdaptiveRecovery.persistentFatigue(all,now))...[
+            SizedBox(height:ui.itemGap),
+            ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.battery_alert,color:AppColors.of(context).warning),
+              title:const Text('Revisa la exigencia de la semana'),
+              subtitle:const Text('Has registrado energía baja o fatiga elevada en días recientes. Considera revisar la planificación.')),
           ],
+          SizedBox(height:ui.sectionGap),
+          _ScoreChart(history:chartHistory,maxPoints:30),
+          if(history.entries.length>30)Text('Registros ${chartPage*30+1}–${chartPage*30+chartRows.length} de ${history.entries.length}',style:AppTypography.bodySmall),
+          if(history.entries.length>30)Row(children:[
+            TextButton(onPressed:chartPage>0?()=>setState(()=>chartPage--):null,child:const Text('Más recientes')),
+            const Spacer(),
+            TextButton(onPressed:(chartPage+1)*30<history.entries.length?()=>setState(()=>chartPage++):null,child:const Text('Más antiguos')),
+          ]),
         ],
-      ),
-    ),
-  );
+        SizedBox(height:ui.sectionGap),
+        _PerformanceCorrelationCard(insight:performance),
+        if(performance.points.any((p)=>p.sleepMinutes!=null||p.rirChange!=null))...[
+          SizedBox(height:ui.itemGap),
+          ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Contexto de sesiones comparables'),children:[
+            for(final point in performance.points.where((p)=>p.sleepMinutes!=null||p.rirChange!=null).take(visible))
+              ListTile(contentPadding:EdgeInsets.zero,title:Text('${_compactDate(point.date)} · ${point.routineName}'),
+                subtitle:Text([if(point.sleepMinutes!=null)'Sueño: ${point.sleepMinutes!~/60} h ${point.sleepMinutes!%60} min',
+                  if(point.rirChange!=null)'Cambio RIR medio: ${point.rirChange!.toStringAsFixed(1)}'].join(' · '))),
+          ]),
+        ],
+        SizedBox(height:ui.sectionGap),
+        Text('Registros diarios',style:AppTypography.headlineMedium),
+        SizedBox(height:ui.itemGap),
+        for(final entry in history.entries.take(visible))Padding(padding:EdgeInsets.only(bottom:ui.itemGap),
+          child:PremiumCard(child:ExpansionTile(tilePadding:EdgeInsets.zero,
+            title:Text(_dateLabel(entry.date)),subtitle:Text('${entry.status.label} · ${entry.score}/100'),
+            children:[_HistoryEntryCard(entry:entry),
+              TextButton(onPressed:()=>showRecoveryCheckInSheet(context,entry.date,current:entry),child:const Text('Editar check-in'))]))),
+        if(history.entries.length>visible)TextButton(onPressed:()=>setState(()=>visible+=30),child:const Text('Mostrar más registros')),
+      ]));
+  }
 }
 
 class _PerformanceCorrelationCard extends StatelessWidget {
@@ -134,13 +97,7 @@ class _PerformanceCorrelationCard extends StatelessWidget {
     final color = _associationColor(context, insight.association);
     final minimum = RecoveryPerformanceInsight.minimumComparableSessions;
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
+    return PremiumCard(borderColor:color.withValues(alpha:0.3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -178,6 +135,9 @@ class _PerformanceCorrelationCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           if (!insight.hasEnoughData) ...[
+            Text('Días con recuperación previa y sesión identificable: ${insight.matchedWorkoutDays}.',style:AppTypography.bodySmall),
+            const SizedBox(height:AppSpacing.xs),
+            const Text('Una comparación requiere una sesión anterior equivalente, mismos ejercicios y repeticiones, series de trabajo y recuperación registrada antes de comenzar. Las sesiones adaptadas se excluyen.'),
             Text(
               insight.comparableSessions >= minimum
                   ? 'Aún no hay variación suficiente para estimar una asociación.'
@@ -320,39 +280,26 @@ class _CorrelationMetric extends StatelessWidget {
 class _SummaryStrip extends StatelessWidget {
   final RecoveryHistorySnapshot history;
 
-  final SleepDiary? sleep;
-  const _SummaryStrip({required this.history, this.sleep});
+  const _SummaryStrip({required this.history});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _MetricCard(
-            label: 'PROMEDIO',
-            value: '${history.averageScore}',
-            color: _scoreColor(context, history.averageScore),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: _MetricCard(
-            label: 'SUEÑO',
-            value: sleep?.average(DateTime.now(), 7) == null ? '—' :
-                '${(sleep!.average(DateTime.now(), 7)!/60).toStringAsFixed(1)} h',
-            color: AppColors.of(context).textSecondary,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: _MetricCard(
-            label: 'REGISTROS',
-            value: '${history.completedDays}',
-            color: AppColors.of(context).info,
-          ),
-        ),
-      ],
-    );
+    final cards=[
+      _MetricCard(label:'PROMEDIO',value:'${history.averageScore}',color:_scoreColor(context,history.averageScore)),
+      _MetricCard(label:'FAVORABLES',value:'${history.countFor(RecoveryStatus.ready)}',color:AppColors.of(context).success),
+      _MetricCard(label:'REGISTROS',value:'${history.completedDays}',color:AppColors.of(context).info),
+    ];
+    final gap=AppUiTokens.of(context).itemGap;
+    return LayoutBuilder(builder:(context,constraints){
+      final compact=constraints.maxWidth<300||MediaQuery.textScalerOf(context).scale(14)>20;
+      return compact?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        for(var i=0;i<cards.length;i++)...[
+          if(i>0)SizedBox(height:gap),cards[i],
+        ],
+      ]):Row(children:[for(var i=0;i<cards.length;i++)...[
+        if(i>0)SizedBox(width:gap),Expanded(child:cards[i]),
+      ]]);
+    });
   }
 }
 
@@ -369,16 +316,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.md_,
-        border: Border.all(color: color.withValues(alpha: 0.28)),
-      ),
+    return PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,borderColor:color.withValues(alpha:0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -405,31 +343,20 @@ class _ScoreChart extends StatelessWidget {
         : 0;
     final points = allPoints.sublist(start);
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
-      ),
+    return PremiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Puntaje por check-in', style: AppTypography.headlineSmall),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 142,
+          SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(
+            width:points.length*64.0,height: 190+MediaQuery.textScalerOf(context).scale(24),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: points
                   .map((entry) {
                     final color = _statusColor(context, entry.status);
-                    final barHeight = 24 + (entry.score * 0.72);
+                    final barHeight = entry.score * 1.2;
                     return Expanded(
                       child: Tooltip(
                         message:
@@ -476,7 +403,7 @@ class _ScoreChart extends StatelessWidget {
                   })
                   .toList(growable: false),
             ),
-          ),
+          )),
           const SizedBox(height: AppSpacing.sm),
           _StatusLegend(history: history),
         ],
@@ -528,66 +455,18 @@ class _HistoryEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _statusColor(context, entry.status);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.md_,
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: 0.12),
-                  border: Border.all(color: color.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  '${entry.score}',
-                  style: AppTypography.monoMedium.copyWith(color: color),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _dateLabel(entry.date),
-                      style: AppTypography.headlineSmall,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      entry.status.label,
-                      style: AppTypography.bodySmall.copyWith(color: color),
-                    ),
-                  ],
-                ),
-              ),
-              Text('/100', style: AppTypography.labelSmall),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              _MetricBadge(label: 'Energía', value: entry.energy),
-              _MetricBadge(label: 'Sueño', value: entry.sleep),
-              _MetricBadge(label: 'Estrés', value: entry.stress),
-              _MetricBadge(label: 'Molestia', value: entry.soreness),
-            ],
-          ),
-        ],
-      ),
-    );
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xs,children:[
+        _MetricBadge(label:'Energía',value:entry.energy),
+        _MetricBadge(label:'Calidad del sueño',value:entry.sleep),
+        _MetricBadge(label:'Estrés',value:entry.stress),
+        _MetricBadge(label:'Fatiga',value:entry.soreness),
+      ]),
+      if(entry.fatiguedAreas.isNotEmpty)Text('Zonas: ${entry.fatiguedAreas.join(', ')}'),
+      if(entry.painReported)const Text('Dolor o lesión reportada.'),
+      SizedBox(height:AppUiTokens.of(context).itemGap),
+      Text(entry.recommendation,style:AppTypography.bodySmall),
+    ]);
   }
 }
 
@@ -616,13 +495,7 @@ class _EmptyHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        borderRadius: AppRadius.lg_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
-      ),
+    return PremiumCard(
       child: Column(
         children: [
           Icon(
@@ -631,10 +504,10 @@ class _EmptyHistory extends StatelessWidget {
             color: AppColors.of(context).textDisabled,
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text('Aún no hay historial', style: AppTypography.headlineMedium),
+          Text('Sin check-ins en este período', style: AppTypography.headlineMedium),
           const SizedBox(height: 4),
           Text(
-            'Completa tu primer check-in para comenzar a ver la evolución.',
+            'Selecciona otro período o completa un check-in.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyMedium.copyWith(
               color: AppColors.of(context).textSecondary,

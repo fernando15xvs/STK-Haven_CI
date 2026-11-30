@@ -1,6 +1,7 @@
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
+import 'package:core/features/recovery/application/recovery_history_range.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -106,6 +107,17 @@ void main() {
         ),
         true,
       );
+    });
+
+    test('period filters observations but preserves earlier comparable baseline',(){
+      final insight=RecoveryPerformanceCorrelation.analyze(
+        checkIns:[recovery(2,energy:4,sleep:4,stress:2,soreness:2),recovery(3,energy:4,sleep:4,stress:2,soreness:2)],
+        sessions:[session(1,100),session(2,110),session(3,121)],
+        range:RecoveryHistoryRange.between(DateTime(2026,9,3),DateTime(2026,9,3)));
+      expect(insight.matchedWorkoutDays,1);
+      expect(insight.points.single.date.day,3);
+      expect(insight.points.single.previousVolume,110);
+      expect(insight.points.single.volumeChangePercent,closeTo(10,0.001));
     });
 
     test('requires ten comparable observations with variation', () {

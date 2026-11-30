@@ -88,7 +88,7 @@ class AdaptiveRecovery {
         !checkIn.updatedAt.isAfter(now) ? checkIn : null;
     final minutes = sleep.minutesFor(now);
     final goal = sleep.goalMinutes ?? SleepDiary.suggestedMinimumMinutes(age);
-    final quality = sleep.qualityFor(now) ?? current?.sleep;
+    final quality = current?.sleep ?? sleep.qualityFor(now);
     final reasons = <String>[];
     var global = false;
     final pain = current?.painReported ?? false;

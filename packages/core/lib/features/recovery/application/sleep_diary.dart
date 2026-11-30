@@ -1,6 +1,7 @@
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:hive/hive.dart';
 import 'package:riverpod/riverpod.dart';
+import 'recovery_storage_lease.dart';
 
 /// Local manual diary. A date is the morning on which the user woke up.
 /// Missing is distinct from a real zero-minute night; no sensor data is inferred.
@@ -47,8 +48,8 @@ class SleepDiary {
 
   SleepDiary withoutEntry(DateTime date) {
     final next = Map<String,int>.from(entries)..remove(dayKey(date));
-    final nextQuality = Map<String,int>.from(qualities)..remove(dayKey(date));
-    return SleepDiary._(Map.unmodifiable(next),goalMinutes,Map.unmodifiable(nextQuality));
+    // Deleting duration must not erase an independently recorded rating.
+    return SleepDiary._(Map.unmodifiable(next),goalMinutes,qualities);
   }
 
   SleepDiary withGoal(int? minutes) {
@@ -101,31 +102,37 @@ final sleepDiaryRepositoryProvider=Provider<SleepDiaryRepository>((ref)=>
 final sleepDiaryProvider=NotifierProvider<SleepDiaryNotifier,SleepDiary>(SleepDiaryNotifier.new);
 class SleepDiaryNotifier extends Notifier<SleepDiary> {
   SleepDiaryRepository get _repository=>ref.read(sleepDiaryRepositoryProvider);
+  Object? get storageIdentity=>Hive.isBoxOpen(HiveBoxes.metadata)?RecoveryStorageLease(_repository.box):null;
+  Future<void> _pending=Future<void>.value();
   @override
   SleepDiary build()=>Hive.isBoxOpen(HiveBoxes.metadata)
       ? ref.watch(sleepDiaryRepositoryProvider).read() : SleepDiary.empty();
 
-  Future<void> saveQuality(DateTime date,int quality) async {
-    final next = _repository.read().withQuality(date,quality);
-    await _repository.save(next);
-    state = next;
+  Future<void> _mutate(SleepDiary Function(SleepDiary) change,{Object? expectedStorage}){
+    final repo=_repository;
+    if(expectedStorage!=null&&(expectedStorage is! RecoveryStorageLease||!expectedStorage.matches(repo.box)))return Future.error(StateError('La cuenta cambió.'));
+    final lease=RecoveryStorageLease(repo.box);
+    final task=_pending.then((_)async{
+      if(!ref.mounted||!lease.matches(_repository.box))throw StateError('La cuenta cambió.');
+      final next=change(repo.read());
+      await repo.save(next);
+      if(ref.mounted&&lease.matches(_repository.box))state=next;
+    });
+    _pending=task.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return task;
   }
-
-  Future<void> saveNight(DateTime date,int minutes,{int? quality}) async {
-    var next=_repository.read().withEntry(date,minutes);
-    if (quality != null) next = next.withQuality(date,quality);
-    await _repository.save(next);
-    state=next;
-  }
-  Future<void> deleteNight(DateTime date) async {
-    final next=_repository.read().withoutEntry(date);
-    await _repository.save(next);
-    state=next;
-  }
-  Future<void> setGoal(int? minutes) async {
-    final next=_repository.read().withGoal(minutes);
-    await _repository.save(next);
-    state=next;
-  }
+  // Kept for compatibility with older consumers; new mobile ratings live in check-ins.
+  Future<void> saveQuality(DateTime date,int quality) => _mutate((diary)=>diary.withQuality(date,quality));
+  Future<void> saveNight(DateTime date,int minutes,{int? quality,Object? expectedStorage}) =>
+    _mutate((diary){
+      final local=date.toLocal(),now=DateTime.now();
+      if(DateTime(local.year,local.month,local.day).isAfter(DateTime(now.year,now.month,now.day)))throw ArgumentError('Fecha futura.');
+      final next=diary.withEntry(date,minutes);
+      return quality==null?next:next.withQuality(date,quality);
+    },expectedStorage:expectedStorage);
+  Future<void> deleteNight(DateTime date,{Object? expectedStorage}) =>
+    _mutate((diary)=>diary.withoutEntry(date),expectedStorage:expectedStorage);
+  Future<void> setGoal(int? minutes,{Object? expectedStorage}) =>
+    _mutate((diary)=>diary.withGoal(minutes),expectedStorage:expectedStorage);
   void refresh()=>state=_repository.read();
 }
