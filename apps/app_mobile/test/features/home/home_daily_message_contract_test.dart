@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Inicio exposes one compact Mi plan link without extra wellness cards',(){
+  test('Inicio exposes one compact Bienestar link without extra wellness cards',(){
     final dashboard=File(
       'lib/features/home/presentation/pages/dashboard_page.dart',
     ).readAsStringSync();
@@ -29,7 +29,8 @@ void main() {
     final activeAccess = source.indexOf('if (activeWorkout.isActive) ...[');
     final recoveryHeading = source.indexOf("'RECUPERACIÓN'");
     final recovery = source.indexOf('RecoveryCheckInCard(');
-    final wellness = source.indexOf("'BIENESTAR'");
+    final activityHeading = source.indexOf("'AGUA Y PASOS'");
+    final activityCards = source.indexOf('HomeWellnessLayout(');
     final habits = source.indexOf('HomeHabitsCard(now: _observedAt)');
     final sleep = source.indexOf('HomeSleepCard(now: _observedAt)');
     expect(greeting, greaterThanOrEqualTo(0));
@@ -37,10 +38,12 @@ void main() {
     expect(activeAccess, greaterThan(message));
     expect(recoveryHeading, greaterThan(activeAccess));
     expect(recovery, greaterThan(recoveryHeading));
-    expect(wellness, greaterThan(recovery));
+    expect(activityHeading, greaterThan(recovery));
+    expect(activityCards, greaterThan(activityHeading));
     expect(sleep, greaterThan(recovery));
-    expect(sleep, lessThan(wellness));
-    expect(habits, greaterThan(wellness));
+    expect(sleep, lessThan(activityHeading));
+    expect(habits, greaterThan(activityCards));
+    expect(source, isNot(contains("'BIENESTAR'")));
     expect(source, isNot(contains("'ACTIVIDAD SEMANAL'")));
     expect(source, contains('faithEnabled && settings.showDailyVerse'));
     expect(source, contains('loadingCard(providerError: true)'));
