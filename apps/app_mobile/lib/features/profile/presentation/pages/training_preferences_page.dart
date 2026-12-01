@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart' show NumericDraftFormatter;
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';

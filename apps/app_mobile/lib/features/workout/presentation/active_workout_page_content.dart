@@ -1899,7 +1899,10 @@ class _SetRowState extends ConsumerState<_SetRow> {
 
   Widget _unilateralRow(BuildContext context) {
     final set=widget.initialSet;
-    final settings=widget.sameWeightForBothSides??ref.watch(settingsProvider.select((s)=>s.unilateralSameWeightByDefault));
+    final bool defaultSameWeight = ref.watch(
+      settingsProvider.select((s) => s.unilateralSameWeightByDefault),
+    );
+    final bool settings = widget.sameWeightForBothSides ?? defaultSameWeight;
     final order=widget.preferredStartSide==PreferredWorkoutSide.right
       ? const [WorkoutSide.right,WorkoutSide.left] : const [WorkoutSide.left,WorkoutSide.right];
     final fields=[for(final side in order)if(!set.completedForSide(side))...[
