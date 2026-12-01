@@ -1,6 +1,7 @@
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 
 class UnilateralProgressSummary {
+  final DateTime? observedAt;
   final double? leftEstimated1RM;
   final double? rightEstimated1RM;
   final double? leftVolume;
@@ -13,6 +14,7 @@ class UnilateralProgressSummary {
   final double? volumeDifferencePercent;
 
   const UnilateralProgressSummary({
+    this.observedAt,
     this.leftEstimated1RM,
     this.rightEstimated1RM,
     this.leftVolume,
@@ -67,6 +69,7 @@ class UnilateralProgressCalculator {
     if (latestWithSides == null) return const UnilateralProgressSummary();
 
     return UnilateralProgressSummary(
+      observedAt: latestWithSides.date,
       leftEstimated1RM: latestWithSides.leftEstimated1RM,
       rightEstimated1RM: latestWithSides.rightEstimated1RM,
       leftVolume: latestWithSides.leftVolume,
@@ -75,11 +78,11 @@ class UnilateralProgressCalculator {
       bestRightEstimated1RM: bestRightEstimated1RM,
       bestLeftVolume: bestLeftVolume,
       bestRightVolume: bestRightVolume,
-      estimated1RmDifferencePercent: _symmetricDifference(
+      estimated1RmDifferencePercent: ExerciseProgressCalculator.sideDifferencePercent(
         latestWithSides.leftEstimated1RM,
         latestWithSides.rightEstimated1RM,
       ),
-      volumeDifferencePercent: _symmetricDifference(
+      volumeDifferencePercent: ExerciseProgressCalculator.sideDifferencePercent(
         latestWithSides.leftVolume,
         latestWithSides.rightVolume,
       ),
@@ -92,10 +95,4 @@ class UnilateralProgressCalculator {
     return current;
   }
 
-  static double? _symmetricDifference(double? left, double? right) {
-    if (left == null || right == null || left <= 0 || right <= 0) return null;
-    final average = (left + right) / 2;
-    if (average == 0) return null;
-    return ((left - right).abs() / average) * 100;
-  }
 }

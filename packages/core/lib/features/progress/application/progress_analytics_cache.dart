@@ -1,4 +1,5 @@
 import 'package:core/domain/models/workout_session.dart';
+import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
 import 'package:riverpod/riverpod.dart';
@@ -80,6 +81,20 @@ class ProgressAnalyticsCache {
   }
 
   int get cachedEntryCount => _cache.length;
+
+  /// A directory of recorded identities. Deleted catalog rows remain
+  /// readable using their latest historical name and muscle snapshot.
+  List<Exercise> recordedExercises(List<Exercise> catalog) {
+    final byId={for(final exercise in catalog)exercise.id:exercise};
+    return [
+      for(final item in _index.byExerciseId.entries)
+        byId[item.key]??Exercise(
+          id:item.key,
+          name:item.value.first.exercise.exerciseNameSnapshot.isEmpty?'Ejercicio histórico':item.value.first.exercise.exerciseNameSnapshot,
+          muscleGroup:item.value.first.exercise.muscleGroupSnapshot.isEmpty?'Sin clasificar':item.value.first.exercise.muscleGroupSnapshot,
+        ),
+    ];
+  }
 
   static List<WorkoutSession> _uniqueSessions(
     Iterable<WorkoutExerciseOccurrence> occurrences,

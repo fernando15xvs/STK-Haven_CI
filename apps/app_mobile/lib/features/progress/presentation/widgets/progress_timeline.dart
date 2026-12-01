@@ -45,6 +45,11 @@ class ProgressTimelinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas,Size size){
+    paintAxes(canvas,size);
+    paintSeries(canvas,size);
+  }
+
+  void paintAxes(Canvas canvas,Size size){
     final points=geometry.points;
     if(points.isEmpty||size.width<=0||size.height<=0)return;
     const inset=ProgressTimelineGeometry.verticalInset;
@@ -63,6 +68,13 @@ class ProgressTimelinePainter extends CustomPainter {
         (y-label.height/2).clamp(0.0,math.max(0.0,size.height-label.height)).toDouble()));
       label.dispose();
     }
+  }
+
+  void paintSeries(Canvas canvas,Size size){
+    final points=geometry.points;
+    if(points.isEmpty||size.width<=0||size.height<=0)return;
+    const inset=ProgressTimelineGeometry.verticalInset;
+    final guide=Paint()..color=gridColor..strokeWidth=1;
     Offset at(int i)=>geometry.at(i,size);
     final stroke=Paint()..color=lineColor..style=PaintingStyle.stroke
       ..strokeWidth=2.6..strokeCap=StrokeCap.round;
@@ -90,3 +102,47 @@ class ProgressTimelinePainter extends CustomPainter {
     old.axisStyle!=axisStyle||old.scaler!=scaler;
 }
 
+
+/// Both sides share one projection and one Y scale. A missing observation
+/// interrupts its line rather than fabricating a zero or connecting gaps.
+class SideProgressTimelinePainter extends ProgressTimelinePainter {
+  SideProgressTimelinePainter({required super.geometry,required super.lineColor,
+    required super.gridColor,required super.surface,required super.axisStyle,
+    required super.scaler,required this.left,required this.right,required this.otherColor});
+  final List<int?> left,right;
+  final Color otherColor;
+
+  @override
+  void paintSeries(Canvas canvas,Size size){
+    void draw(List<int?> indices,Color color,bool dashed){
+      final paint=Paint()..color=color..strokeWidth=2.3..strokeCap=StrokeCap.round;
+      Offset? previous;
+      for(final index in indices){
+        if(index==null){previous=null;continue;}
+        final point=geometry.at(index,size);
+        if(previous!=null){
+          if(!dashed){canvas.drawLine(previous,point,paint);}
+          else {
+            final delta=point-previous;
+            final distance=delta.distance;
+            if(distance>0){
+              for(var d=0.0;d<distance;d+=9){
+                canvas.drawLine(previous+delta*(d/distance),
+                  previous+delta*(math.min(d+5,distance)/distance),paint);
+              }
+            }
+          }
+        }
+        canvas.drawCircle(point,3,paint);
+        previous=point;
+      }
+    }
+    draw(left,lineColor,false);
+    draw(right,otherColor,true);
+  }
+
+  @override
+  bool shouldRepaint(covariant ProgressTimelinePainter old) =>
+    super.shouldRepaint(old)||old is! SideProgressTimelinePainter||
+      old.left!=left||old.right!=right||old.otherColor!=otherColor;
+}

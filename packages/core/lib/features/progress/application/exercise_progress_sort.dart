@@ -16,7 +16,8 @@ enum ExerciseTrendMetric {
   weight('Peso'),
   repetitions('Reps'),
   rir('RIR'),
-  estimatedOneRm('e1RM');
+  estimatedOneRm('e1RM'),
+  volume('Volumen');
 
   const ExerciseTrendMetric(this.label);
   final String label;
@@ -27,6 +28,7 @@ enum ExerciseTrendMetric {
         ExerciseTrendMetric.repetitions => trend.historyReps,
         ExerciseTrendMetric.rir => trend.historyRir,
         ExerciseTrendMetric.estimatedOneRm => trend.history1RM,
+        ExerciseTrendMetric.volume => trend.historyVolume,
       };
 }
 
@@ -41,7 +43,7 @@ int compareExerciseProgress({
   required DateTime? secondDate,
   required double? secondChange,
 }) {
-  final byName = firstName.toLowerCase().compareTo(secondName.toLowerCase());
+  final byName = normalizeProgressSearch(firstName).compareTo(normalizeProgressSearch(secondName));
   final aDate = firstDate ?? DateTime(1970);
   final bDate = secondDate ?? DateTime(1970);
   return switch (order) {
@@ -63,4 +65,12 @@ int _byChange(double? a, double? b,
   if (b == null || !b.isFinite) return -1;
   final c = descending ? b.compareTo(a) : a.compareTo(b);
   return c == 0 ? tie : c;
+}
+
+/// Accent-insensitive Spanish catalog search; preserve names in storage.
+String normalizeProgressSearch(String value) {
+  var result=value.trim().toLowerCase();
+  const accents={'á':'a','é':'e','í':'i','ó':'o','ú':'u','ü':'u','ñ':'n'};
+  for(final pair in accents.entries){result=result.replaceAll(pair.key,pair.value);}
+  return result.replaceAll(RegExp(r'[\u0300-\u036f]'),'');
 }

@@ -38,6 +38,37 @@ void main() {
     expect(summary.bestRightEstimated1RM, isNotNull);
     expect(summary.estimated1RmDifferencePercent, isNotNull);
   });
+  test('representative e1RM uses one actual side pair and difference is shared',(){
+    final session=_session(id:'cross',date:DateTime(2026,8,1),
+      leftWeight:20,leftReps:10,rightWeight:25,rightReps:5);
+    final trend=ExerciseProgressCalculator.calculateTrend([session],'split-squat');
+    final summary=UnilateralProgressCalculator.fromTrend(trend);
+    final latest=trend.latestSession!;
+    final limiting=latest.leftEstimated1RM!<latest.rightEstimated1RM!
+      ?latest.leftEstimated1RM!:latest.rightEstimated1RM!;
+    expect(latest.estimated1RM,limiting);
+    expect((latest.bestWeight==20&&latest.bestReps==10)||(latest.bestWeight==25&&latest.bestReps==5),isTrue);
+    expect(summary.estimated1RmDifferencePercent,trend.latestSideDifferencePercent);
+    expect(summary.observedAt,session.finishedAt);
+    expect(latest.volume,162.5);
+  });
+  test('legacy or partial side evidence never invents a side pair',(){
+    const legacy=WorkoutSet(weight:20,reps:8,completed:true);
+    expect(ExerciseProgressCalculator.recordedSide(legacy,WorkoutSide.left),isNull);
+    const partial=WorkoutSet(weight:20,reps:8,completed:true,leftCompleted:true,rightCompleted:true,leftWeight:22,leftReps:7);
+    expect(ExerciseProgressCalculator.recordedSide(partial,WorkoutSide.right),isNull);
+    expect(ExerciseProgressCalculator.representativePair(partial),isNull);
+    expect(ExerciseProgressCalculator.sideDifferencePercent(null,20),isNull);
+    expect(ExerciseProgressCalculator.sideDifferencePercent(0,20),100);
+  });
+  test('chart sampling preserves extrema, selected and endpoints',(){
+    final values=List<double>.generate(1000,(i)=>i==223?9999:i==451?-1:10);
+    final indices=ExerciseProgressCalculator.chartSampleIndices(values,48,selected:777);
+    expect(indices.length,48);
+    expect(indices,containsAll([0,223,451,777,999]));
+    expect(indices,orderedEquals(indices.toList()..sort()));
+  });
+
 }
 
 WorkoutSession _session({

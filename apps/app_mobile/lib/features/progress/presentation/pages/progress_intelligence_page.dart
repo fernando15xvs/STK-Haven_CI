@@ -1,7 +1,6 @@
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
 
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/core/utils/weight_converter.dart';
@@ -18,6 +17,9 @@ import 'package:core/features/progress/application/unilateral_progress_summary.d
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/progress_chart_style.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -77,7 +79,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
   String? _muscle;
   String _search = '';
   bool _filtersExpanded = false;
-  bool _compactSearchOpen = false;
+  final _searchFocus = FocusNode();
   final TextEditingController _compactSearchController = TextEditingController();
 
   @override
@@ -92,121 +94,59 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _compactSearchController.dispose();
     super.dispose();
   }
 
   Future<void> _openCompactFilters(List<String> muscles) async {
     MobileKeyboard.dismiss();
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, updateSheet) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20, 6, 20, MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+    var order=_order;
+    String? muscle=muscles.contains(_muscle)?_muscle:null;
+    final result=await BottomActionSheet.show<({ExerciseProgressOrder order,String? muscle})>(
+      context:context,title:'Filtrar ejercicios',
+      contentBuilder:(sheetContext)=>StatefulBuilder(builder:(ctx,update)=>Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('Ordenar por',style:AppTypography.labelMedium),
+          for(final option in ExerciseProgressOrder.values)
+            ListTile(
+              key:ValueKey('progress_order_${option.name}'),
+              leading:Icon(switch(option){
+                ExerciseProgressOrder.recent=>Icons.schedule,
+                ExerciseProgressOrder.alphabetical=>Icons.sort_by_alpha,
+                ExerciseProgressOrder.improvement=>Icons.trending_up,
+                ExerciseProgressOrder.decline=>Icons.trending_down,
+                ExerciseProgressOrder.inactive=>Icons.event_busy_outlined,
+              }),
+              title:Text(option.label),
+              selected:order==option,
+              trailing:Icon(order==option?Icons.radio_button_checked:Icons.radio_button_unchecked),
+              onTap:()=>update(()=>order=option),
             ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.73,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Filtrar ejercicios',
-                      style: Theme.of(sheetContext).textTheme.titleLarge),
-                    const SizedBox(height: 14),
-                    const Text('Ordenar por'),
-                    DropdownButton<ExerciseProgressOrder>(
-                      key: const ValueKey('progress_exercises_sort'),
-                      isExpanded: true,
-                      value: _order,
-                      items: [
-                        for (final option in ExerciseProgressOrder.values)
-                          DropdownMenuItem(
-                            value: option,
-                            child: Text(option.label),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() => _order = value);
-                        updateSheet(() {});
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Mejora y descenso comparan el e1RM estimado de las '
-                      'dos últimas sesiones registradas de cada ejercicio. '
-                      'No se ordenan por el récord histórico.',
-                      style: Theme.of(sheetContext).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text('Grupo muscular'),
-                    DropdownButton<String?>(
-                      key: const ValueKey('progress_exercises_muscle'),
-                      isExpanded: true,
-                      value: muscles.contains(_muscle) ? _muscle : null,
-                      hint: const Text('Todos'),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null, child: Text('Todos los músculos')),
-                        for (final group in muscles)
-                          DropdownMenuItem<String?>(
-                            value: group,
-                            child: Text(group, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        setState(() => _muscle = value);
-                        updateSheet(() {});
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () {
-                            setState(() {
-                              _order = ExerciseProgressOrder.recent;
-                              _muscle = null;
-                            });
-                            updateSheet(() {});
-                          },
-                          child: const Text('Restablecer'),
-                        ),
-                        const Spacer(),
-                        FilledButton(
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          child: const Text('Ver ejercicios'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+          const Text('Mejora y descenso comparan el e1RM de las dos últimas sesiones registradas. No se ordenan por el récord histórico.'),
+          SizedBox(height:AppUiTokens.of(ctx).itemGap),
+          Text('Grupo muscular',style:AppTypography.labelMedium),
+          Wrap(spacing:AppSpacing.sm,runSpacing:AppSpacing.xs,children:[
+            ChoiceChip(label:const Text('Todos'),selected:muscle==null,onSelected:(_)=>update(()=>muscle=null)),
+            for(final group in muscles)
+              ChoiceChip(label:Text(group),selected:muscle==group,onSelected:(_)=>update(()=>muscle=group)),
+          ]),
+          Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;}),child:const Text('Restablecer'))),
+        ],
+      )),
+      footerBuilder:(ctx)=>FilledButton(onPressed:()=>Navigator.pop(ctx,(order:order,muscle:muscle)),child:const Text('Aplicar filtros')),
     );
+    if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;});
   }
 
   @override
   Widget build(BuildContext context) {
     final analyticsCache = ref.watch(analytics.progressAnalyticsCacheProvider);
-    final exercises = ref.watch(exerciseListProvider);
+    final exercises = analyticsCache.recordedExercises(ref.watch(exerciseListProvider));
     final settings = ref.watch(settingsProvider);
     final clock = ref.watch(progressObservationClockProvider);
     // Keep a stable observation instant; the directory shows ALL real history.
-    final minute = DateTime(
-      clock.year, clock.month, clock.day, clock.hour, clock.minute);
+    final minute = clock.toLocal();
     final endExclusive = clock.add(const Duration(microseconds: 1));
     // Only standalone and focused routes retain their own local period.
     // The main Ejercicios directory never reads the shared tab period.
@@ -242,9 +182,9 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     // Fall back to "Todos" when a muscle no longer has recorded work.
     final selectedMuscle = muscles.contains(_muscle) ? _muscle : null;
-    final search = _search.trim().toLowerCase();
+    final search = normalizeProgressSearch(_search);
     final matching = entries.where((entry) =>
-        entry.exercise.name.toLowerCase().contains(search) &&
+        normalizeProgressSearch(entry.exercise.name).contains(search) &&
         (selectedMuscle == null ||
             entry.exercise.muscleGroup == selectedMuscle))
         .toList();
@@ -252,10 +192,10 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       order: _order,
       firstName: a.exercise.name,
       firstDate: a.trend.lastPerformedAt,
-      firstChange: a.trend.latestComparison?.estimated1RmDelta,
+      firstChange: a.trend.latestComparison?.comparableEstimated1RmDelta,
       secondName: b.exercise.name,
       secondDate: b.trend.lastPerformedAt,
-      secondChange: b.trend.latestComparison?.estimated1RmDelta,
+      secondChange: b.trend.latestComparison?.comparableEstimated1RmDelta,
     ));
 
     return Column(
@@ -263,61 +203,20 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       children: [
         if (widget.useSharedPeriod && widget.initialExerciseId == null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Text('Tus ejercicios',
-                      style: Theme.of(context).textTheme.titleMedium),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: const ValueKey('progress_exercises_search_toggle'),
-                          tooltip: _compactSearchOpen
-                              ? 'Cerrar búsqueda'
-                              : 'Buscar ejercicio',
-                          onPressed: () =>
-                              setState(() => _compactSearchOpen = !_compactSearchOpen),
-                          icon: Icon(_compactSearchOpen
-                              ? Icons.close_rounded : Icons.search_rounded,
-                            color: _search.isNotEmpty
-                                ? Theme.of(context).colorScheme.primary : null),
-                        ),
-                        IconButton(
-                          key: const ValueKey('progress_exercises_toggle_filters'),
-                          tooltip: 'Filtros de ejercicios',
-                          onPressed: () => _openCompactFilters(muscles),
-                          icon: Badge(
-                            isLabelVisible: _order != ExerciseProgressOrder.recent ||
-                                selectedMuscle != null,
-                            smallSize: 7,
-                            child: const Icon(Icons.tune_rounded),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (_compactSearchOpen)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: AppSearchField(
-                      key: const ValueKey('progress_exercises_search'),
-                      controller: _compactSearchController,
-                      autofocus: true,
-                      hint: 'Buscar ejercicio',
-                      onChanged: (text) => setState(() => _search = text),
-                    ),
-                  ),
-              ],
-            ),
+            padding:AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.xs),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Row(children:[
+                Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
+                  controller:_compactSearchController,focusNode:_searchFocus,showClear:false,
+                  hint:'Buscar ejercicio',onChanged:(value)=>setState(()=>_search=value))),
+                IconButton(key:const ValueKey('progress_exercises_toggle_filters'),tooltip:'Filtros de ejercicios',
+                  onPressed:()=>_openCompactFilters(muscles),
+                  icon:Badge(isLabelVisible:_order!=ExerciseProgressOrder.recent||selectedMuscle!=null,smallSize:7,child:const Icon(Icons.tune_rounded))),
+              ]),
+              KeyboardFieldNavigation(fields:[_searchFocus]),
+              Text('${_order.label} · ${selectedMuscle??'Todos los músculos'} · ${matching.length}',
+                style:AppTypography.bodySmall),
+            ]),
           )
         else if (widget.initialExerciseId == null)
           Padding(
@@ -332,7 +231,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                 ),
                 if (widget.useSharedPeriod)
                   Tooltip(
-                    message: 'Los registros se atribuyen a la fecha de inicio de cada sesión.',
+                    message: 'Los registros se atribuyen a la fecha de finalización de cada sesión.',
                     child: Icon(
                       Icons.info_outline,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -461,7 +360,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                   child: Text('Todavía no hay series efectivas registradas.',
                       textAlign: TextAlign.center)))
               : matching.isEmpty
-                  ? const Center(child: Text('No hay ejercicios con ese nombre.'))
+                  ? const Center(child: Text('No hay ejercicios que coincidan con los filtros.'))
                   : ListView.builder(
                       padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:4,bottom:32)),
                       itemCount: matching.length,
@@ -488,6 +387,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                             unit: settings.weightUnit,
                             historicalPeak: lifetime.bestRecorded1RM,
                             historicalPeakAt: lifetime.bestRecorded1RMAt,
+                            lifetime: lifetime,
                             onOpenExercise: widget.onOpenExercise,
                             onOpenHistory: widget.onOpenHistory,
                             onOpenPerformance: widget.onOpenPerformance,
@@ -518,6 +418,7 @@ class _ExerciseInsightCard extends StatelessWidget {
     required this.unit,
     required this.historicalPeak,
     required this.historicalPeakAt,
+    required this.lifetime,
     this.onOpenExercise,
     this.onOpenHistory,
     this.onOpenPerformance,
@@ -530,6 +431,7 @@ class _ExerciseInsightCard extends StatelessWidget {
   final WeightUnit unit;
   final double historicalPeak;
   final DateTime? historicalPeakAt;
+  final ExerciseProgressTrend lifetime;
   final ValueChanged<Exercise>? onOpenExercise;
   final ValueChanged<Exercise>? onOpenHistory;
   final ValueChanged<Exercise>? onOpenPerformance;
@@ -540,7 +442,7 @@ class _ExerciseInsightCard extends StatelessWidget {
   int get _maxReps {
     var best = 0;
     for (final session in entry.trend.sessions) {
-      if (session.bestReps > best) best = session.bestReps;
+      if (math.max(session.maxReps,session.bestReps) > best) best = math.max(session.maxReps,session.bestReps);
     }
     return best;
   }
@@ -560,9 +462,7 @@ class _ExerciseInsightCard extends StatelessWidget {
     // The main Progreso list is a directory, not a second performance page.
     // Keep full charts, dates, records and history in the focused route.
     if (compact) {
-      return PremiumCard(
-        padding: EdgeInsets.zero,
-        child: ListTile(
+      return ListTile(
           key: ValueKey('progress_exercise_${entry.exercise.id}'),
           contentPadding: EdgeInsets.symmetric(
             horizontal: AppUiTokens.of(context).cardPadding, vertical: 2),
@@ -581,11 +481,11 @@ class _ExerciseInsightCard extends StatelessWidget {
             maxLines: 2,
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
-        ),
       );
     }
 
     final unilateral = UnilateralProgressCalculator.fromTrend(trend);
+    final records = UnilateralProgressCalculator.fromTrend(lifetime);
 
     // The focused route has exactly one exercise: its data must never collapse.
     // Legacy multi-card contexts retain ExpansionTile behavior.
@@ -620,12 +520,10 @@ class _ExerciseInsightCard extends StatelessWidget {
 
           const SizedBox(height:16),
           Text('Máximos y registros',style:AppTypography.headlineSmall),
+          Text('Máximos del período, salvo récord histórico.',style:AppTypography.bodySmall),
           const SizedBox(height:8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (historicalPeak > trend.current1RM + 0.005)
+          _MetricGrid(children: [
+              if (historicalPeak > 0)
                 Tooltip(
                   message: historicalPeakAt == null
                       ? 'Máximo registrado de este ejercicio'
@@ -645,8 +543,7 @@ class _ExerciseInsightCard extends StatelessWidget {
                 value: FitnessFormatter.formatVolume(trend.bestSetVolume, unit),
               ),
               _Metric(label: 'Sesiones', value: '${trend.sessionCount}'),
-            ],
-          ),
+            ]),
           if (comparison != null) ...[
             const SizedBox(height: 14),
             Align(
@@ -678,109 +575,22 @@ class _ExerciseInsightCard extends StatelessWidget {
                   ),
                 _Delta(
                   label: 'Volumen',
-                  value: _weightDelta(comparison.volumeDelta, unit),
+                  value: '${comparison.volumeDelta>0?'+':''}${FitnessFormatter.formatVolume(comparison.volumeDelta,unit)}',
                 ),
               ],
             ),
           ],
-          if (unilateral.hasComparison) ...[
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'UNILATERAL POR LADO',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Valores registrados por lado. Se presentan como contexto descriptivo.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (unilateral.leftEstimated1RM != null)
-                  _Metric(
-                    label: 'I · e1RM actual',
-                    value: FitnessFormatter.formatWeight(
-                      unilateral.leftEstimated1RM!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.rightEstimated1RM != null)
-                  _Metric(
-                    label: 'D · e1RM actual',
-                    value: FitnessFormatter.formatWeight(
-                      unilateral.rightEstimated1RM!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.leftVolume != null)
-                  _Metric(
-                    label: 'I · volumen',
-                    value: FitnessFormatter.formatVolume(
-                      unilateral.leftVolume!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.rightVolume != null)
-                  _Metric(
-                    label: 'D · volumen',
-                    value: FitnessFormatter.formatVolume(
-                      unilateral.rightVolume!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.bestLeftEstimated1RM != null)
-                  _Metric(
-                    label: 'I · PR e1RM',
-                    value: FitnessFormatter.formatWeight(
-                      unilateral.bestLeftEstimated1RM!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.bestRightEstimated1RM != null)
-                  _Metric(
-                    label: 'D · PR e1RM',
-                    value: FitnessFormatter.formatWeight(
-                      unilateral.bestRightEstimated1RM!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.bestLeftVolume != null)
-                  _Metric(
-                    label: 'I · máx. volumen',
-                    value: FitnessFormatter.formatVolume(
-                      unilateral.bestLeftVolume!,
-                      unit,
-                    ),
-                  ),
-                if (unilateral.bestRightVolume != null)
-                  _Metric(
-                    label: 'D · máx. volumen',
-                    value: FitnessFormatter.formatVolume(
-                      unilateral.bestRightVolume!,
-                      unit,
-                    ),
-                  ),
-              ],
-            ),
-            if (unilateral.estimated1RmDifferencePercent != null) ...[
-              const SizedBox(height: 8),
-              _InfoMessage(
-                icon: Icons.compare_arrows_rounded,
-                text:
-                    'Última ejecución: diferencia de e1RM entre lados ${unilateral.estimated1RmDifferencePercent!.toStringAsFixed(1)}%. No clasifica un lado como mejor o peor.',
-              ),
-            ],
+          if (unilateral.hasComparison || records.hasHistoricalRecords) ...[
+            SizedBox(height:AppUiTokens.of(context).sectionGap),
+            Text('Rendimiento por lado',style:AppTypography.headlineSmall),
+            Text(unilateral.observedAt==null?'Sin desglose en el período':'Última sesión con desglose · ${_date(unilateral.observedAt!)}',style:AppTypography.bodySmall),
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            _SideComparison(summary:unilateral,records:records,unit:unit),
+            if(unilateral.estimated1RmDifferencePercent!=null)
+              Text('Diferencia de e1RM: ${unilateral.estimated1RmDifferencePercent!.toStringAsFixed(1).replaceAll('.',',')} % · respecto al mayor valor.',
+                style:AppTypography.bodySmall),
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            _SideTrend(trend:trend,unit:unit),
           ],
           if (trend.hasPlateauSignal) ...[
             const SizedBox(height: 10),
@@ -832,10 +642,7 @@ class _ExerciseInsightCard extends StatelessWidget {
               ),
             ),
     ];
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: permanentlyExpanded
+    final content = permanentlyExpanded
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -843,12 +650,9 @@ class _ExerciseInsightCard extends StatelessWidget {
                   key: ValueKey('progress_exercise_${entry.exercise.id}'),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14, vertical: 4),
-        leading: const Icon(Icons.insights_rounded),
         title: Text(
           entry.exercise.name,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+          style: AppTypography.headlineMedium,
         ),
         // A closed card must answer when the exercise was trained and
         // whether the latest measured strength changed, at large text sizes.
@@ -944,8 +748,8 @@ class _ExerciseInsightCard extends StatelessWidget {
               )
             : null,
               children: details,
-            ),
-    );
+            );
+    return permanentlyExpanded ? content : PremiumCard(padding:EdgeInsets.zero,child:content);
   }
 
   static String _date(DateTime value) {
@@ -965,6 +769,21 @@ class _ExerciseInsightCard extends StatelessWidget {
   }
 }
 
+class _MetricGrid extends StatelessWidget {
+  const _MetricGrid({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,box){
+    final gap=AppUiTokens.of(context).itemGap;
+    final scale=MediaQuery.textScalerOf(context).scale(14)/14;
+    final columns=box.maxWidth>=132*scale*2+gap?2:1;
+    final width=(box.maxWidth-gap*(columns-1))/columns;
+    return Wrap(spacing:gap,runSpacing:gap,children:[
+      for(final child in children)SizedBox(width:width,child:child),
+    ]);
+  });
+}
+
 class _Metric extends StatelessWidget {
   const _Metric({required this.label, required this.value});
   final String label;
@@ -972,28 +791,8 @@ class _Metric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minWidth: 100),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ],
-      ),
-    );
+    return ConstrainedBox(constraints:const BoxConstraints(minWidth:100),
+      child:CompactMetricValue(label:label,spokenLabel:label,value:value));
   }
 }
 
@@ -1040,6 +839,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     ExerciseTrendMetric.weight => session.bestWeight,
     ExerciseTrendMetric.repetitions => session.bestReps.toDouble(),
     ExerciseTrendMetric.rir => session.averageRir,
+    ExerciseTrendMetric.volume => session.volume,
     ExerciseTrendMetric.estimatedOneRm =>
       session.estimated1RM > 0 ? session.estimated1RM : null,
   };
@@ -1077,14 +877,16 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     ) ? _selectedSessionId! : sessions.last.sessionId;
     final detail = sessions.firstWhere((s) => s.sessionId == selectedId);
     // Missing RIR is NOT zero; never fabricate a chart point.
-    final plotted = sessions.where((s) => _value(s)?.isFinite == true).toList();
+    final allPlotted = sessions.where((s) => _value(s)?.isFinite == true).toList();
+    final sampled = ExerciseProgressCalculator.chartSampleIndices(allPlotted.map((s)=>_value(s)!).toList(),widget.trend.chartPointLimit,selected:allPlotted.indexWhere((s)=>s.sessionId==selectedId));
+    final plotted=sampled.map((i)=>allPlotted[i]).toList();
     final weighted = selected == ExerciseTrendMetric.weight ||
-        selected == ExerciseTrendMetric.estimatedOneRm;
+        selected == ExerciseTrendMetric.estimatedOneRm || selected == ExerciseTrendMetric.volume;
     final values = plotted.map((s) => (
       date: s.date, value: weighted
         ? WeightConverter.displayWeight(_value(s)!,widget.unit) : _value(s)!,
     )).toList(growable: false);
-    final axisUnit = weighted ? widget.unit.label :
+    final axisUnit = selected==ExerciseTrendMetric.volume ? '${widget.unit.label}·reps' : weighted ? widget.unit.label :
         selected == ExerciseTrendMetric.repetitions ? 'reps' : 'RIR';
     final highlight = plotted.indexWhere((s) => s.sessionId == selectedId);
     final scheme = Theme.of(context).colorScheme;
@@ -1125,7 +927,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
           )
         else ...[
           Row(children:[
-            Expanded(child: Text('Toca un punto para ver la sesión · $axisUnit',
+            Expanded(child: Text('Toca un punto para ver la sesión · $axisUnit${plotted.length<allPlotted.length?' · muestra reducida':''}',
               style:AppTypography.bodySmall)),
             if(values.length>1)
               IconButton(key:const ValueKey('progress_exercise_chart_zoom'),
@@ -1248,6 +1050,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                     key: const ValueKey('progress_session_e1rm'),
                   ),
                 ),
+                SizedBox(width:tileWidth,child:_SessionValueTile(label:'Volumen',value:FitnessFormatter.formatVolume(detail.volume,widget.unit))),
               ],
             );
           },
@@ -1273,34 +1076,7 @@ class _SessionValueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      container: true,
-      label: '$label: $value',
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                softWrap: true,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return CompactMetricValue(label:label,spokenLabel:label,value:value);
   }
 }
 
@@ -1327,5 +1103,71 @@ class _InfoMessage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+class _SideComparison extends StatelessWidget {
+  const _SideComparison({required this.summary,required this.records,required this.unit});
+  final UnilateralProgressSummary summary,records;
+  final WeightUnit unit;
+  String w(double? v)=>v==null?'—':FitnessFormatter.formatWeight(v,unit);
+  String volume(double? v)=>v==null?'—':FitnessFormatter.formatVolume(v,unit);
+  @override
+  Widget build(BuildContext context){
+    final rows=[
+      ('', 'Izquierda','Derecha'),
+      ('e1RM',w(summary.leftEstimated1RM),w(summary.rightEstimated1RM)),
+      ('Volumen',volume(summary.leftVolume),volume(summary.rightVolume)),
+      ('Mejor e1RM histórico',w(records.bestLeftEstimated1RM),w(records.bestRightEstimated1RM)),
+      ('Volumen máximo histórico',volume(records.bestLeftVolume),volume(records.bestRightVolume)),
+    ];
+    return Column(children:[
+      for(final row in rows)
+        Padding(padding:EdgeInsets.symmetric(vertical:AppUiTokens.of(context).compactPadding/2),
+          child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Expanded(flex:3,child:Text(row.$1,style:AppTypography.labelSmall)),
+            Expanded(flex:3,child:Text(row.$2,textAlign:TextAlign.center,style:AppTypography.bodySmall)),
+            Expanded(flex:3,child:Text(row.$3,textAlign:TextAlign.center,style:AppTypography.bodySmall)),
+          ])),
+      Text('— Sin dato registrado por lado',style:AppTypography.bodySmall),
+    ]);
+  }
+}
+
+class _SideTrend extends StatelessWidget {
+  const _SideTrend({required this.trend,required this.unit});
+  final ExerciseProgressTrend trend;
+  final WeightUnit unit;
+  @override
+  Widget build(BuildContext context){
+    final sessions=trend.sessions;
+    if(!sessions.any((s)=>s.leftEstimated1RM!=null||s.rightEstimated1RM!=null))return const Text('Sin estimaciones por lado para graficar.');
+    final indices=ExerciseProgressCalculator.chartSampleIndices(sessions.map((s)=>math.max(s.leftEstimated1RM??0,s.rightEstimated1RM??0)).toList(),trend.chartPointLimit);
+    final chosen=indices.map((i)=>sessions[i]).toList();
+    final points=<({DateTime date,double value})>[];
+    final left=<int?>[],right=<int?>[];
+    for(final session in chosen){
+      if(session.leftEstimated1RM!=null){left.add(points.length);points.add((date:session.date,value:WeightConverter.displayWeight(session.leftEstimated1RM!,unit)));}else{left.add(null);}
+      if(session.rightEstimated1RM!=null){right.add(points.length);points.add((date:session.date,value:WeightConverter.displayWeight(session.rightEstimated1RM!,unit)));}else{right.add(null);}
+    }
+    if(points.isEmpty)return const Text('Sin estimaciones por lado en la muestra.');
+    final colors=AppColors.of(context);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Evolución de e1RM por lado',style:AppTypography.labelMedium),
+      Wrap(spacing:AppSpacing.md,children:[
+        Text('━ Izquierda',style:AppTypography.bodySmall.copyWith(color:colors.primary)),
+        Text('┄ Derecha',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+      ]),
+      SizedBox(height:170,child:Semantics(label:'e1RM por lado en ${unit.label}. Las líneas tienen la misma escala. Los huecos son datos ausentes.',
+        child:CustomPaint(painter:SideProgressTimelinePainter(
+          geometry:ProgressTimelineGeometry(points,leftInset:ProgressTimelineGeometry.leftInsetFor(context)),
+          left:left,right:right,lineColor:colors.primary,otherColor:colors.textSecondary,
+          gridColor:ProgressChartStyle.gridColor(context),surface:colors.surface,
+          axisStyle:ProgressChartStyle.axisText(context),scaler:MediaQuery.textScalerOf(context),
+        )))),
+      Row(children:[Expanded(child:Text(_ExerciseInsightCard._date(chosen.first.date),style:AppTypography.labelSmall)),
+        if(chosen.length>1)Expanded(child:Text(_ExerciseInsightCard._date(chosen.last.date),textAlign:TextAlign.end,style:AppTypography.labelSmall))]),
+    ]);
   }
 }

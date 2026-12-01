@@ -23,6 +23,7 @@ class ExerciseSessionPerformance {
   final double volume;
   final int completedWorkingSets;
   final double? leftEstimated1RM;
+  final int maxReps;
   final double? rightEstimated1RM;
   final double? leftVolume;
   final double? rightVolume;
@@ -39,6 +40,7 @@ class ExerciseSessionPerformance {
     required this.volume,
     required this.completedWorkingSets,
     this.leftEstimated1RM,
+    this.maxReps = 0,
     this.rightEstimated1RM,
     this.leftVolume,
     this.rightVolume,
@@ -66,6 +68,7 @@ class ExerciseSessionComparison {
       ? null
       : latest.averageRir! - previous.averageRir!;
   double get estimated1RmDelta => latest.estimated1RM - previous.estimated1RM;
+  double? get comparableEstimated1RmDelta => latest.estimated1RM > 0 && previous.estimated1RM > 0 && latest.estimated1RM.isFinite && previous.estimated1RM.isFinite ? estimated1RmDelta : null;
   double get volumeDelta => latest.volume - previous.volume;
 }
 
@@ -77,6 +80,8 @@ class ExerciseProgressTrend {
   final List<ExerciseProgressPoint> historyWeight;
   final List<ExerciseProgressPoint> historyReps;
   final List<ExerciseProgressPoint> historyRir;
+  final List<ExerciseProgressPoint> historyVolume;
+  final int chartPointLimit;
   final List<ExerciseSessionPerformance> sessions;
   final int sessionCount;
   final int completedWorkSets;
@@ -94,6 +99,8 @@ class ExerciseProgressTrend {
     this.historyWeight = const [],
     this.historyReps = const [],
     this.historyRir = const [],
+    this.historyVolume = const [],
+    this.chartPointLimit = 120,
     this.sessions = const [],
     this.sessionCount = 0,
     this.completedWorkSets = 0,
@@ -161,13 +168,44 @@ class ExerciseProgressTrend {
     final latest = latestSession;
     final left = latest?.leftEstimated1RM;
     final right = latest?.rightEstimated1RM;
-    if (left == null || right == null || left <= 0 || right <= 0) return null;
-    final strongest = math.max(left, right);
-    return ((left - right).abs() / strongest) * 100;
+    return ExerciseProgressCalculator.sideDifferencePercent(left,right);
   }
 }
 
 class ExerciseProgressCalculator {
+  /// Percentage relative to the larger observed side. Zero vs positive is
+  /// valid, missing or two zeros do not have a defined comparison.
+  static double? sideDifferencePercent(double? left,double? right) {
+    if(left==null||right==null||!left.isFinite||!right.isFinite||left<0||right<0)return null;
+    final denominator=math.max(left,right);
+    return denominator>0?(left-right).abs()/denominator*100:null;
+  }
+
+  /// Only recorded, completed side pairs qualify; never fill missing side
+  /// values with shared legacy fields for side-specific statistics.
+  static ({double weight,int reps})? recordedSide(WorkoutSet set,WorkoutSide side) {
+    final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
+    final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
+    if(!set.completedForSide(side)||weight==null||reps==null||!weight.isFinite||weight<0||reps<=0)return null;
+    return (weight:weight,reps:reps);
+  }
+
+  /// Use the limiting actual pair, not independent minima of weight and reps.
+  static ({double weight,int reps})? representativePair(WorkoutSet set) {
+    if(!set.hasDetailedSideData) {
+      return set.weight.isFinite&&set.weight>=0&&set.reps>0
+        ?(weight:set.weight,reps:set.reps):null;
+    }
+    final l=recordedSide(set,WorkoutSide.left),r=recordedSide(set,WorkoutSide.right);
+    if(l==null||r==null)return null;
+    final le=FitnessMath.estimated1RM(l.weight,l.reps);
+    final re=FitnessMath.estimated1RM(r.weight,r.reps);
+    if(le!=null&&re!=null)return le<=re?l:r;
+    // A bodyweight observation may have no e1RM. Preserve the actual pair
+    // for load/reps rather than inventing a strength estimate.
+    return l.weight<r.weight||(l.weight==r.weight&&l.reps<=r.reps)?l:r;
+  }
+
   /// Global exercise dashboard keyed by [exerciseId]. Routine membership is
   /// context only. Aggregate metrics use all filtered sessions while chart
   /// collections are downsampled independently.
@@ -191,6 +229,7 @@ class ExerciseProgressCalculator {
       var max1RmInSession = 0.0;
       var bestWeightInSession = 0.0;
       var repsAtBestWeight = 0;
+      var maxRepsInSession = 0;
       var sessionVolume = 0.0;
       var sessionCompletedSets = 0;
       var rirTotal = 0.0;
@@ -215,8 +254,10 @@ class ExerciseProgressCalculator {
           sessionVolume += setVolume;
           totalVolume += setVolume;
 
-          final performanceWeight = set.performanceWeight;
-          final performanceReps = set.performanceReps;
+          final pair = representativePair(set);
+          final performanceWeight = pair?.weight ?? 0.0;
+          final performanceReps = pair?.reps ?? 0;
+          if(performanceReps>maxRepsInSession)maxRepsInSession=performanceReps;
           if (performanceWeight > maxWeight) maxWeight = performanceWeight;
           if (performanceWeight > bestWeightInSession ||
               (performanceWeight == bestWeightInSession &&
@@ -241,10 +282,12 @@ class ExerciseProgressCalculator {
           }
 
           if (set.hasDetailedSideData) {
-            if (set.leftCompleted) {
+            final left=recordedSide(set,WorkoutSide.left);
+            final right=recordedSide(set,WorkoutSide.right);
+            if (left!=null) {
               hasLeftDetail = true;
-              final weight = set.weightForSide(WorkoutSide.left);
-              final reps = set.repsForSide(WorkoutSide.left);
+              final weight = left.weight;
+              final reps = left.reps;
               leftRawVolume += weight * reps;
               final estimate = FitnessMath.estimated1RM(weight, reps);
               if (estimate != null &&
@@ -252,10 +295,10 @@ class ExerciseProgressCalculator {
                 leftBest1Rm = estimate;
               }
             }
-            if (set.rightCompleted) {
+            if (right!=null) {
               hasRightDetail = true;
-              final weight = set.weightForSide(WorkoutSide.right);
-              final reps = set.repsForSide(WorkoutSide.right);
+              final weight = right.weight;
+              final reps = right.reps;
               rightRawVolume += weight * reps;
               final estimate = FitnessMath.estimated1RM(weight, reps);
               if (estimate != null &&
@@ -276,6 +319,7 @@ class ExerciseProgressCalculator {
           routineName: session.routineNameSnapshot,
           bestWeight: bestWeightInSession,
           bestReps: repsAtBestWeight,
+          maxReps: maxRepsInSession,
           averageRir: rirCount == 0 ? null : rirTotal / rirCount,
           estimated1RM: max1RmInSession,
           volume: sessionVolume,
@@ -379,6 +423,8 @@ class ExerciseProgressCalculator {
       historyWeight: _downsample(allWeight, maxChartPoints),
       historyReps: _downsample(allReps, maxChartPoints),
       historyRir: _downsample(allRir, maxChartPoints),
+      historyVolume: _downsample(performances.map((s)=>ExerciseProgressPoint(date:s.date,value:s.volume)).toList(),maxChartPoints),
+      chartPointLimit: maxChartPoints,
       sessions: List.unmodifiable(performances),
       sessionCount: performances.length,
       completedWorkSets: completedWorkSets,
@@ -394,22 +440,28 @@ class ExerciseProgressCalculator {
     List<ExerciseProgressPoint> points,
     int maxPoints,
   ) {
-    if (maxPoints <= 0 || points.length <= maxPoints) return points;
-    if (maxPoints == 1) return [points.last];
+    return chartSampleIndices(points.map((p)=>p.value).toList(),maxPoints)
+        .map((i)=>points[i]).toList(growable:false);
+  }
 
-    final result = <ExerciseProgressPoint>[points.first];
-    final interiorSlots = maxPoints - 2;
-    if (interiorSlots > 0) {
-      final step = (points.length - 1) / (maxPoints - 1);
-      for (var slot = 1; slot <= interiorSlots; slot++) {
-        final index = (slot * step)
-            .round()
-            .clamp(1, points.length - 2)
-            .toInt();
-        result.add(points[index]);
-      }
+  /// Preserve first/last, extrema and the selected observation when possible.
+  /// Keep the full session list for exact selection and historical records.
+  static List<int> chartSampleIndices(List<double> values,int limit,{int? selected}) {
+    if(limit<=0||values.length<=limit)return List.generate(values.length,(i)=>i);
+    if(limit==1)return [selected!=null&&selected>=0&&selected<values.length?selected:values.length-1];
+    final indices=<int>{0,values.length-1};
+    if(selected!=null&&selected>=0&&selected<values.length&&indices.length<limit)indices.add(selected);
+    var low=0,high=0;
+    for(var i=1;i<values.length;i++){
+      if(values[i]<values[low])low=i;
+      if(values[i]>values[high])high=i;
     }
-    result.add(points.last);
-    return result;
+    if(indices.length<limit)indices.add(high);
+    if(indices.length<limit)indices.add(low);
+    for(var i=1;i<limit-1&&indices.length<limit;i++){
+      indices.add((i*(values.length-1)/(limit-1)).round());
+    }
+    for(var i=1;indices.length<limit;i++)indices.add(i);
+    return indices.toList()..sort();
   }
 }

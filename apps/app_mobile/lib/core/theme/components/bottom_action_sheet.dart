@@ -14,7 +14,9 @@ class BottomActionSheet {
   static Future<T?> show<T>({
     required BuildContext context,
     required String title,
-    required List<Widget> children,
+    List<Widget> children = const [],
+    WidgetBuilder? contentBuilder,
+    WidgetBuilder? footerBuilder,
     Widget? footer,
     Future<bool> Function()? confirmClose,
   }) {
@@ -34,7 +36,7 @@ class BottomActionSheet {
       builder: (ctx) {
         final ui = AppUiTokens.of(ctx);
         return adapt(ctx,child:_SheetFrame<T>(
-          title:title,children:children,footer:footer,confirmClose:confirmClose,
+          title:title,children:contentBuilder==null?children:[Builder(builder:contentBuilder)],footer:footerBuilder==null?footer:Builder(builder:footerBuilder),confirmClose:confirmClose,
           padding:ui.pageInsets(top:0,bottom:ui.cardPadding),
         ));
       },

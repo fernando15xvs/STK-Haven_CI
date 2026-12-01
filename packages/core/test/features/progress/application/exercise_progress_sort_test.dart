@@ -45,7 +45,7 @@ void main() {
         aChange: null, bChange: null), greaterThan(0));
   });
 
-  test('all four selectable trends read their actual recorded values', () {
+  test('all five selectable trends read their actual recorded values', () {
     final w = [ExerciseProgressPoint(date: date, value: 20)];
     final reps = [ExerciseProgressPoint(date: date, value: 8)];
     final rir = [ExerciseProgressPoint(date: date, value: 2)];
@@ -56,10 +56,13 @@ void main() {
       historyReps: reps,
       historyRir: rir,
       history1RM: e1rm,
+      historyVolume: [ExerciseProgressPoint(date:date,value:160)],
     );
     expect(ExerciseTrendMetric.weight.points(trend), w);
     expect(ExerciseTrendMetric.repetitions.points(trend), reps);
     expect(ExerciseTrendMetric.rir.points(trend), rir);
     expect(ExerciseTrendMetric.estimatedOneRm.points(trend), e1rm);
+    expect(ExerciseTrendMetric.volume.points(trend).single.value,160);
+    expect(normalizeProgressSearch('  BÍCEPS '),'biceps');
   });
 }

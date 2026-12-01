@@ -50,6 +50,12 @@ void main() {
       print('PROGRESS_5K_MS=${progressWatch.elapsedMilliseconds}');
     });
   });
+  test('recorded exercise identity is available even without catalog',(){
+    final cache=ProgressAnalyticsCache(WorkoutHistoryIndex.build(_history(2)));
+    final entries=cache.recordedExercises([]);
+    expect(entries.single.id,'shared_press');
+    expect(entries.single.name,'Press');
+  });
   test('analytics cache caps old windows and reuses recent request',(){
     final cache=ProgressAnalyticsCache(WorkoutHistoryIndex.build(const []));
     const recent=ExerciseAnalyticsRequest('recent');

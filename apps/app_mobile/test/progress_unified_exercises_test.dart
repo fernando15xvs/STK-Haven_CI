@@ -155,6 +155,22 @@ class _ManyDates extends WorkoutHistoryNotifier {
   }
 }
 
+class _SideHistory extends WorkoutHistoryNotifier {
+  @override
+  List<WorkoutSession> build()=>[
+    for(var i=0;i<3;i++)
+      WorkoutSession(id:'side-$i',routineNameSnapshot:'Brazos',
+        startedAt:DateTime(2026,11,1+i,9),finishedAt:DateTime(2026,11,1+i,10),
+        durationSeconds:3600,exercises:[
+          WorkoutExercise(exerciseId:'curl',exerciseNameSnapshot:'Curl de bíceps',
+            muscleGroupSnapshot:'Bíceps',unilateral:true,sets:[
+              WorkoutSet(weight:20,reps:8,completed:true,leftCompleted:true,rightCompleted:true,
+                leftWeight:20,leftReps:8+i,rightWeight:22,rightReps:6+i),
+            ]),
+        ]),
+  ];
+}
+
 class _Settings extends SettingsNotifier {
   @override
   SettingsState build() => const SettingsState();
@@ -429,7 +445,7 @@ void main() {
     expect(openedHistory?.id, 'curl');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('compact search opens on demand and keeps its query when closed',
+  testWidgets('compact search stays visible, finds names without accents and keeps history',
       (tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -442,21 +458,17 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final control = find.byKey(const ValueKey('progress_exercises_search_toggle'));
-    expect(find.byKey(const ValueKey('progress_exercises_search')), findsNothing);
-    await tester.tap(control);
+    final search=find.byKey(const ValueKey('progress_exercises_search'));
+    expect(search,findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_exercises_search_toggle')),findsNothing);
+    await tester.enterText(search,'BICEPS');
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('progress_exercises_search')), 'Curl');
+    expect(find.text('Curl de bíceps'),findsOneWidget);
+    expect(find.text('Extensiones'),findsNothing);
+    expect(find.byTooltip('Borrar búsqueda'),findsNothing);
+    await tester.enterText(search,'');
     await tester.pumpAndSettle();
-    expect(find.text('Extensiones'), findsNothing);
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('progress_exercises_search')), findsNothing);
-    expect(find.text('Extensiones'), findsNothing);
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(find.text('Curl'), findsOneWidget);
+    expect(find.text('Extensiones'),findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -489,10 +501,19 @@ void main() {
     await tester.tap(
         find.byKey(const ValueKey('progress_exercises_toggle_filters')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('progress_exercises_sort')),
-        findsOneWidget);
-    await tester.tap(find.text('Ver ejercicios'));
+    expect(find.byKey(const ValueKey('progress_order_recent')),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('progress_order_alphabetical')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Recientes · Todos los músculos'),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('progress_exercises_toggle_filters')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('progress_order_alphabetical')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar filtros'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Alfabético · Todos los músculos'),findsOneWidget);
     await tester.tap(find.text('Curl de bíceps'));
     expect(opened?.id, 'curl');
     expect(tester.takeException(), isNull);
@@ -644,4 +665,43 @@ void main() {
     }
   }
 
+
+  testWidgets('deleted catalog exercise remains accessible from recorded identity',(tester)async{
+    Exercise? opened;
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_LongNamedExercises.new),
+      workoutHistoryProvider.overrideWith(_History.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:MaterialApp(home:Scaffold(body:ProgressExercisesPanel(useSharedPeriod:true,onOpenPerformance:(e)=>opened=e)))));
+    await tester.pumpAndSettle();
+    expect(find.text('extensions'),findsOneWidget);
+    await tester.tap(find.text('extensions'));
+    expect(opened?.id,'extensions');
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('focused side comparison shares chart scale without outer card at 320px',(tester)async{
+    tester.view.physicalSize=const Size(320,850);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_Exercises.new),
+      workoutHistoryProvider.overrideWith(_SideHistory.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:const MaterialApp(home:Scaffold(body:MediaQuery(
+      data:MediaQueryData(textScaler:TextScaler.linear(1.6)),
+      child:ProgressExercisesPanel(initialExerciseId:'curl'),
+    )))));
+    await tester.pumpAndSettle();
+    final sides=find.text('Rendimiento por lado');
+    await tester.scrollUntilVisible(sides,240,scrollable:find.byType(Scrollable).first);
+    await tester.ensureVisible(sides);
+    await tester.pumpAndSettle();
+    expect(find.text('Izquierda'),findsOneWidget);
+    expect(find.text('Derecha'),findsOneWidget);
+    expect(find.text('Evolución de e1RM por lado'),findsOneWidget);
+    expect(find.text('— Sin dato registrado por lado'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
 }
