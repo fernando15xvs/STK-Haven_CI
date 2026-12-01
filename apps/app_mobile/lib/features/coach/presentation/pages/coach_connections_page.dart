@@ -8,6 +8,8 @@ import 'package:core/features/coach_pro/application/coach_pro_entitlement_provid
 import 'package:core/features/identity/application/app_identity_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -108,11 +110,10 @@ class _CoachConnectionsPageState
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(20, 20, 20, 110)),
+                padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(bottom:110)),
                 children: [
                   _AccountCard(
                     signedIn: identity.signedIn,
-                    email: identity.email,
                     isCoach: widget.clientOnly ? false : isCoach,
                   ),
                   if (!identity.signedIn) ...[
@@ -406,18 +407,17 @@ class _CoachConnectionsPageState
 
 class _AccountCard extends StatelessWidget {
   final bool signedIn;
-  final String? email;
   final bool isCoach;
 
   const _AccountCard({
     required this.signedIn,
-    required this.email,
     required this.isCoach,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return PremiumCard(
+      padding:EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Row(
@@ -433,7 +433,7 @@ class _AccountCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    signedIn ? 'Cuenta permanente' : 'Modo local',
+                    signedIn ? 'Cuenta vinculada' : 'Modo local',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -442,7 +442,7 @@ class _AccountCard extends StatelessWidget {
                   Text(
                     signedIn
                         ? [
-                            email ?? 'Sesión activa',
+                            'Sesión activa',
                             if (isCoach) 'Modo entrenador activo',
                           ].join(' · ')
                         : 'Coach/Cliente permanece desactivado.',

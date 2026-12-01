@@ -56,29 +56,41 @@ class PersonalReminderSettings {
 
   final List<PersonalReminderMessage> messages;
   final int intervalMinutes;
+  final int startMinute,endMinute;
   final bool enabled;
   final bool showMessageInNotification;
 
   PersonalReminderSettings({
     List<PersonalReminderMessage> messages = const [],
     this.intervalMinutes = 60,
+    this.startMinute=0,
+    this.endMinute=1440,
     this.enabled = false,
     this.showMessageInNotification = false,
   }) : messages = List.unmodifiable(messages);
 
   bool get isValid =>
-      const [30, 60].contains(intervalMinutes) &&
+      const [30, 60, 120].contains(intervalMinutes) &&
+      startMinute>=0&&startMinute<1440&&endMinute>startMinute&&endMinute<=1440 &&
       messages.length <= maxMessages &&
       messages.every((m) => m.isValid) &&
       (!enabled || messages.isNotEmpty);
 
+  /// End-exclusive daily schedule in local wall-clock minutes.
+  List<int> get dailySlots {
+    if(!isValid||!enabled)return const [];
+    return [for(var minute=startMinute;minute<endMinute;minute+=intervalMinutes)minute];
+  }
+
   /// Invalid persisted data always disables delivery and hides previews.
   factory PersonalReminderSettings.fromJson(Object? raw) {
     if (raw is! Map) return PersonalReminderSettings();
+    if((raw.containsKey('startMinute')&&raw['startMinute'] is! int)||
+       (raw.containsKey('endMinute')&&raw['endMinute'] is! int))return PersonalReminderSettings();
     final interval = raw['intervalMinutes'];
     final enabled = raw['enabled'];
     final showMessage = raw['showMessageInNotification'];
-    if (interval is! int || !const [30, 60].contains(interval) ||
+    if (interval is! int || !const [30, 60, 120].contains(interval) ||
         enabled is! bool || showMessage is! bool) {
       return PersonalReminderSettings();
     }
@@ -108,6 +120,8 @@ class PersonalReminderSettings {
     final candidate = PersonalReminderSettings(
       messages: messages,
       intervalMinutes: interval,
+      startMinute:raw['startMinute'] is int?raw['startMinute'] as int:0,
+      endMinute:raw['endMinute'] is int?raw['endMinute'] as int:1440,
       enabled: enabled,
       showMessageInNotification: showMessage,
     );
@@ -117,6 +131,8 @@ class PersonalReminderSettings {
   Map<String, Object> toJson() => {
     'messages': messages.map((m) => m.toJson()).toList(growable: false),
     'intervalMinutes': intervalMinutes,
+    'startMinute':startMinute,
+    'endMinute':endMinute,
     'enabled': enabled,
     'showMessageInNotification': showMessageInNotification,
   };
@@ -124,11 +140,13 @@ class PersonalReminderSettings {
   PersonalReminderSettings copyWith({
     List<PersonalReminderMessage>? messages,
     int? intervalMinutes,
+    int? startMinute,int? endMinute,
     bool? enabled,
     bool? showMessageInNotification,
   }) => PersonalReminderSettings(
     messages: messages ?? this.messages,
     intervalMinutes: intervalMinutes ?? this.intervalMinutes,
+    startMinute:startMinute??this.startMinute,endMinute:endMinute??this.endMinute,
     enabled: enabled ?? this.enabled,
     showMessageInNotification: showMessageInNotification ??
         this.showMessageInNotification,

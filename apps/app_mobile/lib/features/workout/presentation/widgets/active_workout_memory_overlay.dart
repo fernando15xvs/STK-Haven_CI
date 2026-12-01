@@ -213,7 +213,7 @@ class _ActiveWorkoutMemoryOverlayState
                         ),
                         if (recommendedSide != null)
                           Text(
-                            'Lado inicial: ${recommendedSide.label}${settings.unilateralSameWeightByDefault ? ' · mismo peso' : ''}',
+                            'Lado inicial: ${recommendedSide.label}',
                             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                   color: Theme.of(context).colorScheme.primary,
                                 ),

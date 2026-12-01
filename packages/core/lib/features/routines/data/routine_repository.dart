@@ -55,6 +55,7 @@ class RoutineRepository {
                 unilateral: e.unilateral,
                 unilateralTarget: e.unilateralTarget.name,
                 preparationUnilateral: e.preparationUnilateral,
+                sameWeightForBothSides:e.sameWeightForBothSides,
                 unilateralSideRestSeconds: e.unilateralSideRestSeconds,
                 preferredUnilateralStartSide:
                     e.preferredUnilateralStartSide?.name,
@@ -90,6 +91,7 @@ class RoutineRepository {
                   orElse: () => UnilateralTarget.other,
                 ),
                 preparationUnilateral: e.preparationUnilateral,
+                sameWeightForBothSides:e.sameWeightForBothSides,
                 unilateralSideRestSeconds: e.unilateralSideRestSeconds,
                 preferredUnilateralStartSide:
                     e.preferredUnilateralStartSide == null

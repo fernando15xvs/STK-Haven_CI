@@ -365,13 +365,13 @@ class _StkMobilePrivacyPageState extends ConsumerState<StkMobilePrivacyPage> {
     }
 
     return ListView(
-      padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(AppSpacing.lg)),
+      padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
       children: [
-        Text('Tus datos y tu privacidad', style: AppTypography.headlineLarge),
+        Text('Tus datos y tu privacidad', style: AppTypography.headlineSmall),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Aquí puedes consultar las condiciones y gestionar permisos '
-          'opcionales. La edad declarada no es una verificación de identidad.',
+          'Consulta condiciones y permisos opcionales. La edad declarada '
+          'no verifica tu identidad.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.textSecondary,
           ),
@@ -434,7 +434,7 @@ class _StkMobilePrivacyPageState extends ConsumerState<StkMobilePrivacyPage> {
             ),
         ],
         const SizedBox(height: AppSpacing.lg),
-        Text('Permisos opcionales', style: AppTypography.headlineMedium),
+        Text('Permisos opcionales', style: AppTypography.headlineSmall),
         const SizedBox(height: AppSpacing.sm),
         if (!approved)
           Text('Los permisos de la nueva política se habilitarán después '

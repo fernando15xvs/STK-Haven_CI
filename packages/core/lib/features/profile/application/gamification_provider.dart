@@ -5,6 +5,7 @@ import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/gamification_state.dart';
 import 'package:core/domain/models/workout_session.dart';
+import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/profile/data/gamification_repository.dart';
 
 final gamificationRepositoryProvider = Provider<GamificationRepository>((ref) {
@@ -13,12 +14,32 @@ final gamificationRepositoryProvider = Provider<GamificationRepository>((ref) {
 });
 
 class GamificationNotifier extends Notifier<GamificationState> {
-  late final GamificationRepository _repository;
+  GamificationRepository get _repository=>ref.read(gamificationRepositoryProvider);
 
   @override
   GamificationState build() {
-    _repository = ref.watch(gamificationRepositoryProvider);
-    return _repository.getGamificationState();
+    return ref.watch(gamificationRepositoryProvider).getGamificationState();
+  }
+
+  static bool eligibleSet(WorkoutSet set)=>set.completed&&!set.warmup&&set.recordedOutcome==null&&
+      set.performanceReps>0&&set.performedVolume.isFinite&&set.performedVolume>=0&&set.performanceWeight.isFinite&&set.performanceWeight>=0;
+
+  static int longestStreak(Iterable<WorkoutSession> history){
+    final days=<int>{};
+    for(final session in history){
+      if(!session.exercises.any((e)=>e.sets.any(eligibleSet)))continue;
+      final local=session.finishedAt.toLocal();
+      days.add(DateTime.utc(local.year,local.month,local.day).millisecondsSinceEpoch~/86400000);
+    }
+    final sorted=days.toList()..sort();
+    var best=0,current=0;
+    int? previous;
+    for(final day in sorted){
+      current=previous!=null&&day==previous+1?current+1:1;
+      if(current>best)best=current;
+      previous=day;
+    }
+    return best;
   }
 
   Future<bool> addWorkoutSession(WorkoutSession session) async {
@@ -33,14 +54,15 @@ class GamificationNotifier extends Notifier<GamificationState> {
 
     for (final exercise in session.exercises) {
       for (final set in exercise.sets) {
-        if (set.completed) {
+        if (eligibleSet(set)) {
           completedSets++;
           volume += set.performedVolume;
         }
       }
     }
 
-    final durationMin = session.durationSeconds ~/ 60;
+    if(completedSets==0)return false;
+    final durationMin = session.durationSeconds.clamp(0,8*3600).toInt() ~/ 60;
     final earnedXp =
         (completedSets * 25) + (durationMin * 5) + (volume / 200).floor();
     final newXp = state.xp + earnedXp;
@@ -57,6 +79,9 @@ class GamificationNotifier extends Notifier<GamificationState> {
       ],
     );
 
+    final history=ref.read(workoutHistoryProvider);
+    final streak=longestStreak([...history,session]);
+    state=state.copyWith(workoutStreak:streak);
     _evaluateAchievements(newTotalVolume);
     await _repository.saveGamificationState(state);
     return true;
@@ -85,7 +110,8 @@ class GamificationNotifier extends Notifier<GamificationState> {
           if (progress >= 1.0) unlocked = true;
           break;
         case 'streak_3':
-          // Pending: streak is calculated separately from workout dates.
+          progress=(state.workoutStreak/3).clamp(0.0,1.0);
+          unlocked=progress>=1.0;
           break;
       }
 

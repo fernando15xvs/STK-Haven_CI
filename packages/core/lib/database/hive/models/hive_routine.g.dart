@@ -34,13 +34,14 @@ class HiveRoutineExerciseAdapter extends TypeAdapter<HiveRoutineExercise> {
       preparationUnilateral: fields[14] as bool? ?? true,
       unilateralSideRestSeconds: fields[15] as int?,
       preferredUnilateralStartSide: fields[16] as String?,
+      sameWeightForBothSides: fields[17] as bool?,
     );
   }
 
   @override
   void write(BinaryWriter writer, HiveRoutineExercise obj) {
     writer
-      ..writeByte(17)
+      ..writeByte(18)
       ..writeByte(0)
       ..write(obj.exerciseId)
       ..writeByte(1)
@@ -74,7 +75,9 @@ class HiveRoutineExerciseAdapter extends TypeAdapter<HiveRoutineExercise> {
       ..writeByte(15)
       ..write(obj.unilateralSideRestSeconds)
       ..writeByte(16)
-      ..write(obj.preferredUnilateralStartSide);
+      ..write(obj.preferredUnilateralStartSide)
+      ..writeByte(17)
+      ..write(obj.sameWeightForBothSides);
   }
 
   @override

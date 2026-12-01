@@ -16,11 +16,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class NotificationsSettingsPage extends ConsumerWidget {
+class NotificationsSettingsPage extends ConsumerStatefulWidget {
   const NotificationsSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationsSettingsPage> createState()=>_NotificationsSettingsPageState();
+}
+class _NotificationsSettingsPageState extends ConsumerState<NotificationsSettingsPage>{
+  bool _busy=false;
+  Future<void> _run(Future<void> Function() operation)async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{await operation();}catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo actualizar el aviso. Reinténtalo.')));
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final tokens = AppUiTokens.of(context);
     final settingsNotifier = ref.read(settingsProvider.notifier);
@@ -45,8 +57,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
                 leading: const Icon(Icons.favorite_outline_rounded),
                 title: const Text('Mis mensajes personales'),
                 subtitle: const Text(
-                  'Escribe mensajes con título y hasta 3.000 '
-                  'caracteres. Recíbelos por turnos cada 30 o 60 minutos.',
+                  'Mensajes escritos y avisos privados.',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push<void>(
@@ -61,17 +72,16 @@ class NotificationsSettingsPage extends ConsumerWidget {
           ProfileSectionCard(
             title: 'Entrenamiento',
             children: [
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Avisar si olvido finalizar'),
                 subtitle: const Text(
-                  'Después de 3 horas sin cambios y una vez más al día siguiente. '
-                  'Nunca finaliza ni descarta la rutina automáticamente.',
+                  'Tras 3 horas sin cambios y al día siguiente. No cierra tu sesión.',
                 ),
                 value: !kIsWeb && settings.unfinishedWorkoutRemindersEnabled,
-                onChanged: kIsWeb
+                onChanged: kIsWeb || _busy
                     ? null
-                    : (enabled) async {
+                    : (enabled) => _run(() async {
                         if (enabled) {
                           final granted =
                               await WorkoutNotificationService.requestNotificationPermission();
@@ -81,7 +91,6 @@ class NotificationsSettingsPage extends ConsumerWidget {
                             return;
                           }
                         }
-                        settingsNotifier.setUnfinishedWorkoutReminders(enabled);
                         if (!enabled) {
                           await WorkoutNotificationService.cancelUnfinishedWorkoutReminders();
                         } else {
@@ -99,21 +108,20 @@ class NotificationsSettingsPage extends ConsumerWidget {
                             );
                           }
                         }
-                      },
+                        settingsNotifier.setUnfinishedWorkoutReminders(enabled);
+                      }),
               ),
               const Divider(height: 1),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Recordatorio diario'),
                 subtitle: Text(
-                  kIsWeb
-                      ? 'Disponible en Android y iOS.'
-                      : 'Aviso a las ${_formatTime(settings.workoutReminderHour, settings.workoutReminderMinute)}.',
+                  kIsWeb ? 'Disponible en Android y iOS.' : 'Aviso diario en la hora elegida.',
                 ),
                 value: !kIsWeb && settings.workoutRemindersEnabled,
-                onChanged: kIsWeb
+                onChanged: kIsWeb || _busy
                     ? null
-                    : (enabled) async {
+                    : (enabled) => _run(() async {
                         await settingsNotifier.setWorkoutReminders(enabled);
                         if (!context.mounted) return;
                         final effective = ref
@@ -122,22 +130,19 @@ class NotificationsSettingsPage extends ConsumerWidget {
                         if (enabled && !effective) {
                           _showPermissionMessage(context);
                         }
-                      },
+                      }),
               ),
-              if (!kIsWeb) ...[
+              if (!kIsWeb && settings.workoutRemindersEnabled) ...[
                 const Divider(height: 1),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.schedule_outlined),
                   title: const Text('Hora'),
                   subtitle: Text(
-                    _formatTime(
-                      settings.workoutReminderHour,
-                      settings.workoutReminderMinute,
-                    ),
+                    TimeOfDay(hour:settings.workoutReminderHour,minute:settings.workoutReminderMinute).format(context),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
+                  onTap: _busy?null:()=>_run(() async {
                     final selected = await showTimePicker(
                       context: context,
                       initialTime: TimeOfDay(
@@ -151,7 +156,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
                         minute: selected.minute,
                       );
                     }
-                  },
+                  }),
                 ),
               ],
             ],
@@ -174,7 +179,6 @@ class NotificationsSettingsPage extends ConsumerWidget {
                 leading: const Icon(Icons.water_drop_outlined),
                 title: const Text('Hidratación'),
                 subtitle: Text(
-                  'Meta: ${hydrationPrefs.targetMl} ml · '
                   '${hydrationPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
                 ),
               ),
@@ -184,7 +188,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
                 leading: const Icon(Icons.directions_walk_outlined),
                 title: const Text('Pasos'),
                 subtitle: Text(
-                  'Meta: ${stepPrefs.targetSteps} pasos · '
+                  
                   '${stepPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
                 ),
               ),
@@ -192,7 +196,7 @@ class NotificationsSettingsPage extends ConsumerWidget {
               ListTile(
                 key: const ValueKey('notifications_open_nutrition'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Configurar en Bienestar'),
+                title: const Text('Configurar en Nutrición'),
                 subtitle: const Text('Metas, horarios y recordatorios de agua y pasos.'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push<void>(
@@ -251,10 +255,4 @@ class NotificationsSettingsPage extends ConsumerWidget {
     );
   }
 
-  static String _formatTime(int hour, int minute) {
-    final h = hour.toString().padLeft(2, '0');
-    final m = minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
 }
-

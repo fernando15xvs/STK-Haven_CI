@@ -12,7 +12,10 @@ void main() {
     final settings = File(
       'lib/features/profile/presentation/pages/profile_settings_page.dart',
     ).readAsStringSync();
-    expect(settings, contains("SectionHeading(title: 'PREFERENCIAS')"));
+    expect(settings, contains("SectionHeading(title:'PREFERENCIAS')"));
+    expect(settings, contains('ActionNavigationGroup('));
+    expect(settings, contains('PersonalizationSettingsPage()'));
+    expect(settings, isNot(contains('Aspecto rápido')));
     expect(settings, contains("SectionHeading(title: 'SERVICIOS Y PRIVACIDAD')"));
     expect(screen, contains("ValueKey('profile_open_settings')"));
     expect(screen, isNot(contains("SectionHeading(title: 'PREFERENCIAS')")));
@@ -63,7 +66,8 @@ void main() {
     expect(appearance, isNot(contains('boxShadow: colors.shadows')));
     expect(device, contains('ProfileSectionCard('));
     expect(device, isNot(contains('class _SectionCard')));
-    expect(device, contains('isExpanded: true'));
+    expect(device, isNot(contains('DropdownButton<PerformanceMode>')));
+    expect(device, contains('notifier.setReduceMotion'));
     expect(section, contains('ui.compactCardInsets'));
     expect(section, contains('ui.itemGap'));
     final profile = File('${root}pages/profile_page.dart').readAsStringSync();

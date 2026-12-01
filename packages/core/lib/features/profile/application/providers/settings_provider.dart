@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -16,58 +17,90 @@ final settingsProvider = NotifierProvider<SettingsNotifier, SettingsState>(
   SettingsNotifier.new,
 );
 
+final settingsPersistenceFailureProvider=NotifierProvider<SettingsPersistenceFailure,int>(SettingsPersistenceFailure.new);
+class SettingsPersistenceFailure extends Notifier<int>{
+  @override int build()=>0;
+  void report()=>state++;
+}
+
 class SettingsNotifier extends Notifier<SettingsState> {
-  late final SettingsRepository _repository;
+  SettingsRepository get _repository => ref.read(settingsRepositoryProvider);
+  Future<void>? _pendingWrite;
+  SettingsState? _lastSaved;
 
   @override
   SettingsState build() {
-    _repository = ref.watch(settingsRepositoryProvider);
-    return _repository.getSettings();
+    final saved=ref.watch(settingsRepositoryProvider).getSettings();
+    _lastSaved=saved;
+    return saved;
   }
 
-  void updateSettings(SettingsState newSettings) {
-    state = newSettings;
-    _repository.saveSettings(state);
+  Future<void> flushPendingWrites() async {
+    final pending=_pendingWrite;
+    if(pending!=null)await pending;
+  }
+
+  Future<void> updateSettings(SettingsState newSettings) async {
+    final repository=_repository;
+    state=newSettings;
+    final previous=_pendingWrite;
+    Future<void> write() async {
+      await repository.saveSettings(newSettings);
+      _lastSaved=newSettings;
+    }
+    final result=previous==null?write():previous.then((_)=>write());
+    final tail=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    _pendingWrite=tail;
+    try {await result;}
+    catch (_) {
+      if(ref.mounted && identical(state,newSettings)&&_lastSaved!=null)state=_lastSaved!;
+      rethrow;
+    }finally{
+      await tail;
+      if(identical(_pendingWrite,tail))_pendingWrite=null;
+    }
   }
 
   Future<void> updateTimerSound(bool isEnabled) async {
     final newState = state.copyWith(timerSoundEnabled: isEnabled);
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
   }
 
   Future<void> setVibrationEnabled(bool isEnabled) async {
     final newState = state.copyWith(vibrationEnabled: isEnabled);
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
   }
 
   Future<void> completeOnboarding() async {
     final newState = state.copyWith(hasCompletedOnboarding: true);
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
+  }
+
+  void _savePreference(SettingsState next) {
+    unawaited(updateSettings(next).catchError((Object error,StackTrace stack) {
+      if(ref.mounted)ref.read(settingsPersistenceFailureProvider.notifier).report();
+    }));
   }
 
   void setRirEnabled(bool enabled) {
-    updateSettings(state.copyWith(isRirEnabled: enabled));
+    _savePreference(state.copyWith(isRirEnabled: enabled));
   }
 
   void setAutoRestEnabled(bool enabled) {
-    updateSettings(state.copyWith(autoRestEnabled: enabled));
+    _savePreference(state.copyWith(autoRestEnabled: enabled));
   }
 
   void setRestTimingMode(RestTimingMode mode) {
-    updateSettings(state.copyWith(restTimingMode: mode));
+    _savePreference(state.copyWith(restTimingMode: mode));
   }
 
   Future<void> setAppearance(AppearanceSettings appearance) async {
     final next = state.copyWith(appearance: appearance);
-    await _repository.saveSettings(next);
-    state = state.copyWith(appearance: appearance);
+    await updateSettings(next);
   }
 
   void setWeightUnit(WeightUnit unit) {
-    updateSettings(state.copyWith(weightUnit: unit));
+    _savePreference(state.copyWith(weightUnit: unit));
   }
 
   void setDefaultIncrement(
@@ -78,7 +111,8 @@ class SettingsNotifier extends Notifier<SettingsState> {
       incrementInActiveUnit,
       activeUnit,
     );
-    updateSettings(state.copyWith(defaultIncrement: incrementKg));
+    if(!incrementKg.isFinite||incrementKg<=0||incrementKg>100)return;
+    _savePreference(state.copyWith(defaultIncrement: incrementKg));
   }
 
   void setExerciseIncrement(
@@ -98,58 +132,56 @@ class SettingsNotifier extends Notifier<SettingsState> {
       if (!value.isFinite || value <= 0 || value > 100) return;
       values[exerciseId] = value;
     }
-    updateSettings(state.copyWith(exerciseIncrementsKg: values));
+    _savePreference(state.copyWith(exerciseIncrementsKg: values));
   }
 
   void setUnilateralSideRestSeconds(int seconds) {
     final safeSeconds = seconds.clamp(0, 600).toInt();
-    updateSettings(state.copyWith(unilateralSideRestSeconds: safeSeconds));
+    _savePreference(state.copyWith(unilateralSideRestSeconds: safeSeconds));
   }
 
   void setUnilateralSameWeightByDefault(bool enabled) {
-    updateSettings(state.copyWith(unilateralSameWeightByDefault: enabled));
+    _savePreference(state.copyWith(unilateralSameWeightByDefault: enabled));
   }
 
   void setPreferredUnilateralStartSide(PreferredWorkoutSide side) {
-    updateSettings(state.copyWith(preferredUnilateralStartSide: side));
+    _savePreference(state.copyWith(preferredUnilateralStartSide: side));
   }
 
   void setPrefillExerciseMemoryByDefault(bool enabled) {
-    updateSettings(state.copyWith(prefillExerciseMemoryByDefault: enabled));
+    _savePreference(state.copyWith(prefillExerciseMemoryByDefault: enabled));
   }
 
   void setPerformanceMode(PerformanceMode mode) {
-    updateSettings(state.copyWith(performanceMode: mode));
+    _savePreference(state.copyWith(performanceMode: mode));
   }
 
   void setShowDailyVerse(bool show) {
-    updateSettings(state.copyWith(showDailyVerse: show));
+    _savePreference(state.copyWith(showDailyVerse: show));
   }
 
   /// Await persistence for the unified profile editor.
   Future<void> persistProfileDailyVerseVisibility(bool show) async {
     final next = state.copyWith(showDailyVerse: show);
-    await _repository.saveSettings(next);
-    state = state.copyWith(showDailyVerse: show);
+    await updateSettings(next);
   }
 
   Future<void> setDailyVerseNotifications(bool enable) async {
     final effectiveValue = await configureDailyVerseNotifications(enable);
     final newState = state.copyWith(dailyVerseNotifications: effectiveValue);
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
   }
 
   void setCloudSyncEnabled(bool enabled) {
-    updateSettings(state.copyWith(cloudSyncEnabled: enabled));
+    _savePreference(state.copyWith(cloudSyncEnabled: enabled));
   }
 
   void setUnfinishedWorkoutReminders(bool enabled) {
-    updateSettings(state.copyWith(unfinishedWorkoutRemindersEnabled: enabled));
+    _savePreference(state.copyWith(unfinishedWorkoutRemindersEnabled: enabled));
   }
 
   void setReduceMotion(bool enabled) {
-    updateSettings(state.copyWith(reduceMotion: enabled));
+    _savePreference(state.copyWith(reduceMotion: enabled,performanceMode:PerformanceMode.automatic));
   }
 
   Future<void> setWorkoutReminders(bool enabled) async {
@@ -159,8 +191,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
       minute: state.workoutReminderMinute,
     );
     final newState = state.copyWith(workoutRemindersEnabled: effectiveValue);
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
   }
 
   Future<void> setWorkoutReminderTime({
@@ -182,7 +213,6 @@ class SettingsNotifier extends Notifier<SettingsState> {
       workoutReminderHour: safeHour,
       workoutReminderMinute: safeMinute,
     );
-    state = newState;
-    await _repository.saveSettings(newState);
+    await updateSettings(newState);
   }
 }

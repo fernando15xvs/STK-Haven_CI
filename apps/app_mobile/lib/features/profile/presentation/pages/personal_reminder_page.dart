@@ -5,6 +5,8 @@ import 'package:core/features/profile/data/personal_reminder_repository.dart';
 import 'package:core/features/profile/domain/personal_reminder_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class PersonalReminderPage extends StatefulWidget {
@@ -18,6 +20,8 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
   late final PersonalReminderRepository _repository;
   List<PersonalReminderMessage> _messages = [];
   int _interval = 60;
+  int _startMinute=480,_endMinute=1320;
+  bool _allowExit=false,_confirmingExit=false;
   bool _enabled = false;
   bool _showMessage = false;
   bool _busy = false;
@@ -37,6 +41,8 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
   void _reset(PersonalReminderSettings settings) {
     _messages = settings.messages.toList();
     _interval = settings.intervalMinutes;
+    _startMinute=settings.messages.isEmpty&&settings.startMinute==0&&settings.endMinute==1440?480:settings.startMinute;
+    _endMinute=settings.messages.isEmpty&&settings.startMinute==0&&settings.endMinute==1440?1320:settings.endMinute;
     _enabled = settings.enabled;
     _showMessage = settings.showMessageInNotification;
     _dirty = false;
@@ -45,6 +51,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
   PersonalReminderSettings get _draft => PersonalReminderSettings(
     messages: _messages,
     intervalMinutes: _interval,
+    startMinute:_startMinute,endMinute:_endMinute,
     enabled: _enabled,
     showMessageInNotification: _showMessage,
   );
@@ -153,21 +160,6 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
     }
   }
 
-  Future<void> _pause() async {
-    if (_busy || kIsWeb) return;
-    setState(() => _busy = true);
-    try {
-      await PersonalMotivationalReminderService.cancel();
-      await _repository.write(_repository.read().copyWith(enabled: false));
-      if (mounted) setState(() => _enabled = false);
-      _feedback('Notificaciones pausadas. Puedes reactivarlas cuando quieras.');
-    } catch (_) {
-      _feedback('No fue posible confirmar la pausa.', error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _checkScheduledNotifications() async {
     if (kIsWeb || _busy) return;
     setState(() => _busy = true);
@@ -240,50 +232,49 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
     }
   }
 
+  Future<void> _pickTime(bool start)async{
+    final value=start?_startMinute:_endMinute;
+    final selected=await showTimePicker(context:context,initialTime:TimeOfDay(hour:(value~/60)%24,minute:value%60));
+    if(selected==null||!mounted)return;
+    final minutes=selected.hour*60+selected.minute;
+    final candidate=!start&&minutes==0?1440:minutes;
+    if(start?candidate>=_endMinute:candidate<=_startMinute){
+      _feedback('El inicio debe ser anterior al fin.',error:true);return;
+    }
+    _update((){if(start){_startMinute=candidate;}else{_endMinute=candidate;}});
+  }
+
+  Future<void> _confirmExit(bool didPop)async{
+    if(didPop||_busy||_allowExit||!_dirty||_confirmingExit)return;
+    _confirmingExit=true;
+    try{
+      final discard=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('¿Descartar cambios?'),content:const Text('Los mensajes guardados se conservarán.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))]));
+      if(discard==true&&mounted){setState(()=>_allowExit=true);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)Navigator.pop(context);});}
+    }finally{_confirmingExit=false;}
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    return Scaffold(
+    return PopScope(canPop:_allowExit||(!_dirty&&!_busy),onPopInvokedWithResult:(didPop,_)=>_confirmExit(didPop),child:Scaffold(
       appBar: AppBar(title: const Text('Mis mensajes personales')),
       body: SafeArea(bottom: false, child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 780),
         child: ListView(
-          padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(18, 16, 18, 42)),
+          padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
           children: [
-            Card(
-              color: colors.primaryContainer,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20)),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.favorite_outline_rounded,
-                        size: 32, color: colors.onPrimaryContainer),
-                    const SizedBox(height: 12),
-                    Text('Tus palabras, a tu ritmo',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colors.onPrimaryContainer)),
-                    const SizedBox(height: 8),
-                    Text('Escribe varias frases con su propio título. '
-                        'Se mostrarán por turnos, una notificación por intervalo. '
-                        'Abre cada tarjeta para leer su texto completo.',
-                      style: TextStyle(color: colors.onPrimaryContainer)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
+            PremiumCard(
+              padding:EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SwitchListTile.adaptive(
+                    SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       secondary: Icon(_enabled
                           ? Icons.notifications_active_outlined
@@ -303,12 +294,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                     ),
                     const Padding(
                       padding: EdgeInsets.only(left: 4, right: 4),
-                      child: Text(
-                        'Importante: después de activar esta opción, pulsa '
-                        '«Guardar y activar notificaciones» al final de la página. '
-                        'El interruptor «Mostrar título y texto» solo decide '
-                        'qué se ve en la pantalla bloqueada.',
-                      ),
+                      child: Text('Guarda los cambios para aplicarlos.'),
                     ),
                   ],
                 ),
@@ -331,15 +317,15 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
             ]),
             const SizedBox(height: 8),
             if (_messages.isEmpty)
-              const Card(child: Padding(
+              const PremiumCard(child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text('Aún no hay mensajes. Añade el primero '
                     'para comenzar a crear tu lista personal.'),
               )),
             for (var i = 0; i < _messages.length; i++) ...[
-              Card(
+              PremiumCard(
+                padding:EdgeInsets.zero,
                 key: ValueKey('personal-message-' + i.toString()),
-                clipBehavior: Clip.antiAlias,
                 child: ExpansionTile(
                   leading: CircleAvatar(child: Text((i + 1).toString())),
                   title: Text(_messages[i].title, maxLines: 2,
@@ -388,15 +374,18 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
             const SizedBox(height: 10),
             SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: 30, label: Text('30 minutos')),
+                ButtonSegment(value: 30, label: Text('30 min')),
                 ButtonSegment(value: 60, label: Text('1 hora')),
+                ButtonSegment(value: 120, label: Text('2 h')),
               ],
               selected: {_interval},
               onSelectionChanged: _busy ? null
                 : (values) => _update(() => _interval = values.first),
             ),
+            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Desde'),trailing:Text(TimeOfDay(hour:_startMinute~/60,minute:_startMinute%60).format(context)),onTap:_busy?null:()=>_pickTime(true)),
+            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Hasta'),trailing:Text(_endMinute==1440?'24:00':TimeOfDay(hour:_endMinute~/60,minute:_endMinute%60).format(context)),onTap:_busy?null:()=>_pickTime(false)),
             const SizedBox(height: 14),
-            SwitchListTile.adaptive(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Mostrar el contenido en la notificación'),
               subtitle: const Text(
@@ -409,7 +398,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 : (value) => _update(() => _showMessage = value),
             ),
             if (_messages.isNotEmpty)
-              Card(child: Padding(
+              PremiumCard(child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -453,9 +442,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
             FilledButton.icon(
               onPressed: _busy || kIsWeb ? null : _save,
               icon: const Icon(Icons.save_outlined),
-              label: Text(_enabled
-                  ? 'Guardar y activar notificaciones'
-                  : 'Guardar sin enviar notificaciones'),
+              label: const Text('Guardar cambios'),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52)),
             ),
@@ -467,11 +454,6 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 icon: const Icon(Icons.fact_check_outlined),
                 label: const Text('Verificar avisos'),
               ),
-              OutlinedButton.icon(
-                onPressed: _busy || kIsWeb ? null : _pause,
-                icon: const Icon(Icons.pause_circle_outline),
-                label: const Text('Pausar avisos'),
-              ),
               TextButton.icon(
                 onPressed: _busy || kIsWeb ? null : _deleteAll,
                 icon: const Icon(Icons.delete_forever_outlined),
@@ -481,13 +463,13 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
             const SizedBox(height: 12),
             Text('Estos mensajes son personales y permanecen '
                 'en este dispositivo. Si recibir tantos avisos '
-                'te resulta abrumador, puedes pausarlos.',
+                'te resulta abrumador, puedes desactivar los avisos sin borrar tus mensajes.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant)),
           ],
         ),
       ))),
-    );
+    ));
   }
 }
 

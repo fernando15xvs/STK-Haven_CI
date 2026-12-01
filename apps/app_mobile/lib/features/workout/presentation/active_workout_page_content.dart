@@ -869,11 +869,12 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     int previousPause = sideRestSeconds > 0 ? sideRestSeconds :
         (settings.unilateralSideRestSeconds > 0
             ? settings.unilateralSideRestSeconds : 60);
-    final preferredStartSide = widget.workoutExercise.preferredUnilateralStartSide;
+    var preferredStartSide = widget.workoutExercise.preferredUnilateralStartSide;
+    bool sameWeight=widget.workoutExercise.sameWeightForBothSides??settings.unilateralSameWeightByDefault;
 
     final result =
         await showDialog<
-          (bool, UnilateralTarget, bool, int, PreferredWorkoutSide)
+          (bool, UnilateralTarget, bool, int, PreferredWorkoutSide, bool)
         >(
           context: context,
           builder: (ctx) => StatefulBuilder(
@@ -899,6 +900,12 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           setDialogState(() => unilateral = value),
                     ),
                     if (unilateral) ...[
+                      SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mismo peso en ambos lados'),value:sameWeight,
+                        onChanged:(v)=>setDialogState(()=>sameWeight=v)),
+                      DropdownButtonFormField<PreferredWorkoutSide>(initialValue:preferredStartSide,
+                        decoration:const InputDecoration(labelText:'Lado inicial'),
+                        items:PreferredWorkoutSide.values.map((side)=>DropdownMenuItem(value:side,child:Text(side.label))).toList(),
+                        onChanged:(v){if(v!=null)setDialogState(()=>preferredStartSide=v);}),
                       DropdownButtonFormField<UnilateralTarget>(
                         initialValue: target,
                         decoration: const InputDecoration(labelText: 'Zona'),
@@ -976,6 +983,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     preparationUnilateral,
                     sideRestSeconds,
                     preferredStartSide,
+                    sameWeight,
                   )),
                   child: const Text('Guardar'),
                 ),
@@ -993,6 +1001,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
           preparationUnilateral: result.$3,
           sideRestSeconds: result.$4,
           preferredStartSide: result.$5,
+          sameWeightForBothSides:result.$6,
         );
   }
 
@@ -1434,6 +1443,14 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     const SizedBox(height: 10),
                   ],
                   const SizedBox(height: 10),
+                  if (!_showGuidance && !completed && suggestion!=null && (suggestion.type==ProgressionType.increase||suggestion.reason==ProgressionReason.incrementExceedsSafeStep))
+                    ListTile(
+                      contentPadding:EdgeInsets.zero,dense:true,
+                      leading:Icon(Icons.trending_up,color:AppColors.of(context).primary),
+                      title:Text(suggestion.type==ProgressionType.increase?'Carga sugerida: ${FitnessFormatter.formatProgressionTarget(suggestion.suggestedWeightKg,suggestion.suggestedRepsMin,suggestion.suggestedRepsMax,settings.weightUnit)}':'Revisar salto de carga'),
+                      trailing:const Icon(Icons.chevron_right),
+                      onTap:()=>setState(()=>_showGuidance=true),
+                    ),
                   Row(
                     children: [
                       SizedBox(
@@ -1508,6 +1525,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       unilateralTarget: widget.workoutExercise.unilateralTarget,
                       preferredStartSide:
                           widget.workoutExercise.preferredUnilateralStartSide,
+                      sameWeightForBothSides:widget.workoutExercise.sameWeightForBothSides,
                     );
                   }),
                   const SizedBox(height: 6),
@@ -1590,6 +1608,11 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       _ProgressionReferenceCard(
                         suggestion: suggestion,
                         unit: settings.weightUnit,
+                        onApply: suggestion.type==ProgressionType.increase&&!completed&&!widget.workoutExercise.unilateral?(){
+                          final latest=ref.read(activeWorkoutSuggestionsProvider)[widget.workoutExercise.exerciseId];
+                          if(latest==null||latest.type!=ProgressionType.increase||latest.suggestedWeightKg!=suggestion.suggestedWeightKg)return;
+                          ref.read(activeWorkoutProvider.notifier).applyReferenceLoad(widget.exIndex,widget.workoutExercise.instanceId,latest.suggestedWeightKg);
+                        }:null,
                       ),
                     ],
                   ],
@@ -1647,6 +1670,7 @@ class _SetRow extends ConsumerStatefulWidget {
   final bool unilateral;
   final UnilateralTarget unilateralTarget;
   final PreferredWorkoutSide preferredStartSide;
+  final bool? sameWeightForBothSides;
 
   const _SetRow({
     super.key,
@@ -1662,6 +1686,7 @@ class _SetRow extends ConsumerStatefulWidget {
     required this.unilateral,
     required this.unilateralTarget,
     required this.preferredStartSide,
+    this.sameWeightForBothSides,
   });
 
   @override
@@ -1874,7 +1899,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
 
   Widget _unilateralRow(BuildContext context) {
     final set=widget.initialSet;
-    final settings=ref.watch(settingsProvider.select((s)=>s.unilateralSameWeightByDefault));
+    final settings=widget.sameWeightForBothSides??ref.watch(settingsProvider.select((s)=>s.unilateralSameWeightByDefault));
     final order=widget.preferredStartSide==PreferredWorkoutSide.right
       ? const [WorkoutSide.right,WorkoutSide.left] : const [WorkoutSide.left,WorkoutSide.right];
     final fields=[for(final side in order)if(!set.completedForSide(side))...[
@@ -2320,10 +2345,12 @@ class _MinimalCellState extends State<_MinimalCell> {
 class _ProgressionReferenceCard extends StatelessWidget {
   final ProgressionSuggestion suggestion;
   final WeightUnit unit;
+  final VoidCallback? onApply;
 
   const _ProgressionReferenceCard({
     required this.suggestion,
     required this.unit,
+    this.onApply,
   });
 
   @override
@@ -2376,6 +2403,7 @@ class _ProgressionReferenceCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
+          if(onApply!=null)TextButton(onPressed:onApply,child:const Text('Usar carga en series pendientes')),
           Text(
             FitnessFormatter.progressionSafetyNote,
             style: AppTypography.bodySmall.copyWith(

@@ -72,6 +72,8 @@ class RoutineExercise {
   /// Override por ejercicio. null conserva el valor predeterminado del perfil.
   final int? unilateralSideRestSeconds;
   final PreferredWorkoutSide? preferredUnilateralStartSide;
+  /// Null means a legacy exercise that inherits its saved profile preference.
+  final bool? sameWeightForBothSides;
 
   /// Stable identifier shared by the two exercises that form a superset.
   /// `null` means the exercise runs independently.
@@ -94,6 +96,7 @@ class RoutineExercise {
     this.preparationUnilateral = true,
     this.unilateralSideRestSeconds,
     this.preferredUnilateralStartSide,
+    this.sameWeightForBothSides,
     this.supersetGroupId,
   });
 
@@ -117,6 +120,7 @@ class RoutineExercise {
     bool? preparationUnilateral,
     int? unilateralSideRestSeconds,
     PreferredWorkoutSide? preferredUnilateralStartSide,
+    bool? sameWeightForBothSides,
     String? supersetGroupId,
     bool clearSupersetGroupId = false,
   }) {
@@ -140,6 +144,7 @@ class RoutineExercise {
           unilateralSideRestSeconds ?? this.unilateralSideRestSeconds,
       preferredUnilateralStartSide:
           preferredUnilateralStartSide ?? this.preferredUnilateralStartSide,
+      sameWeightForBothSides:sameWeightForBothSides??this.sameWeightForBothSides,
       supersetGroupId:
           clearSupersetGroupId ? null : (supersetGroupId ?? this.supersetGroupId),
     );

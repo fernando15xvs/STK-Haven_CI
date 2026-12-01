@@ -23,46 +23,15 @@ class PlatformSettingsPage extends ConsumerWidget {
         padding: SecondaryScreenInsets.scrollPadding(context, tokens.pageInsets()),
         children: [
           ProfileSectionCard(
-            title: 'Rendimiento y accesibilidad',
+            title: 'Accesibilidad',
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.speed_outlined),
-                title: const Text('Modo rendimiento'),
-                subtitle: Text(
-                  switch (settings.performanceMode) {
-                    PerformanceMode.automatic =>
-                      'Equilibra presentación, batería y preferencias del sistema.',
-                    PerformanceMode.quality =>
-                      'Prioriza la presentación visual cuando el dispositivo puede sostenerla.',
-                    PerformanceMode.savings =>
-                      'Reduce animaciones y coste gráfico antes de reducir funcionalidad.',
-                  },
-                ),
-              ),
-              DropdownButton<PerformanceMode>(
-                  isExpanded: true,
-                  value: settings.performanceMode,
-                  items: PerformanceMode.values
-                      .map(
-                        (mode) => DropdownMenuItem(
-                          value: mode,
-                          child: Text(mode.label),
-                        ),
-                      )
-                      .toList(growable: false),
-                  onChanged: (value) {
-                    if (value != null) notifier.setPerformanceMode(value);
-                  },
-              ),
-              const Divider(height: 1),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Reducir movimiento'),
                 subtitle: const Text(
                   'Reduce transiciones y efectos para una interfaz más estable.',
                 ),
-                value: settings.reduceMotion,
+                value: settings.reduceMotion || settings.performanceMode==PerformanceMode.savings,
                 onChanged: notifier.setReduceMotion,
               ),
               const Divider(height: 1),

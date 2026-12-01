@@ -32,6 +32,7 @@ class MyApp extends ConsumerStatefulWidget {
 
 class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   bool _programPersonalizationScheduled = false;
+  final _messengerKey=GlobalKey<ScaffoldMessengerState>();
   @override
   void initState() {
     super.initState();
@@ -58,6 +59,9 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(settingsPersistenceFailureProvider,(_,__) {
+      _messengerKey.currentState?.showSnackBar(const SnackBar(content:Text('No se pudo guardar el ajuste. Reinténtalo.')));
+    });
     ref.listen(dailyVerseProvider, (_, next) {
       if (!ref.read(faithModuleEnabledProvider)) return;
       final verse = next.value?.verse;
@@ -95,6 +99,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     final appearance = ref.watch(settingsProvider.select((s) => s.appearance));
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey:_messengerKey,
       theme: AppearanceTheme.build(appearance, Brightness.light),
       darkTheme: AppearanceTheme.build(appearance, Brightness.dark),
       themeMode: AppearanceTheme.mode(appearance.mode),

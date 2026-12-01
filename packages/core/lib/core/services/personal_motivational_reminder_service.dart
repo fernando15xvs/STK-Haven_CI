@@ -26,7 +26,7 @@ class PersonalMotivationalReminderService {
   static Future<int> pendingSlots() =>
       _backend?.pendingSlots() ?? Future<int>.value(0);
   static int expectedSlots(PersonalReminderSettings settings) =>
-      settings.enabled ? (24 * 60) ~/ settings.intervalMinutes : 0;
+      settings.dailySlots.length;
   static Future<void> cancel() => _backend?.cancel() ?? Future<void>.value();
   static Future<void> synchronize(PersonalReminderSettings settings) =>
       _backend?.synchronize(settings) ?? Future<void>.value();

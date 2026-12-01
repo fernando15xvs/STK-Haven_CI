@@ -172,12 +172,12 @@ class _ProfileFacts extends StatelessWidget {
       if (!personalOnly) ...[
       ('Objetivo', goal),
       ('Experiencia', experience),
-      ('Frecuencia preferida',
+      ('Frecuencia',
        profile?.trainingDaysPerWeek == null
            ? 'Sin definir'
            : '${profile!.trainingDaysPerWeek} días'),
-      ('Dónde entrenas', environment),
-      ('Duración habitual', duration),
+      ('Equipamiento', environment),
+      ('Duración', duration),
       ],
     ];
     return Column(
@@ -193,12 +193,12 @@ class _ProfileFacts extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                flex: 2,
+                flex: 3,
                 child: Text(items[i].$1,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.textSecondary)),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 flex: 3,
                 child: Text(items[i].$2,

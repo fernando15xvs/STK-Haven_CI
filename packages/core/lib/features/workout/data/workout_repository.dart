@@ -72,6 +72,7 @@ class WorkoutRepository {
               unilateral: e.unilateral,
               unilateralTarget: e.unilateralTarget.name,
               preparationUnilateral: e.preparationUnilateral,
+                sameWeightForBothSides:e.sameWeightForBothSides,
               preferredUnilateralStartSide:
                   e.preferredUnilateralStartSide.name,
               supersetGroupId: e.supersetGroupId,
@@ -128,6 +129,7 @@ class WorkoutRepository {
                 orElse: () => UnilateralTarget.other,
               ),
               preparationUnilateral: e.preparationUnilateral,
+                sameWeightForBothSides:e.sameWeightForBothSides,
               preferredUnilateralStartSide:
                   PreferredWorkoutSide.values.firstWhere(
                 (side) => side.name == e.preferredUnilateralStartSide,

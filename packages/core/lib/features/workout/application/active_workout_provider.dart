@@ -267,6 +267,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             unilateralTarget: re.unilateralTarget,
             preparationUnilateral: re.preparationUnilateral,
             preferredUnilateralStartSide: preferredStartSide,
+            sameWeightForBothSides:re.sameWeightForBothSides??settings.unilateralSameWeightByDefault,
             supersetGroupId: re.supersetGroupId,
             sets: sets,
           );
@@ -306,7 +307,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               return ExerciseMemoryActions.applyPreviousExercise(
                 current: currentExercise,
                 previousAligned: aligned,
-                sameWeightForBothSides: settings.unilateralSameWeightByDefault,
+                sameWeightForBothSides: currentExercise.sameWeightForBothSides??settings.unilateralSameWeightByDefault,
               );
             })
             .toList(growable: false);
@@ -450,7 +451,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final updated = ExerciseMemoryActions.applyPreviousExercise(
       current: current,
       previousAligned: previousAligned,
-      sameWeightForBothSides: ref.read(settingsProvider).unilateralSameWeightByDefault,
+      sameWeightForBothSides: current.sameWeightForBothSides??ref.read(settingsProvider).unilateralSameWeightByDefault,
     );
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
@@ -472,7 +473,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final updated = ExerciseMemoryActions.copyPreviousSet(
       current: current,
       setIndex: setIndex,
-      sameWeightForBothSides: ref.read(settingsProvider).unilateralSameWeightByDefault,
+      sameWeightForBothSides: current.sameWeightForBothSides??ref.read(settingsProvider).unilateralSameWeightByDefault,
     );
     if (identical(updated, current)) return false;
 
@@ -497,7 +498,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if(!exercise.usesUnilateralTracking(current))return;
     final updated=UnilateralSetCoordinator.editSide(current,side,
       weight:weight,reps:reps,rir:rir,
-      sameWeightForBothSides:ref.read(settingsProvider).unilateralSameWeightByDefault);
+      sameWeightForBothSides:exercise.sameWeightForBothSides??ref.read(settingsProvider).unilateralSameWeightByDefault);
     if(!identical(updated,current))updateSet(exerciseIndex,setIndex,updated);
   }
 
@@ -523,9 +524,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final side=left?WorkoutSide.left:WorkoutSide.right;
     final result = entry==null
       ? UnilateralSetCoordinator.toggleSide(current,side,
-          sameWeightForBothSides:settings.unilateralSameWeightByDefault,useSideValues:useSideValues)
+          sameWeightForBothSides:exercise.sameWeightForBothSides??settings.unilateralSameWeightByDefault,useSideValues:useSideValues)
       : UnilateralSetCoordinator.completeEntry(current,side,entry,
-          sameWeightForBothSides:settings.unilateralSameWeightByDefault);
+          sameWeightForBothSides:exercise.sameWeightForBothSides??settings.unilateralSameWeightByDefault);
     if(result==null)return false;
 
     _captureUndo();
@@ -571,6 +572,28 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     updateSet(exerciseIndex, setIndex, set.copyWith(sideRestSeconds: seconds));
   }
 
+  /// Explicit user action. Never overwrite recorded work, completed sides,
+  /// preparation sets or outcome markers. One undo/draft mutation.
+  bool applyReferenceLoad(int exerciseIndex,String instanceId,double kg){
+    final session=state.session;
+    if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length||!kg.isFinite||kg<=0)return false;
+    final current=session.exercises[exerciseIndex];
+    if(current.instanceId!=instanceId||current.unilateral)return false;
+    var changed=false;
+    final sets=current.sets.map((set){
+      if(set.completed||set.leftCompleted||set.rightCompleted||set.recordedOutcome!=null||set.warmup||set.weight==kg)return set;
+      changed=true;
+      return set.copyWith(weight:kg);
+    }).toList(growable:false);
+    if(!changed)return false;
+    _captureUndo();
+    final exercises=List<WorkoutExercise>.from(session.exercises);
+    exercises[exerciseIndex]=current.copyWith(sets:sets);
+    state=state.copyWith(session:_rebuildSession(exercises,session.currentRestEndsAt));
+    _persistDraft();
+    return true;
+  }
+
   void configureExerciseUnilateral(
     int exerciseIndex, {
     required bool unilateral,
@@ -578,6 +601,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     bool preparationUnilateral = true,
     int? sideRestSeconds,
     PreferredWorkoutSide? preferredStartSide,
+    bool? sameWeightForBothSides,
   }) {
     if (state.session == null) return;
     _captureUndo();
@@ -589,7 +613,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             .clamp(0, 600)
             .toInt();
     final configuredStartSide =
-        preferredStartSide ?? settings.preferredUnilateralStartSide;
+        preferredStartSide ?? current.preferredUnilateralStartSide;
 
     bool usesUnilateral(WorkoutSet set) {
       if (!unilateral) return false;
@@ -640,6 +664,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       unilateralTarget: target,
       preparationUnilateral: preparationUnilateral,
       preferredUnilateralStartSide: configuredStartSide,
+      sameWeightForBothSides:sameWeightForBothSides??current.sameWeightForBothSides??settings.unilateralSameWeightByDefault,
     );
     state = state.copyWith(
       session: _rebuildSession(exercises, state.session?.currentRestEndsAt),

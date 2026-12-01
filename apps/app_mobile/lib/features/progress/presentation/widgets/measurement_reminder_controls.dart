@@ -86,16 +86,15 @@ class _MeasurementReminderControlsState
           else
             TextButton(onPressed: _load, child: const Text('Reintentar')),
         if (settings != null) ...[
-          SwitchListTile.adaptive(
+          SwitchListTile(
             key: const Key('measurement_reminder_toggle'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Recordarme registrar nuevas medidas'),
-            subtitle: const Text('Un aviso por ciclo. También puedes '
-                'cambiarlo en Perfil → Notificaciones.'),
+            subtitle: const Text('Un aviso por ciclo.'),
             value: settings.enabled,
             onChanged: _saving ? null : (enabled) => _change(enabled: enabled),
           ),
-          if (settings.enabled || !widget.compact) ...[
+          if (settings.enabled) ...[
             Row(children: [
               const Expanded(child: Text('Frecuencia')),
               DropdownButton<int>(

@@ -131,7 +131,8 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
     int rememberedSideRest = sideRestSeconds > 0
         ? sideRestSeconds : (settings.unilateralSideRestSeconds > 0
             ? settings.unilateralSideRestSeconds : 60);
-    final preferredStartSide = current?.preferredUnilateralStartSide ?? PreferredWorkoutSide.automatic;
+    var preferredStartSide = current == null ? PreferredWorkoutSide.automatic : current.preferredUnilateralStartSide ?? settings.preferredUnilateralStartSide;
+    bool sameWeight=current?.sameWeightForBothSides??settings.unilateralSameWeightByDefault;
     RoutineExercisePhase phase = current?.phase ?? RoutineExercisePhase.main;
     bool unilateral = current?.unilateral ?? false;
     UnilateralTarget unilateralTarget =
@@ -319,6 +320,12 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                           initiallyExpanded: unilateralTarget != UnilateralTarget.other ||
                               (preparationUnilateral && (warmupSets > 0 || approachSets > 0)),
                           children: [
+                        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mismo peso en ambos lados'),
+                          value:sameWeight,onChanged:(v)=>markDirty(()=>sameWeight=v)),
+                        DropdownButtonFormField<PreferredWorkoutSide>(
+                          initialValue:preferredStartSide,decoration:const InputDecoration(labelText:'Lado inicial'),
+                          items:PreferredWorkoutSide.values.map((side)=>DropdownMenuItem(value:side,child:Text(side.label))).toList(),
+                          onChanged:(v){if(v!=null)markDirty(()=>preferredStartSide=v);}),
                         DropdownButtonFormField<UnilateralTarget>(
                           initialValue: unilateralTarget,
                           decoration: const InputDecoration(
@@ -558,6 +565,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                         unilateralSideRestSeconds: unilateral
                             ? sideRestSeconds
                             : null,
+                        sameWeightForBothSides:unilateral?sameWeight:null,
                         preferredUnilateralStartSide: unilateral
                             ? preferredStartSide
                             : null,

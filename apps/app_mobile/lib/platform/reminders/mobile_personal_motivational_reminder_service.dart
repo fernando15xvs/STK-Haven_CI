@@ -90,7 +90,7 @@ class MobilePersonalMotivationalReminderService {
   }
 
   static int expectedSlots(PersonalReminderSettings settings) =>
-      settings.enabled ? (24 * 60) ~/ settings.intervalMinutes : 0;
+      settings.dailySlots.length;
 
   static Future<void> cancel() async {
     if (kIsWeb) return;
@@ -133,12 +133,13 @@ class MobilePersonalMotivationalReminderService {
     }
     await cancel();
     final now = tz.TZDateTime.now(tz.local);
-    final interval = settings.intervalMinutes;
-    final slotCount = (24 * 60) ~/ interval;
-    final currentMinutes = now.hour * 60 + now.minute;
-    final firstNextSlot = (currentMinutes ~/ interval + 1) % slotCount;
-    for (var slot = 0; slot < slotCount; slot++) {
-      final atMinutes = slot * interval;
+    final slots=settings.dailySlots;
+    final slotCount=slots.length;
+    final currentMinutes=now.hour*60+now.minute;
+    final nextIndex=slots.indexWhere((minute)=>minute>currentMinutes);
+    final firstNextSlot=nextIndex<0?0:nextIndex;
+    for(var slot=0;slot<slotCount;slot++){
+      final atMinutes=slots[slot];
       var next = tz.TZDateTime(
         tz.local,
         now.year,

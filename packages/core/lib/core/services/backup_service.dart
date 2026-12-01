@@ -529,6 +529,7 @@ class BackupService {
                 'unilateral': exercise.unilateral,
                 'unilateralTarget': exercise.unilateralTarget,
                 'preparationUnilateral': exercise.preparationUnilateral,
+                'sameWeightForBothSides':exercise.sameWeightForBothSides,
                 'unilateralSideRestSeconds':
                     exercise.unilateralSideRestSeconds,
                 'preferredUnilateralStartSide':
@@ -560,6 +561,7 @@ class BackupService {
                 'unilateral': exercise.unilateral,
                 'unilateralTarget': exercise.unilateralTarget,
                 'preparationUnilateral': exercise.preparationUnilateral,
+                'sameWeightForBothSides':exercise.sameWeightForBothSides,
                 'preferredUnilateralStartSide':
                     exercise.preferredUnilateralStartSide,
                 'supersetGroupId': exercise.supersetGroupId,
@@ -710,6 +712,7 @@ class BackupService {
                             exercise['unilateralTarget'] ?? 'other',
                         preparationUnilateral:
                             exercise['preparationUnilateral'] as bool? ?? true,
+                        sameWeightForBothSides:exercise['sameWeightForBothSides'] as bool?,
                         unilateralSideRestSeconds:
                             exercise['unilateralSideRestSeconds'] as int?,
                         preferredUnilateralStartSide:
@@ -752,6 +755,7 @@ class BackupService {
                             exercise['unilateralTarget'] ?? 'other',
                         preparationUnilateral:
                             exercise['preparationUnilateral'] as bool? ?? true,
+                        sameWeightForBothSides:exercise['sameWeightForBothSides'] as bool?,
                         preferredUnilateralStartSide:
                             exercise['preferredUnilateralStartSide'] as String? ??
                                 'automatic',

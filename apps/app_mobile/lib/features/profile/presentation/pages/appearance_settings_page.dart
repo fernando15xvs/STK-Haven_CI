@@ -296,7 +296,7 @@ class _AppearanceSettingsPageState
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    SwitchListTile.adaptive(
+                    SwitchListTile(
                       title: const Text('Negro puro OLED'),
                       subtitle: const Text(
                         'Fondo negro en modo oscuro. El modo claro conserva su fondo suave.',
@@ -307,7 +307,7 @@ class _AppearanceSettingsPageState
                           : (v) => _save(appearance.copyWith(oledBlack: v)),
                     ),
                     const Divider(height: 1),
-                    SwitchListTile.adaptive(
+                    SwitchListTile(
                       title: const Text('Relieve sutil en tarjetas'),
                       subtitle: const Text(
                         'Aplica sombras al estilo elegido, sin cambiar el tamaño de las tarjetas.',
@@ -330,7 +330,13 @@ class _AppearanceSettingsPageState
               TextButton.icon(
                 onPressed: _saving
                     ? null
-                    : () => _save(const AppearanceSettings()),
+                    : () async {
+                        final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                          title:const Text('¿Restablecer aspecto?'),content:const Text('Se restaurarán solo las preferencias visuales.'),
+                          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Conservar')),
+                            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Restablecer'))]));
+                        if(confirmed==true&&mounted)await _save(const AppearanceSettings());
+                      },
                 icon: const Icon(Icons.restart_alt),
                 label: const Text('Restablecer aspecto'),
               ),

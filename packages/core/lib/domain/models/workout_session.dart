@@ -265,6 +265,7 @@ class WorkoutExercise {
   final UnilateralTarget unilateralTarget;
   final bool preparationUnilateral;
   final PreferredWorkoutSide preferredUnilateralStartSide;
+  final bool? sameWeightForBothSides;
 
   /// Identificador compartido por exactamente dos ejercicios cuando forman
   /// una superserie durante la sesión. `null` significa ejercicio individual.
@@ -282,6 +283,7 @@ class WorkoutExercise {
     this.unilateralTarget = UnilateralTarget.other,
     this.preparationUnilateral = true,
     this.preferredUnilateralStartSide = PreferredWorkoutSide.automatic,
+    this.sameWeightForBothSides,
     this.supersetGroupId,
   });
 
@@ -309,6 +311,7 @@ class WorkoutExercise {
     UnilateralTarget? unilateralTarget,
     bool? preparationUnilateral,
     PreferredWorkoutSide? preferredUnilateralStartSide,
+    bool? sameWeightForBothSides,
     String? supersetGroupId,
     bool clearSupersetGroup = false,
   }) {
@@ -318,6 +321,7 @@ class WorkoutExercise {
       exerciseNameSnapshot:
           exerciseNameSnapshot ?? this.exerciseNameSnapshot,
       muscleGroupSnapshot: muscleGroupSnapshot ?? this.muscleGroupSnapshot,
+      secondaryMusclesSnapshot:secondaryMusclesSnapshot??this.secondaryMusclesSnapshot,
       sets: sets ?? this.sets,
       notes: notes ?? this.notes,
       unilateral: unilateral ?? this.unilateral,
@@ -326,6 +330,7 @@ class WorkoutExercise {
           preparationUnilateral ?? this.preparationUnilateral,
       preferredUnilateralStartSide:
           preferredUnilateralStartSide ?? this.preferredUnilateralStartSide,
+      sameWeightForBothSides:sameWeightForBothSides??this.sameWeightForBothSides,
       supersetGroupId:
           clearSupersetGroup ? null : (supersetGroupId ?? this.supersetGroupId),
     );

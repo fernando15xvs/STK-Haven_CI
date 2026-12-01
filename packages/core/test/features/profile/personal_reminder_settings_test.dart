@@ -127,4 +127,14 @@ void main() {
     expect(changed.messages.first.title, 'Una pausa');
     expect(settings.messages.first.title, 'Mis razones');
   });
+
+  test('daytime window has exact end-exclusive slots, including 2h cadence',(){
+    final configured=PersonalReminderSettings(messages:[a],enabled:true,intervalMinutes:120,startMinute:480,endMinute:1320);
+    expect(configured.dailySlots,[480,600,720,840,960,1080,1200]);
+    final restored=PersonalReminderSettings.fromJson(configured.toJson());
+    expect(restored.dailySlots,configured.dailySlots);
+    expect(configured.copyWith(enabled:false).dailySlots,isEmpty);
+    expect(configured.copyWith(startMinute:1400).isValid,isFalse);
+    expect(PersonalReminderSettings.fromJson(configured.copyWith(endMinute:480).toJson()).enabled,isFalse);
+  });
 }

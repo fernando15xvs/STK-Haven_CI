@@ -13,6 +13,7 @@ import 'package:core/features/habits/application/habit_study_timer_provider.dart
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
 import 'package:core/features/habits/application/study_plan_provider.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
+import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
@@ -230,6 +231,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       isError: false,
     );
     try {
+      await ref.read(settingsProvider.notifier).flushPendingWrites();
       final backupString = _backupService.createBackup();
       final decoded = jsonDecode(backupString);
       if (decoded is! Map<String, dynamic>) {
@@ -326,6 +328,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         _fail('Hay un entrenamiento en curso. No se restauró la copia.');
         return false;
       }
+      await ref.read(settingsProvider.notifier).flushPendingWrites();
       await _backupService.restoreBackup(
         validation.parsedData!,
         schemaVersion:
@@ -372,6 +375,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     ref.invalidate(workoutHistoryProvider);
     ref.invalidate(personalRecordRepositoryProvider);
     ref.invalidate(bodyMeasurementProvider);
+    ref.invalidate(gamificationProvider);
     ref.invalidate(trainingProgramListProvider);
   }
 

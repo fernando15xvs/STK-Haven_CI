@@ -23,6 +23,8 @@ import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/application/providers/personal_record_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -37,8 +39,6 @@ class BackupStatusPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cloud = ref.watch(cloudSyncProvider);
     final syncNotifier = ref.read(cloudSyncProvider.notifier);
-    final settings = ref.watch(settingsProvider);
-    final settingsNotifier = ref.read(settingsProvider.notifier);
     final activity = Hive.box(HiveBoxes.analyticsCache);
 
     return Scaffold(
@@ -57,7 +57,7 @@ class BackupStatusPage extends ConsumerWidget {
           final restoreSource = BackupActivityService.lastRestoreSource;
 
           return ListView(
-            padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+            padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: [
               ListTile(
                 key:const ValueKey('open_anatomy_audit'),
@@ -69,7 +69,7 @@ class BackupStatusPage extends ConsumerWidget {
               ),
 
               ProfileSectionCard(
-                title: 'Nube',
+                title: 'Copia en la nube',
                 children: [
                   if (!cloud.signedIn) ...[
                     const ListTile(
@@ -129,16 +129,8 @@ class BackupStatusPage extends ConsumerWidget {
                       ),
                     ),
                     const Divider(height: 1),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Marcar sincronización como activa'),
-                      subtitle: const Text(
-                        'La sincronización sigue siendo manual: tú eliges cuándo subir o restaurar.',
-                      ),
-                      value: settings.cloudSyncEnabled,
-                      onChanged: settingsNotifier.setCloudSyncEnabled,
-                    ),
-                    const SizedBox(height: 8),
+                    const Text('Copias manuales: tú eliges cuándo subir o restaurar.'),
+                    const SizedBox(height:8),
                     Row(
                       children: [
                         Expanded(
@@ -147,7 +139,7 @@ class BackupStatusPage extends ConsumerWidget {
                                 ? null
                                 : syncNotifier.uploadCurrentDevice,
                             icon: const Icon(Icons.cloud_upload_outlined),
-                            label: const Text('Subir dispositivo'),
+                            label: const Text('Subir copia'),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -190,7 +182,7 @@ class BackupStatusPage extends ConsumerWidget {
                                     }
                                   },
                             icon: const Icon(Icons.cloud_download_outlined),
-                            label: const Text('Restaurar nube'),
+                            label: const Text('Restaurar copia'),
                           ),
                         ),
                       ],
@@ -229,6 +221,7 @@ class BackupStatusPage extends ConsumerWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       try {
+                        await ref.read(settingsProvider.notifier).flushPendingWrites();
                         final jsonString = _backupService.createBackup();
                         await _backupFileService.exportFile(jsonString);
                       } catch (_) {
@@ -419,6 +412,7 @@ class BackupStatusPage extends ConsumerWidget {
         ref.invalidate(workoutHistoryProvider);
         ref.invalidate(personalRecordRepositoryProvider);
         ref.invalidate(bodyMeasurementProvider);
+        ref.invalidate(gamificationProvider);
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -525,6 +519,7 @@ class BackupStatusPage extends ConsumerWidget {
     }
 
     try {
+      await ref.read(settingsProvider.notifier).flushPendingWrites();
       await _backupService.restoreBackup(
         parsed,
         schemaVersion: result.schemaVersion ??
@@ -545,6 +540,7 @@ class BackupStatusPage extends ConsumerWidget {
       ref.invalidate(workoutHistoryProvider);
       ref.invalidate(personalRecordRepositoryProvider);
       ref.invalidate(bodyMeasurementProvider);
+        ref.invalidate(gamificationProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

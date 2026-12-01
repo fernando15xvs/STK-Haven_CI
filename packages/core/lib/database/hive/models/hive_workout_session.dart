@@ -85,6 +85,8 @@ class HiveWorkoutExercise {
   String preferredUnilateralStartSide;
   @HiveField(10)
   List<String>? secondaryMusclesSnapshot;
+  @HiveField(11)
+  bool? sameWeightForBothSides;
 
   HiveWorkoutExercise({
     required this.exerciseId,
@@ -98,6 +100,7 @@ class HiveWorkoutExercise {
     this.preparationUnilateral = true,
     this.preferredUnilateralStartSide = 'automatic',
     this.secondaryMusclesSnapshot,
+    this.sameWeightForBothSides,
   });
 }
 

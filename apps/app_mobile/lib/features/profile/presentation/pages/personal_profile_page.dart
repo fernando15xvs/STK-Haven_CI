@@ -5,13 +5,13 @@ import 'package:gym_tracker/features/profile/presentation/widgets/daily_activity
 import 'package:core/domain/models/nutrition_intelligence.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_avatar.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
-import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:core/features/programs/application/youth_training_guidance.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/stk_mobile_privacy_page.dart';
 
@@ -37,7 +37,6 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
   bool _saving = false;
   bool _pickingPhoto = false;
   bool _allowPop = false;
-  bool? _verseDraft;
 
   static const _avatars = <String>['💪', '🌱', '🏋️', '🏃', '⭐', '🧘', '🔥', '🦁'];
 
@@ -89,7 +88,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
   bool get _hasUnsavedChanges {
     final draft = _draft, original = _original;
     if (draft == null || original == null) return false;
-    return _verseDraft != null || _name.text.trim() != original.displayName ||
+    return _name.text.trim() != original.displayName ||
         jsonEncode(draft.toJson()) != jsonEncode(original.toJson());
   }
 
@@ -138,7 +137,6 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
     if (discard != true || !mounted) return;
     setState(() {
       _draft = _original;
-      _verseDraft = null;
       _name.text = _original?.displayName ?? '';
       _allowPop = true;
     });
@@ -268,17 +266,6 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
                   children:_trainingFields(draft))),
                 _section(context,key:'profile_mode_section',title:'Modo de uso',
                   children:_modeFields(draft)),
-                _section(context,key:'profile_faith_section',title:'Contenido de Fe',
-                  children:_faithFields(draft)),
-                _section(context,key:'profile_home_section',title:'Bienestar en Inicio',children:[
-                  SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,
-                    title:const Text('Mostrar sueño'),value:draft.showSleepOnHome,
-                    onChanged:(v)=>setState(()=>_draft=_draft!.copyWith(showSleepOnHome:v))),
-                  SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,
-                    title:const Text('Mostrar Mis hábitos'),value:draft.habitsEnabled,
-                    subtitle:const Text('Ocultar no elimina tus registros.'),
-                    onChanged:(v)=>setState(()=>_draft=_draft!.copyWith(habitsEnabled:v))),
-                ]),
               ]),
             ))),
             SafeArea(top:false,child:Padding(padding:EdgeInsets.fromLTRB(AppUiTokens.of(context).pageHorizontalPadding,8,AppUiTokens.of(context).pageHorizontalPadding,8),child:SizedBox(width:double.infinity,child:FilledButton.icon(
@@ -286,18 +273,17 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.save_outlined),
                   label: Text(_saving ? 'Guardando…' : 'Guardar perfil'),
-                  onPressed: _saving || _pickingPhoto ? null : () async {
+                  onPressed: _saving || _pickingPhoto || !_hasUnsavedChanges ? null : () async {
                     if (!_formKey.currentState!.validate()) return;
                     setState(() => _saving = true);
                     try {
                       final updated = await ref.read(userExperienceProfileProvider.notifier)
                           .saveProfileEdit(original: _original!, draft: _draft!.copyWith(displayName: _name.text.trim()),
-                            showDailyVerse: _verseDraft);
+                            );
                       if (!mounted) return;
                       setState(() {
                         _draft = updated;
                         _original = updated;
-                        _verseDraft = null;
                         _saving = false;
                         _allowPop = true;
                       });
@@ -330,7 +316,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
         const SizedBox(height:8),
         PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
           children:[for(var i=0;i<children.length;i++) ...[
-            if(i>0)const Divider(height:16),
+            if(i>0)const Divider(height:1),
             children[i],
           ]])),
       ]));
@@ -345,11 +331,8 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
   Future<void> _selectOption<T>({required String label,required T? value,
     required List<T> values,required String Function(T) labelFor,
     required ValueChanged<T?> onChanged,bool allowNull=true,String? description,String emptyLabel='Sin indicar'}) async {
-    final selected=await showModalBottomSheet<(T?,)> (context:context,useSafeArea:true,
-      isScrollControlled:true,showDragHandle:true,builder:(ctx)=>ConstrainedBox(
-        constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(ctx).height*.75),
-        child:ListView(shrinkWrap:true,padding:EdgeInsets.all(AppUiTokens.of(ctx).cardPadding),children:[
-          Text(label,style:Theme.of(ctx).textTheme.titleLarge),
+    final selected=await BottomActionSheet.show<(T?,)>(context:context,title:label,
+      contentBuilder:(ctx)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           if(description!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(description)),
           for(final item in values)ListTile(title:Text(labelFor(item)),
             trailing:value==item?Icon(Icons.check,color:Theme.of(ctx).colorScheme.primary):null,
@@ -357,31 +340,22 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
           if(allowNull)ListTile(title:Text(emptyLabel),
             trailing:value==null?Icon(Icons.check,color:Theme.of(ctx).colorScheme.primary):null,
             onTap:()=>Navigator.pop(ctx,(null,))),
-        ])));
+      ]));
     if(selected!=null&&mounted)onChanged(selected.$1);
   }
 
   Future<void> _chooseAvatar() async {
     final draft = _draft!;
-    final result = await showModalBottomSheet<String>(context: context, useSafeArea: true,
-      isScrollControlled: true, showDragHandle: true, builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(16), child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Foto o avatar', style: Theme.of(ctx).textTheme.titleLarge),
-            ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Elegir foto'),
-              onTap: () => Navigator.pop(ctx, 'photo')),
-            if (draft.avatarPhotoBase64 != null || draft.avatarEmoji != null)
-              ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Quitar foto o avatar'),
-                onTap: () => Navigator.pop(ctx, 'clear')),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final avatar in _avatars)
-                ChoiceChip(label: Text(avatar, style: const TextStyle(fontSize: 24)),
-                  selected: draft.avatarEmoji == avatar,
-                  onSelected: (_) => Navigator.pop(ctx, avatar)),
+    final result = await BottomActionSheet.show<String>(context:context,title:'Foto o avatar',
+      contentBuilder:(ctx)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            ListTile(leading:const Icon(Icons.photo_library_outlined),title:const Text('Elegir foto'),onTap:()=>Navigator.pop(ctx,'photo')),
+            if(draft.avatarPhotoBase64!=null||draft.avatarEmoji!=null)
+              ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Quitar foto o avatar'),onTap:()=>Navigator.pop(ctx,'clear')),
+            Wrap(spacing:8,runSpacing:8,children:[
+              for(final avatar in _avatars)ChoiceChip(label:Text(avatar,style:const TextStyle(fontSize:24)),
+                selected:draft.avatarEmoji==avatar,onSelected:(_)=>Navigator.pop(ctx,avatar)),
             ]),
-          ],
-        )),
-      ));
+      ]));
     if (!mounted || result == null) return;
     if (result == 'photo') { await _selectPhoto(); return; }
     setState(() => _draft = result == 'clear'
@@ -501,28 +475,6 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
 
   ];
 
-  List<Widget> _faithFields(UserExperienceProfile draft) => [
-    SwitchListTile.adaptive(key:const ValueKey('profile_faith_master'),contentPadding:EdgeInsets.zero,
-      title:const Text('Activar contenido de Fe'),subtitle:const Text('Biblia, Haven Faith y estudio.'),
-      value:draft.faithEnabled,onChanged:(enabled)=>setState(()=>_draft=_draft!.copyWith(
-        faithPreference:enabled?FaithContentPreference.enabled:FaithContentPreference.disabled))),
-    if (draft.faithEnabled)
-      Consumer(builder: (context, ref, _) {
-        final saved = ref.watch(settingsProvider.select((s) => s.showDailyVerse));
-        return SwitchListTile.adaptive(
-          key: const ValueKey('profile_show_verse'), contentPadding: EdgeInsets.zero,
-          title: const Text('Versículo en Inicio'),
-          value: _verseDraft ?? saved,
-          onChanged: (value) => setState(() => _verseDraft = value == saved ? null : value),
-        );
-      }),
-    if (draft.faithEnabled)
-      SwitchListTile.adaptive(contentPadding: EdgeInsets.zero,
-        title: const Text('Reflexiones al terminar de entrenar'),
-        value: draft.showWorkoutReflections,
-        onChanged: (value) => setState(() => _draft = _draft!.copyWith(showWorkoutReflections: value))),
-  ];
-
   void _toggleCapability(
     UserExperienceProfile draft,
     UserCapability capability,
@@ -554,7 +506,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
       onTap:()=>_selectOption<T>(label:label,value:value,values:values,labelFor:labelFor,onChanged:onChanged,allowNull:allowNull));
 
   String _goalLabel(TrainingGoal value) => switch (value) {
-        TrainingGoal.hypertrophy => 'Ganar masa muscular',
+        TrainingGoal.hypertrophy => 'Ganar músculo',
         TrainingGoal.strength => 'Ganar fuerza',
         TrainingGoal.activeLifestyle => 'Mantenerme activo',
         TrainingGoal.conditioning => 'Mejorar condición física',
@@ -576,7 +528,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
       };
 
   String _environmentLabel(TrainingEnvironment value) => switch (value) {
-        TrainingEnvironment.fullGym => 'Gimnasio completo',
+        TrainingEnvironment.fullGym => 'Gimnasio',
         TrainingEnvironment.homeWeights => 'Casa con pesas',
         TrainingEnvironment.minimalEquipment => 'Equipamiento mínimo',
         TrainingEnvironment.mixed => 'Mixto',

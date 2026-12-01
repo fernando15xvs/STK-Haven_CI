@@ -1,8 +1,9 @@
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/weight_converter.dart';
+import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
-import 'package:core/features/profile/application/unilateral_rest_choices.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/foundation.dart';
@@ -48,47 +49,12 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
-              Builder(
-                builder: (context) {
-                  final unit = settings.weightUnit;
-                  final options = unit == WeightUnit.kg
-                      ? const [1.25, 2.5, 5.0]
-                      : const [2.5, 5.0, 10.0];
-                  final current = WeightConverter.displayWeight(
-                    settings.defaultIncrement,
-                    unit,
-                  );
-                  final selected = options.reduce(
-                    (a, b) => (a - current).abs() < (b - current).abs() ? a : b,
-                  );
-
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Incremento por defecto'),
-                    subtitle: const Text(
-                      'Sugerencia de aumento en los motores de progresión.',
-                    ),
-                    trailing: DropdownButton<double>(
-                      value: selected,
-                      items: options
-                          .map(
-                            (value) => DropdownMenuItem(
-                              value: value,
-                              child: Text(
-                                '${value % 1 == 0 ? value.toInt() : value} '
-                                '${unit.label}',
-                              ),
-                            ),
-                          )
-                          .toList(growable: false),
-                      onChanged: (value) {
-                        if (value != null) {
-                          notifier.setDefaultIncrement(value, unit);
-                        }
-                      },
-                    ),
-                  );
-                },
+              ListTile(
+                contentPadding:EdgeInsets.zero,
+                title:const Text('Incremento de carga'),
+                subtitle:const Text('Valor general; cada ejercicio puede usar su propio salto.'),
+                trailing:Text('${WeightConverter.displayWeight(settings.defaultIncrement,settings.weightUnit).toStringAsFixed(2).replaceFirst(RegExp(r"0+$"),"").replaceFirst(RegExp(r"\.$"),"")} ${settings.weightUnit.label}'),
+                onTap:()=>_editIncrement(context,ref,settings),
               ),
             ],
           ),
@@ -96,7 +62,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
           ProfileSectionCard(
             title: 'Registro y memoria',
             children: [
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Registrar RIR'),
                 subtitle: const Text(
@@ -106,7 +72,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 onChanged: notifier.setRirEnabled,
               ),
               const Divider(height: 1),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Precargar última ejecución'),
                 subtitle: const Text(
@@ -121,7 +87,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
           ProfileSectionCard(
             title: 'Descanso y feedback',
             children: [
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Descanso automático'),
                 subtitle: const Text(
@@ -130,7 +96,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 value: settings.autoRestEnabled,
                 onChanged: notifier.setAutoRestEnabled,
               ),
-              ListTile(
+              if(settings.autoRestEnabled) ListTile(
                 title: const Text('Tiempo de descanso según'),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,13 +122,13 @@ class TrainingPreferencesPage extends ConsumerWidget {
                           : null,
                     ),
                     const Text(
-                      'Siguiente serie: usa su descanso, incluso al cambiar de ejercicio. Sigue el orden de la sesión. Las superseries mantienen el descanso por ronda; entre lados se usa su tiempo propio.',
+                      'Las superseries mantienen el descanso por ronda; entre lados se usa su tiempo propio.',
                     ),
                   ],
                 ),
               ),
               const Divider(height: 1),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Vibración'),
                 subtitle: Text(
@@ -174,7 +140,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 onChanged: kIsWeb ? null : notifier.setVibrationEnabled,
               ),
               const Divider(height: 1),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Sonido STK al terminar descanso'),
                 subtitle: Text(
@@ -187,77 +153,34 @@ class TrainingPreferencesPage extends ConsumerWidget {
               ),
             ],
           ),
-          SizedBox(height: tokens.sectionGap),
-          ProfileSectionCard(
-            title: 'Unilateral Pro · predeterminados',
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Descanso entre lados por defecto'),
-                subtitle: const Text(
-                  'Se aplica al añadir un ejercicio unilateral nuevo. '
-                  'Cada ejercicio puede sobrescribirlo.',
-                ),
-                trailing: DropdownButton<int>(
-                  value: settings.unilateralSideRestSeconds,
-                  items: UnilateralRestChoices.forSelected(
-                        settings.unilateralSideRestSeconds,
-                      ).map(
-                        (seconds) => DropdownMenuItem(
-                          value: seconds,
-                          child: Text(
-                            seconds == 0 ? 'Cambio directo' : '${seconds}s',
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                  onChanged: (seconds) {
-                    if (seconds != null) {
-                      notifier.setUnilateralSideRestSeconds(seconds);
-                    }
-                  },
-                ),
-              ),
-              const Divider(height: 1),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Mismo peso para ambos lados'),
-                subtitle: const Text(
-                  'El segundo lado hereda la carga del primero; reps y RIR siguen siendo independientes.',
-                ),
-                value: settings.unilateralSameWeightByDefault,
-                onChanged: notifier.setUnilateralSameWeightByDefault,
-              ),
-              const Divider(height: 1),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Lado inicial por defecto'),
-                subtitle: const Text(
-                  'Guía visual para ejercicios nuevos; cada ejercicio puede '
-                  'elegir Izquierda, Derecha o Automático.',
-                ),
-                trailing: DropdownButton<PreferredWorkoutSide>(
-                  value: settings.preferredUnilateralStartSide,
-                  items: PreferredWorkoutSide.values
-                      .map(
-                        (side) => DropdownMenuItem(
-                          value: side,
-                          child: Text(side.label),
-                        ),
-                      )
-                      .toList(growable: false),
-                  onChanged: (side) {
-                    if (side != null) {
-                      notifier.setPreferredUnilateralStartSide(side);
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
+  Future<void> _editIncrement(BuildContext context,WidgetRef ref,SettingsState settings)async{
+    final unit=settings.weightUnit;
+    final initial=WeightConverter.displayWeight(settings.defaultIncrement,unit).toStringAsFixed(2);
+    final controller=TextEditingController(text:initial);
+    String? error;
+    try{
+      final value=await BottomActionSheet.show<double>(context:context,title:'Incremento de carga',
+        contentBuilder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>Column(children:[
+          TextField(controller:controller,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            inputFormatters:const [NumericDraftFormatter()],decoration:InputDecoration(labelText:'Incremento (${unit.label})',errorText:error)),
+          SizedBox(height:AppUiTokens.of(ctx).itemGap),
+          FilledButton(onPressed:(){
+            final typed=NumericInput.parseDecimal(controller.text);
+            if(typed==null||!typed.isFinite||typed<=0||WeightConverter.toCanonicalKg(typed,unit)>100){
+              update(()=>error='Introduce un incremento positivo válido.');return;
+            }
+            Navigator.pop(ctx,typed);
+          },child:const Text('Guardar')),
+        ])));
+      if(value!=null&&context.mounted&&value!=double.tryParse(initial)){
+        ref.read(settingsProvider.notifier).setDefaultIncrement(value,unit);
+      }
+    }finally{controller.dispose();}
+  }
+
 }
 

@@ -30,7 +30,8 @@ void main() {
     expect(daily, isNot(contains('favoritesProvider')));
     expect(reader, contains('onceAcrossDays: true'));
     expect(reader, isNot(contains('favoritesProvider')));
-    expect(profile, contains('const ReflectionHistoryPage()'));
+    expect(profile, isNot(contains('const ReflectionHistoryPage()')));
+    expect(daily, contains('const ReflectionHistoryPage()'));
     expect(history, contains('PremiumCard('));
     expect(history, contains('Cargar más reflexiones'));
     expect(history, contains('ScrollViewKeyboardDismissBehavior.onDrag'));

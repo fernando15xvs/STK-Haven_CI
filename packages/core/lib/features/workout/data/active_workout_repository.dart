@@ -78,6 +78,7 @@ class ActiveWorkoutRepository {
                 'unilateral': exercise.unilateral,
                 'unilateralTarget': exercise.unilateralTarget.name,
                 'preparationUnilateral': exercise.preparationUnilateral,
+                'sameWeightForBothSides':exercise.sameWeightForBothSides,
                 'preferredUnilateralStartSide':
                     exercise.preferredUnilateralStartSide.name,
                 'supersetGroupId': exercise.supersetGroupId,
@@ -159,6 +160,7 @@ class ActiveWorkoutRepository {
         ),
         preparationUnilateral:
             exercise['preparationUnilateral'] as bool? ?? true,
+        sameWeightForBothSides:exercise['sameWeightForBothSides'] as bool?,
         preferredUnilateralStartSide:
             PreferredWorkoutSide.values.firstWhere(
           (side) => side.name == exercise['preferredUnilateralStartSide'],
