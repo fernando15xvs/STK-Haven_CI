@@ -19,6 +19,11 @@ class TrainingTimerState {
   final DateTime? startedAt;
   final bool stopwatch;
   const TrainingTimerState({this.duration=90,this.elapsed=0,this.startedAt,this.stopwatch=false});
+  static int? durationFromParts(int? minutes,int? seconds){
+    if(minutes==null||seconds==null||minutes<0||minutes>1440||seconds<0||seconds>59)return null;
+    final total=minutes*60+seconds;
+    return total>=1&&total<=86400?total:null;
+  }
   Map<String,dynamic> toJson()=>{'duration':duration,'elapsed':elapsed,
     'startedAt':startedAt?.toUtc().toIso8601String(),'stopwatch':stopwatch};
   static TrainingTimerState restore(Map<String,dynamic>? json,DateTime now){
@@ -77,7 +82,7 @@ class TrainingTimerNotifier extends Notifier<TrainingTimerState> {
     final preferences=_preferences;
     _saveQueue=_saveQueue.then((_)async{
       await preferences.write(TrainingToolPreferences.timerKey,snapshot);
-    });
+    }).then<void>((_) {},onError:(Object _,StackTrace __){});
   }
   void _notify(DateTime? deadline){
     final revision=++_revision;

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/layout/mobile_content_frame.dart';
+import '../../core/layout/keyboard_field_navigation.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_text_scaler.dart';
 import '../../splash/splash_screen.dart';
@@ -111,7 +112,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
             disableAnimations: reduceMotion,
             textScaler: combineAppTextScale(media.textScaler, appearance.textScale),
           ),
-          child: MobileContentFrame(child: content),
+          child: MobileContentFrame(child: GlobalKeyboardDock(child: content)),
         );
       },
       // Show the branded splash on cold launch before routing to onboarding/home.

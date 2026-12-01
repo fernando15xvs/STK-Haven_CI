@@ -67,7 +67,7 @@ class _CustomExerciseEditorPageState
   );
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_saving || !_formKey.currentState!.validate()) return;
     final error = CustomExerciseService.validateDraft(
       _draft(),
       existingExercises: ref.read(exerciseListProvider),
@@ -134,7 +134,7 @@ class _CustomExerciseEditorPageState
 
     final deleted = await ref
         .read(exerciseListProvider.notifier)
-        .deleteCustomExercise(exercise, routines: routines);
+        .deleteCustomExercise(exercise, routines: ref.read(routineListProvider));
     if (!mounted) return;
     if (deleted) {
       Navigator.of(context).pop(null);
@@ -164,7 +164,7 @@ class _CustomExerciseEditorPageState
           key: _formKey,
           child: ListView(
             keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+            padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: [
               Text(
                 _isEditing
@@ -184,7 +184,7 @@ class _CustomExerciseEditorPageState
                     ? 'Escribe un nombre válido'
                     : null,
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               TextFormField(
                 controller: _muscleController,
                 textInputAction:TextInputAction.next,
@@ -197,7 +197,7 @@ class _CustomExerciseEditorPageState
                     ? 'Indica el grupo muscular'
                     : null,
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               TextFormField(
                 controller: _secondaryController,
                 textInputAction:TextInputAction.next,
@@ -207,7 +207,7 @@ class _CustomExerciseEditorPageState
                   hintText: 'Ej. Bíceps, antebrazo',
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               TextFormField(
                 controller: _equipmentController,
                 textInputAction:TextInputAction.next,
@@ -217,7 +217,7 @@ class _CustomExerciseEditorPageState
                   hintText: 'Ej. Mancuernas',
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               TextFormField(
                 controller: _instructionsController,
                 keyboardType:TextInputType.multiline,

@@ -94,4 +94,14 @@ void main() {
     expect(edited.isActive,isFalse);
     expect(edited.name,'Renamed');
   });
+
+  test('routine reference guard covers inactive plans and configured slots',(){
+    final p=plan(ProgramSequencePolicy.weekly).copyWith(isActive:false);
+    expect(ProgramRoutineOrderPolicy.referencesRoutine(p,'A'),isTrue);
+    expect(ProgramRoutineOrderPolicy.referencesRoutine(p,'missing'),isFalse);
+    expect(ProgramRoutineOrderPolicy.referencesRoutine(
+      p.copyWith(routineIds:['A'],weeklySequenceRoutineIds:['B']), 'B'),isTrue);
+    expect(ProgramRoutineOrderPolicy.referencesRoutine(
+      p.copyWith(routineIds:['A'],fixedWeekdayRoutineIds:{1:'C'}),'C'),isTrue);
+  });
 }

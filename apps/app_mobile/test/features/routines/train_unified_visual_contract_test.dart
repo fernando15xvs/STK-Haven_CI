@@ -16,16 +16,15 @@ void main() {
     expect(source, isNot(contains('width: 42,\n                  height: 42,')));
   });
 
-  test('small workouts preserve inputs instead of squeezing previous-set column', () {
-    final source = File(
-      'lib/features/workout/presentation/active_workout_page_content.dart',
-    ).readAsStringSync();
-    // In the current adaptive set table, the separate previous-set column
-    // needs at least 460dp; below that width the value moves beneath the row.
-    expect(source, contains('MediaQuery.sizeOf(context).width >= 460'));
-    expect(source, contains('MediaQuery.sizeOf(context).width < 460'));
-    expect(source, contains("'ANTERIOR'"));
-    expect(source, contains('Anterior: '));
+  test('previous performance is compact and inputs remain adaptive', () {
+    final source = File('lib/features/workout/presentation/active_workout_page_content.dart').readAsStringSync();
+    expect(source, contains('_inlineSetHistory(context)'));
+    expect(source, contains('width >= 375'));
+    expect(source, contains("'ANT.'"));
+    expect(source, contains('previous.completedForSide(widget.side)'));
+    expect(source, isNot(contains('Entre lados:')));
+    expect(source, isNot(contains('Empieza por')));
+    expect(source, isNot(contains('TextSelection(baseOffset:0,extentOffset:initialText.length)')));
   });
 
   test('saved summary closes to Inicio and honors reduced motion', () {

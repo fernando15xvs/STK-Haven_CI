@@ -100,8 +100,8 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
     final counts=<double,int>{};
     for(final plate in result?.platesPerSide??const <Plate>[]){counts.update(plate.weight,(n)=>n+1,ifAbsent:()=>1);}
     return Container(
-      decoration:BoxDecoration(color:colors.surfaceHigh,borderRadius:const BorderRadius.vertical(top:Radius.circular(24))),
-      padding:const EdgeInsets.fromLTRB(16,8,16,12),
+      decoration:BoxDecoration(color:colors.surfaceHigh,borderRadius:BorderRadius.vertical(top:Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
+      padding:AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppUiTokens.of(context).itemGap),
       child:Column(mainAxisSize:MainAxisSize.min,children:[
         Row(children:[
           Expanded(child:Text('Calculadora de discos',style:AppTypography.headlineMedium)),
@@ -163,8 +163,7 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
               icon:const Icon(Icons.save_outlined),label:const Text('Guardar barra y discos')),
             TextButton(onPressed:_saving?null:()=>_saveConfiguration(reset:true),
               child:const Text('Restablecer configuración')),
-            const Text('Se guarda en este dispositivo por unidad kg/lb. No se guarda el peso objetivo.'),
-            const Text('Referencia de carga, no modifica la serie. Comprueba el peso real del equipo.'),
+            ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Sobre la calculadora'),children:const [Text('La configuración se guarda por unidad kg/lb. No modifica la serie. Comprueba el peso real del equipo.')]),
             const SizedBox(height:16),
           ]),
         )),

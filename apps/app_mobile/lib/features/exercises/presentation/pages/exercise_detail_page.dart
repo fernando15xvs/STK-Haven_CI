@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/progress_chart_style.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -38,7 +39,7 @@ class ExerciseDetailPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          exercise.name.toUpperCase(),
+          exercise.name,
           style: AppTypography.headlineMedium,
         ),
         elevation: 0,
@@ -50,10 +51,7 @@ class ExerciseDetailPage extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.lg,
-        )),
+        padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
         children: [
           // Basic Info Pills
           Wrap(
@@ -89,13 +87,13 @@ class ExerciseDetailPage extends ConsumerWidget {
             ],
           ),
 
-          const SizedBox(height: AppSpacing.xxl),
+          SizedBox(height: AppUiTokens.of(context).sectionGap),
           ExerciseDemonstrationCard(
             exercise: exercise,
             reduceMotion: settings.reduceMotion ||
                 settings.performanceMode == PerformanceMode.savings,
           ),
-          const SizedBox(height: AppSpacing.xxl),
+          SizedBox(height: AppUiTokens.of(context).sectionGap),
 
           // Personal metrics live in Progreso, and the full read-only
           // session record lives in its own history route. Do not duplicate
@@ -105,16 +103,7 @@ class ExerciseDetailPage extends ConsumerWidget {
             style: AppTypography.labelMedium.copyWith(letterSpacing: 1.2),
           ),
           const SizedBox(height: AppSpacing.md),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.of(context).surfaceHigh,
-              borderRadius: AppRadius.lg_,
-              border: Border.all(
-                color: AppColors.of(context).surfaceBorder,
-              ),
-            ),
-            child: Column(
-              children: [
+          ActionNavigationGroup(children: [
                 ListTile(
                   key: const ValueKey('exercise_open_progress'),
                   onTap: () => Navigator.of(context).push(
@@ -140,10 +129,6 @@ class ExerciseDetailPage extends ConsumerWidget {
                     color: AppColors.of(context).textSecondary,
                   ),
                 ),
-                Divider(
-                  height: 1,
-                  color: AppColors.of(context).surfaceBorder,
-                ),
                 ListTile(
                   key: const ValueKey('exercise_open_history'),
                   onTap: () => Navigator.of(context).push(
@@ -168,10 +153,8 @@ class ExerciseDetailPage extends ConsumerWidget {
                     color: AppColors.of(context).textSecondary,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xxl),
+              ]),
+          SizedBox(height: AppUiTokens.of(context).sectionGap),
 
         ],
       ),

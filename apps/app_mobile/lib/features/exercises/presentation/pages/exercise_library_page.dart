@@ -423,7 +423,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                             .latestForExerciseInIndex(historyIndex, exercise.id)
                             ?.latestRepresentativeSet;
                         final lastPerformance = lastSet == null ? null
-                            : '${FitnessFormatter.formatWeight(lastSet.performanceWeight, weightUnit)} × ${lastSet.performanceReps}${lastSet.performanceRir == null ? '' : ' · RIR ${lastSet.performanceRir}'}';
+                            : FitnessFormatter.formatRecordedSet(lastSet, weightUnit);
                         return Material(
                           color: colors.background,
                           child: InkWell(
@@ -462,7 +462,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                                       Text('Personalizado', style: AppTypography.labelSmall.copyWith(
                                           color: colors.textSecondary)),
                                     if (lastPerformance != null)
-                                      Text(lastPerformance, style: AppTypography.bodySmall.copyWith(
+                                      Text('Último: $lastPerformance', style: AppTypography.bodySmall.copyWith(
                                           color: colors.primary)),
                                   ],
                                 )),

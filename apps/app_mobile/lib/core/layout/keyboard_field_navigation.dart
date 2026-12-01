@@ -54,6 +54,7 @@ class KeyboardFieldNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_GlobalKeyboardDockScope.of(context)) return const SizedBox.shrink();
     final platform = Theme.of(context).platform;
     if (!(keyboardVisible ?? MobileKeyboard.isVisible(context)) ||
         (platform != TargetPlatform.iOS &&
@@ -80,4 +81,72 @@ class KeyboardFieldNavigation extends StatelessWidget {
       },
     );
   }
+}
+
+
+/// The app shell owns one dock for every route, including modal forms.
+/// Existing form-specific docks remain available for standalone widget tests,
+/// but never render twice inside the app. Only the accessory height is
+/// reserved here; Scaffold and modal sheets still own the native IME inset.
+class GlobalKeyboardDock extends StatelessWidget {
+  const GlobalKeyboardDock({super.key, required this.child});
+  final Widget child;
+
+  static EditableText? _editor(FocusNode node) {
+    final context = node.context;
+    if (context == null) return null;
+    final widget = context.widget;
+    if (widget is EditableText) return widget;
+    return context.findAncestorStateOfType<EditableTextState>()?.widget;
+  }
+
+  static List<FocusNode> _fields(FocusNode focused) {
+    final explicit = KeyboardFieldNavigation.available(KeyboardFieldGroup.activeFields());
+    if (explicit.contains(focused)) return explicit;
+    final scope = focused.enclosingScope;
+    if (scope == null) return [focused];
+    final editable = KeyboardFieldNavigation.available(scope.traversalDescendants.toList())
+        .where((node) {
+          final editor = _editor(node);
+          return editor != null && !editor.readOnly;
+        }).toList();
+    // Scope traversal order is local to the active route/dialog. Never
+    // navigate into background tabs or into disabled or read-only controls.
+    if (!editable.contains(focused)) return [focused];
+    return editable;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final platform = Theme.of(context).platform;
+    return AnimatedBuilder(animation: FocusManager.instance, child: child,
+      builder: (context, content) {
+        final focused = FocusManager.instance.primaryFocus;
+        final editor = focused == null ? null : _editor(focused);
+        final enabled = inset > 0 && editor != null && !editor.readOnly &&
+            (platform == TargetPlatform.iOS ||
+                (platform == TargetPlatform.android &&
+                    editor.keyboardType.index == TextInputType.number.index));
+        final height = enabled ? (MediaQuery.textScalerOf(context).scale(14) + 28).clamp(48.0, 100.0).toDouble() : 0.0;
+        return Stack(fit: StackFit.expand, children: [
+          Padding(padding: EdgeInsets.only(bottom: height),
+            child: _GlobalKeyboardDockScope(active: enabled, child: content!)),
+          if (enabled)
+            Positioned(left: 0, right: 0, bottom: inset, height: height,
+              child: KeyboardFieldNavigation(fields: _fields(focused!),
+                keyboardVisible: true, androidFallback: true)),
+        ]);
+      },
+    );
+  }
+}
+
+class _GlobalKeyboardDockScope extends InheritedWidget {
+  const _GlobalKeyboardDockScope({required this.active, required super.child});
+  final bool active;
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GlobalKeyboardDockScope>()?.active ?? false;
+  @override
+  bool updateShouldNotify(_GlobalKeyboardDockScope oldWidget) => active != oldWidget.active;
 }

@@ -847,7 +847,6 @@ class _ExerciseBlock extends ConsumerStatefulWidget {
 class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   bool? _manuallyExpanded;
   bool _showGuidance = false;
-  bool _showUnilateralHelp = false;
 
   @override
   void didUpdateWidget(covariant _ExerciseBlock oldWidget) {
@@ -870,8 +869,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     int previousPause = sideRestSeconds > 0 ? sideRestSeconds :
         (settings.unilateralSideRestSeconds > 0
             ? settings.unilateralSideRestSeconds : 60);
-    PreferredWorkoutSide preferredStartSide =
-        widget.workoutExercise.preferredUnilateralStartSide;
+    final preferredStartSide = widget.workoutExercise.preferredUnilateralStartSide;
 
     final result =
         await showDialog<
@@ -962,26 +960,6 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           }),
                         ),
                       ],
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<PreferredWorkoutSide>(
-                        initialValue: preferredStartSide,
-                        decoration: const InputDecoration(
-                          labelText: 'Lado inicial',
-                        ),
-                        items: PreferredWorkoutSide.values
-                            .map(
-                              (side) => DropdownMenuItem(
-                                value: side,
-                                child: Text(side.label),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => preferredStartSide = value);
-                          }
-                        },
-                      ),
                     ],
                   ],
                 ),
@@ -1455,50 +1433,18 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (widget.workoutExercise.unilateral) ...[
-                    Row(
-                      children: [
-                        Icon(Icons.compare_arrows, size: 17,
-                          color: AppColors.of(context).primary),
-                        const SizedBox(width: 6),
-                        Expanded(child: Text(
-                          'Registra izquierda y derecha en cada serie',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.of(context).textSecondary,
-                          ),
-                        )),
-                        TextButton(
-                          key: ValueKey('workout_unilateral_help_${widget.exIndex}'),
-                          onPressed: () => setState(() =>
-                            _showUnilateralHelp = !_showUnilateralHelp),
-                          child: Text(_showUnilateralHelp ? 'Ocultar' : 'Detalles'),
-                        ),
-                      ],
-                    ),
-                    if (_showUnilateralHelp)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-                        child: Text(
-                          '${widget.workoutExercise.preparationUnilateral ? 'Preparación y efectivas' : 'Solo efectivas'} por lado. '
-                          '${widget.workoutExercise.sets.isNotEmpty && widget.workoutExercise.sets.first.sideRestSeconds == 0 ? 'Cambia directamente al otro lado.' : 'Descansa ${widget.workoutExercise.sets.isEmpty ? settings.unilateralSideRestSeconds : widget.workoutExercise.sets.first.sideRestSeconds}s entre lados.'}',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.of(context).textSecondary,
-                          ),
-                        ),
-                      ),
-                  ],
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        flex: 3,
+                      SizedBox(
+                        width:44,
                         child: Text('SERIE', style: AppTypography.labelSmall),
                       ),
-                      if (MediaQuery.sizeOf(context).width >= 460)
+                      if (_inlineSetHistory(context))
                         Expanded(
                           flex: 3,
                           child: Text(
-                            'ANTERIOR',
+                            'ANT.',
                             textAlign: TextAlign.center,
                             style: AppTypography.labelSmall,
                           ),
@@ -1528,7 +1474,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             style: AppTypography.labelSmall,
                           ),
                         ),
-                      const Expanded(flex: 5, child: SizedBox()),
+                      const SizedBox(width:88),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -1946,7 +1892,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
         _outcomeMenu(set.completed),
       ]),
       if(widget.prevSet case final previous? when previous.completed && !previous.hasDetailedSideData)
-        Text('Anterior compartido: ${FitnessFormatter.formatRecordedSet(previous,widget.weightUnit)}',style:AppTypography.labelSmall),
+        Text('Registro previo sin desglose: ${_compactPrevious(previous.performanceWeight,previous.performanceReps,widget.weightUnit)}',style:AppTypography.labelSmall),
       for(final side in order)
         _UnilateralSideRow(
           key:ValueKey(side),
@@ -1957,10 +1903,6 @@ class _SetRowState extends ConsumerState<_SetRow> {
           enableRir:widget.isRirEnabled,sameWeight:settings,
           vibration:widget.vibrationEnabled,
         ),
-      Text(set.sideRestSeconds==0?'Cambio directo al otro lado':'Entre lados: ${set.sideRestSeconds}s',
-        style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
-      if(!set.leftCompleted&&!set.rightCompleted&&widget.preferredStartSide!=PreferredWorkoutSide.automatic)
-        Text('Empieza por ${widget.preferredStartSide.label.toLowerCase()}',style:AppTypography.labelSmall),
       if(set.recordedOutcome=='skipped'||set.recordedOutcome=='failed')
         Text(set.recordedOutcome=='skipped'?'Serie omitida':'Serie fallida',
           style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
@@ -1997,9 +1939,9 @@ class _SetRowState extends ConsumerState<_SetRow> {
           children: [
             Row(
               children: [
-                Expanded(
-                  flex: 3,
-                  child: Row(
+                SizedBox(
+                  width:44,
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Row(
                     children: [
                       Tooltip(
                         message: 'Serie de ${widget.initialSet.setType.label.toLowerCase()}',
@@ -2009,13 +1951,12 @@ class _SetRowState extends ConsumerState<_SetRow> {
                       Text('${widget.setIndex + 1}',
                         style: AppTypography.labelSmall),
                     ],
-                  ),
+                  )),
                 ),
-                if (MediaQuery.sizeOf(context).width >= 460)
+                if (_inlineSetHistory(context))
                   Expanded(
                     flex: 3,
-                    child: Text(prevText, textAlign: TextAlign.center,
-                      style: AppTypography.bodySmall),
+                    child: _previousCell(context,prevText),
                   ),
                 Expanded(
                   flex: 2,
@@ -2062,8 +2003,8 @@ class _SetRowState extends ConsumerState<_SetRow> {
                           )
                         : const SizedBox.shrink(),
                   ),
-                Expanded(
-                  flex: 5,
+                SizedBox(
+                  width:88,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -2088,14 +2029,14 @@ class _SetRowState extends ConsumerState<_SetRow> {
                 ),
               ],
             ),
-            if (MediaQuery.sizeOf(context).width < 460 &&
+            if (!_inlineSetHistory(context) &&
                 widget.prevSet?.completed == true)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 2, 0, 4),
                   child: Text(
-                    'Anterior: $prevText',
+                    prevText,
                     style: AppTypography.labelSmall.copyWith(
                       color: AppColors.of(context).textSecondary,
                     ),
@@ -2218,19 +2159,21 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
     final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
     final weightLocked=widget.sameWeight&&widget.set.completedForSide(other);
     final previous=widget.previous;
-    final history=previous==null||!previous.completed?null:FitnessFormatter.formatRecordedSide(previous,widget.side,widget.weightUnit);
+    final history=previous==null||!previous.completedForSide(widget.side)||
+        !(widget.side==WorkoutSide.left?previous.hasLeftSideData:previous.hasRightSideData)
+      ? null : _compactPrevious(previous.weightForSide(widget.side),previous.repsForSide(widget.side),widget.weightUnit);
     Widget cell(TextEditingController controller,int index,String label,{bool integer=false,bool enabled=true})=>
       _MinimalCell(controller:controller,focusNode:widget.nodes[index],fields:widget.fields,accessibilityLabel:'$label · ${widget.side.label} · serie ${widget.setIndex+1}',
         integerOnly:integer,enabled:enabled&&!done,done:done,onChanged:(_)=>_save(),
         onEditingComplete:_save,onFocusChanged:(v)=>_focused[index]=v);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
-        Expanded(flex:3,child:Text(widget.side.shortLabel,semanticsLabel:widget.side.label,style:AppTypography.labelMedium)),
-        if(MediaQuery.sizeOf(context).width>=460)const Expanded(flex:3,child:SizedBox()),
+        SizedBox(width:44,child:Text(widget.side.shortLabel,semanticsLabel:widget.side.label,style:AppTypography.labelMedium)),
+        if(_inlineSetHistory(context)) Expanded(flex:3,child:_previousCell(context,history)),
         Expanded(flex:2,child:cell(_weight,0,'Peso en ${widget.weightUnit.label}',enabled:!weightLocked)),
         Expanded(flex:2,child:cell(_reps,1,'Repeticiones',integer:true)),
         if(widget.showRir)Expanded(flex:2,child:widget.enableRir?cell(_rir,2,'RIR',integer:true):const SizedBox()),
-        Expanded(flex:5,child:Align(alignment:Alignment.centerRight,child:IconButton(
+        SizedBox(width:88,child:Align(alignment:Alignment.centerRight,child:IconButton(
           tooltip:done?'Reabrir ${widget.side.label}':'Completar ${widget.side.label}',
           onPressed:_complete,
           constraints:const BoxConstraints(minWidth:44,minHeight:44),
@@ -2238,10 +2181,27 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
             color:done?AppColors.of(context).success:AppColors.of(context).textSecondary),
         ))),
       ]),
-      if(history!=null)Text('Anterior $history',style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),
+      if(!_inlineSetHistory(context)&&history!=null) _previousCell(context,history,align:TextAlign.start),
     ]);
   }
 }
+
+// Preserve full-size input controls on very narrow screens or large text.
+bool _inlineSetHistory(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 375 &&
+    MediaQuery.textScalerOf(context).scale(13) <= 16.25;
+
+String _compactPrevious(double kg,int reps,WeightUnit unit) {
+  final value=WeightConverter.displayWeight(kg,unit);
+  final label=value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'),'');
+  return '$label×$reps';
+}
+
+Widget _previousCell(BuildContext context,String? value,{TextAlign align=TextAlign.center}) =>
+    Semantics(label:value==null?'Sin registro anterior':'Anterior: $value',
+      excludeSemantics:true,
+      child:Text(value??'—',textAlign:align,maxLines:1,overflow:TextOverflow.ellipsis,
+        style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)));
 
 class _MinimalCell extends StatefulWidget {
   final TextEditingController controller;
@@ -2282,12 +2242,6 @@ class _MinimalCellState extends State<_MinimalCell> {
     if(!mounted)return;
     final focused=_focusNode.hasFocus;
     widget.onFocusChanged?.call(focused);
-    if(focused&&!_isFocused){
-      final initialText=widget.controller.text;
-      WidgetsBinding.instance.addPostFrameCallback((_){
-        if(mounted&&_focusNode.hasFocus&&widget.controller.text==initialText)widget.controller.selection=TextSelection(baseOffset:0,extentOffset:initialText.length);
-      });
-    }
     setState(()=>_isFocused=focused);
   }
   @override

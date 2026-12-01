@@ -145,4 +145,40 @@ void main(){
     expect(modal,300);
     expect(body.bottom,12);
   });
+
+  testWidgets('global iOS dock works for ordinary forms and suppresses local duplicate', (tester) async {
+    final first=FocusNode(), last=FocusNode();
+    final ctrl=TextEditingController(text:'120');
+    addTearDown(first.dispose);
+    addTearDown(last.dispose);
+    addTearDown(ctrl.dispose);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    tester.view.viewInsets=const FakeViewPadding(bottom:300);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(MaterialApp(theme:ThemeData(platform:TargetPlatform.iOS),
+      builder:(context,child)=>GlobalKeyboardDock(child:child!),
+      home:Scaffold(body:Column(children:[
+        TextField(controller:ctrl,focusNode:first),
+        TextField(focusNode:last),
+        KeyboardFieldNavigation(fields:[first,last],keyboardVisible:true),
+      ]))));
+    first.requestFocus();
+    await tester.pumpAndSettle();
+    ctrl.selection=const TextSelection.collapsed(offset:2);
+    expect(find.text('Listo'),findsOneWidget);
+    expect(tester.getRect(find.text('Listo')).bottom,lessThanOrEqualTo(544));
+    expect(ctrl.selection.isCollapsed,isTrue);
+    await tester.tap(find.byTooltip('Campo siguiente'));
+    await tester.pumpAndSettle();
+    expect(last.hasFocus,isTrue);
+    await tester.tap(find.text('Listo'));
+    await tester.pumpAndSettle();
+    expect(last.hasFocus,isFalse);
+    expect(find.text('Listo'),findsNothing);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

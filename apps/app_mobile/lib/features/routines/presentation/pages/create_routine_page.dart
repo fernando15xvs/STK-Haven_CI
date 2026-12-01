@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -33,6 +34,13 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
   final List<RoutineExercise> _selectedExercises = [];
   final _uuid = const Uuid();
   final Set<int> _scheduledDays = {};
+  late String _initialName;
+  late Set<int> _initialDays;
+  late List<RoutineExercise> _initialExercises;
+  bool _allowExit = false;
+
+  bool get _isDirty => _nameController.text != _initialName ||
+      !setEquals(_scheduledDays,_initialDays) || !listEquals(_selectedExercises,_initialExercises);
 
   @override
   void initState() {
@@ -47,6 +55,9 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
         ),
       );
     }
+    _initialName = _nameController.text;
+    _initialDays = Set.of(_scheduledDays);
+    _initialExercises = List.of(_selectedExercises);
   }
 
   @override
@@ -120,9 +131,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
     int rememberedSideRest = sideRestSeconds > 0
         ? sideRestSeconds : (settings.unilateralSideRestSeconds > 0
             ? settings.unilateralSideRestSeconds : 60);
-    PreferredWorkoutSide preferredStartSide =
-        current?.preferredUnilateralStartSide ??
-        settings.preferredUnilateralStartSide;
+    final preferredStartSide = current?.preferredUnilateralStartSide ?? PreferredWorkoutSide.automatic;
     RoutineExercisePhase phase = current?.phase ?? RoutineExercisePhase.main;
     bool unilateral = current?.unilateral ?? false;
     UnilateralTarget unilateralTarget =
@@ -377,26 +386,6 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                         ),
                       ],
                         const SizedBox(height: AppSpacing.sm),
-                        DropdownButtonFormField<PreferredWorkoutSide>(
-                          key: const ValueKey('exercise_start_side'),
-                          initialValue: preferredStartSide,
-                          decoration: const InputDecoration(
-                            labelText: 'Lado inicial',
-                          ),
-                          items: PreferredWorkoutSide.values
-                              .map(
-                                (side) => DropdownMenuItem(
-                                  value: side,
-                                  child: Text(side.label),
-                                ),
-                              )
-                              .toList(growable: false),
-                          onChanged: (value) {
-                            if (value != null) {
-                              markDirty(() => preferredStartSide = value);
-                            }
-                          },
-                        ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           rest == 0
@@ -858,7 +847,10 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
     });
   }
 
-  void _saveRoutine() {
+  bool _saving = false;
+
+  Future<void> _saveRoutine() async {
+    if (_saving) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -883,12 +875,21 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       ),
       createdAt: widget.editingRoutine?.createdAt ?? DateTime.now(),
     );
-    if (widget.editingRoutine != null) {
-      ref.read(routineListProvider.notifier).updateRoutine(routine);
-    } else {
-      ref.read(routineListProvider.notifier).addRoutine(routine);
+    setState(() => _saving = true);
+    try {
+      final notifier = ref.read(routineListProvider.notifier);
+      if (widget.editingRoutine != null) {
+        await notifier.updateRoutine(routine);
+      } else {
+        await notifier.addRoutine(routine);
+      }
+      if (mounted) { _allowExit = true; Navigator.pop(context); }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo guardar la rutina. Inténtalo de nuevo.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    Navigator.pop(context);
   }
 
   @override
@@ -898,17 +899,25 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       _selectedExercises,
     ).length;
 
-    return Scaffold(
+    return PopScope(canPop: _allowExit, onPopInvokedWithResult: (didPop, _) async {
+      if(didPop || _saving) return;
+      final discard = !_isDirty || await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Descartar cambios'),content:const Text('Los cambios sin guardar se perderán.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
+      )) == true;
+      if(discard && mounted){ _allowExit=true; Navigator.pop(context); }
+    }, child: Scaffold(
       appBar: AppBar(
         title: Text(
           widget.editingRoutine != null ? 'Editar Rutina' : 'Nueva Rutina',
-          style: AppTypography.displaySmall,
+          style: AppTypography.headlineMedium,
         ),
         centerTitle: false,
         elevation: 0,
         actions: [
           TextButton(
-            onPressed: _saveRoutine,
+            onPressed: _saving ? null : _saveRoutine,
             child: Text(
               'Guardar',
               style: AppTypography.labelLarge.copyWith(
@@ -931,10 +940,10 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
               controller: _nameController,
               textInputAction:TextInputAction.done,
               textCapitalization:TextCapitalization.sentences,
-              style: AppTypography.headlineLarge,
+              style: AppTypography.bodyLarge,
               decoration: InputDecoration(
                 hintText: 'Nombre de la rutina...',
-                hintStyle: AppTypography.headlineLarge.copyWith(
+                hintStyle: AppTypography.bodyMedium.copyWith(
                   color: AppColors.of(context).textSecondary,
                 ),
                 border: InputBorder.none,
@@ -942,28 +951,25 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.xxl),
-          const SectionHeading(title: 'PROGRAMACIÓN OPCIONAL'),
-          const SizedBox(height: 6),
-          Text(
-            'Elige días solo si usarás esta rutina por separado. Dentro de un Plan de entrenamiento, el calendario del plan tiene prioridad.',
-            style: AppTypography.bodySmall.copyWith(
-              color: AppColors.of(context).textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          RoutineWeekdaySelector(
-            selectedDays: _scheduledDays,
-            onDayTapped: (day) => setState(() {
-              _scheduledDays.contains(day)
-                  ? _scheduledDays.remove(day)
-                  : _scheduledDays.add(day);
-            }),
-          ),
-          const SizedBox(height: AppSpacing.xxxl),
-          Row(
+          SizedBox(height: AppUiTokens.of(context).itemGap),
+          PremiumCard(child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Programación independiente'),
+            subtitle: Text(_scheduledDays.isEmpty?'Opcional · Sin configurar':'${_scheduledDays.length} días'),
+            children:[
+              const Text('El calendario del programa tiene prioridad.'),
+              const SizedBox(height: AppSpacing.sm),
+              RoutineWeekdaySelector(selectedDays:_scheduledDays,onDayTapped:(day)=>setState((){
+                if(!_scheduledDays.add(day))_scheduledDays.remove(day);
+              })),
+            ],
+          )),
+          SizedBox(height: AppUiTokens.of(context).sectionGap),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Expanded(child: SectionHeading(title: 'EJERCICIOS')),
+              const SectionHeading(title: 'EJERCICIOS'),
               if (_selectedExercises.length >= 2)
                 TextButton.icon(
                   onPressed: _showSupersetManager,
@@ -1130,7 +1136,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
           const SizedBox(height: AppSpacing.xxxl),
         ],
       ),
-    );
+    ));
   }
 }
 

@@ -13,6 +13,7 @@ import 'package:core/features/routines/application/routine_muscle_summary.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
+import 'package:core/features/programs/application/program_routine_order_policy.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -419,6 +420,16 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     WidgetRef ref,
     Routine routine,
   ) async {
+    final linked = ref.read(trainingProgramListProvider)
+        .where((program) => ProgramRoutineOrderPolicy.referencesRoutine(program,routine.id)).toList();
+    if (linked.isNotEmpty) {
+      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+        scrollable:true,title:const Text('Rutina vinculada'),
+        content:Text('Retírala primero de los siguientes programas o plantillas: ${linked.map((p)=>p.name).join(', ')}. Tu historial se conserva.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Entendido'))],
+      ));
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -442,8 +453,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         ],
       ),
     );
-    if (confirmed == true) {
-      ref.read(routineListProvider.notifier).deleteRoutine(routine.id);
+    if (confirmed == true && context.mounted) {
+      try {
+        await ref.read(routineListProvider.notifier).deleteRoutine(routine.id);
+      } catch (_) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo eliminar. Comprueba los programas vinculados.')));
+      }
     }
   }
 

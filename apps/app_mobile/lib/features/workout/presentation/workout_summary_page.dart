@@ -110,12 +110,12 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
             slivers: [
               SliverSafeArea(
                 sliver: SliverPadding(
-                  padding: AppSpacing.pagePadding,
+                  padding: AppUiTokens.of(context).pageInsets(),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(height: AppSpacing.xxl),
+                        SizedBox(height: AppUiTokens.of(context).sectionGap),
 
                         // ── 1. Visual session overview ─────────────────────────────
                         FadeTransition(
@@ -159,7 +159,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                             ),
                           ),
                         ],
-                        const SizedBox(height: AppSpacing.xxl),
+                        SizedBox(height: AppUiTokens.of(context).sectionGap),
 
                         // ── 3. Personal Records — slide-up animation ────────────────
                         if (widget
@@ -246,7 +246,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                               ),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         // The first screen favors the saved workout and real PRs. Keep every
@@ -287,7 +287,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                                   .toList(growable: false),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         // ── 4. Routine-scoped session comparison ────────────────────
@@ -335,7 +335,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                               ],
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         // ── 5. Global exercise comparison ───────────────────────────
@@ -376,7 +376,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                                   .toList(growable: false),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         // ── 6. Next Steps ───────────────────────────────────────────
@@ -417,7 +417,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                                   .toList(),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         // ── 7. Deload Suggestions ───────────────────────────────────
@@ -489,7 +489,7 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                                   .toList(),
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.xxl),
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
                         ],
 
                         ],

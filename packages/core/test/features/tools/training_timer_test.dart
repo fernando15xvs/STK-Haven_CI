@@ -18,4 +18,14 @@ void main(){
     expect(timer.displayAt(start.add(const Duration(seconds:15))),25);
     expect(timer.completeAt(start.add(const Duration(hours:1))),isFalse);
   });
+
+  test('minutes and seconds validate without silently clamping',(){
+    expect(TrainingTimerState.durationFromParts(1,15),75);
+    expect(TrainingTimerState.durationFromParts(0,1),1);
+    expect(TrainingTimerState.durationFromParts(1440,0),86400);
+    expect(TrainingTimerState.durationFromParts(1440,1),isNull);
+    expect(TrainingTimerState.durationFromParts(1,60),isNull);
+    expect(TrainingTimerState.durationFromParts(0,0),isNull);
+    expect(TrainingTimerState.durationFromParts(null,30),isNull);
+  });
 }

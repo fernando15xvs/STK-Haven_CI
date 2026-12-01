@@ -12,6 +12,12 @@ import 'package:core/features/programs/application/program_schedule_projector.da
 class ProgramRoutineOrderPolicy {
   const ProgramRoutineOrderPolicy._();
 
+  /// Active, suspended and template configurations all own references.
+  /// Historical completions alone must not prevent library cleanup.
+  static bool referencesRoutine(TrainingProgram program,String id) =>
+      program.routineIds.contains(id) || program.weeklySequenceRoutineIds.contains(id) ||
+      program.fixedWeekdayRoutineIds.containsValue(id);
+
   static List<String> normalizeWeeklySlots(List<String> routineIds,
       List<String> slots, int target) {
     final count = target.clamp(0, 7).toInt();

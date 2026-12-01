@@ -5,6 +5,8 @@ import 'package:core/database/hive/models/hive_routine.dart';
 import 'package:core/features/routines/application/routine_schedule_coordinator.dart';
 import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/domain/models/routine.dart';
+import 'package:core/features/programs/application/providers/training_program_provider.dart';
+import 'package:core/features/programs/application/program_routine_order_policy.dart';
 
 final routineRepositoryProvider = Provider<RoutineRepository>((ref) {
   final box = Hive.box<HiveRoutine>(HiveBoxes.routines);
@@ -20,12 +22,12 @@ class RoutineListNotifier extends Notifier<List<Routine>> {
     return ref.read(routineRepositoryProvider).getAllRoutines();
   }
 
-  void addRoutine(Routine routine) async {
+  Future<void> addRoutine(Routine routine) async {
     await ref.read(routineRepositoryProvider).addRoutine(routine);
     state = ref.read(routineRepositoryProvider).getAllRoutines();
   }
 
-  void updateRoutine(Routine routine) async {
+  Future<void> updateRoutine(Routine routine) async {
     await ref.read(routineRepositoryProvider).updateRoutine(routine);
     state = ref.read(routineRepositoryProvider).getAllRoutines();
   }
@@ -73,7 +75,12 @@ class RoutineListNotifier extends Notifier<List<Routine>> {
     return true;
   }
 
-  void deleteRoutine(String id) async {
+  Future<void> deleteRoutine(String id) async {
+    final linked = ref.read(trainingProgramRepositoryProvider).getAll()
+        .where((program) => ProgramRoutineOrderPolicy.referencesRoutine(program,id));
+    if (linked.isNotEmpty) {
+      throw StateError('La rutina pertenece a un programa o plantilla.');
+    }
     await ref.read(routineRepositoryProvider).deleteRoutine(id);
     state = ref.read(routineRepositoryProvider).getAllRoutines();
   }

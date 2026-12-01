@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calculator_modal.dart';
 
 Future<void> _toolSheet(BuildContext context,Widget child) =>
@@ -117,8 +119,10 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
       KeyboardFieldNavigation(fields:[_weightFocus,_repsFocus]),
       const SizedBox(height:16),
       if(result>0 && result.isFinite)...[
-        Text('1RM estimado',style:AppTypography.bodyMedium),
-        Text(WeightConverter.formatWeight(result,unit),style:AppTypography.headlineLarge),
+        PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('1RM estimado',style:AppTypography.bodyMedium),
+          Text(WeightConverter.formatWeight(result,unit),style:AppTypography.headlineLarge),
+        ])),
         const SizedBox(height:10),
         for(final entry in OneRmCalculator.percentageTable(result).entries)
           Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[
@@ -139,17 +143,22 @@ class TrainingTimerTool extends ConsumerStatefulWidget {
 }
 class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with WidgetsBindingObserver {
   Timer? _repaint;
-  final _custom=TextEditingController();
-  final _customFocus=FocusNode();
+  final _minutes=TextEditingController(),_seconds=TextEditingController();
+  final _minutesFocus=FocusNode(),_secondsFocus=FocusNode();
   @override void initState(){
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _setDurationDraft(ref.read(trainingTimerProvider).duration);
     _repaint=Timer.periodic(const Duration(milliseconds:250),(_){if(mounted && ref.read(trainingTimerProvider).running)setState((){});});
   }
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.resumed){ref.read(trainingTimerProvider.notifier).refresh();if(mounted)setState((){});}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_repaint?.cancel();_custom.dispose();_customFocus.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_repaint?.cancel();_minutes.dispose();_seconds.dispose();_minutesFocus.dispose();_secondsFocus.dispose();super.dispose();}
+  void _setDurationDraft(int duration){
+    _minutes.text='${duration~/60}';
+    _seconds.text='${duration%60}';
+  }
   String _format(int value)=>'${(value~/60).toString().padLeft(2,'0')}:${(value%60).toString().padLeft(2,'0')}';
   @override Widget build(BuildContext context){
     final timer=ref.watch(trainingTimerProvider);
@@ -167,21 +176,38 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
         Wrap(spacing:8,children:[
           for(final seconds in [30,60,90,120,180])
             ChoiceChip(label:Text('${seconds}s'),selected:timer.duration==seconds,
-              onSelected:timer.running?null:(_)=>controller.configure(seconds)),
+              onSelected:timer.running?null:(_){_setDurationDraft(seconds);controller.configure(seconds);}),
         ]),
-        TextField(controller:_custom,focusNode:_customFocus,enabled:!timer.running,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.done,
-          decoration:InputDecoration(labelText:'Duración en segundos (1–86400)',
-            suffixIcon:IconButton(tooltip:'Aplicar duración',onPressed:timer.running?null:(){
-              final seconds=NumericInput.parseInteger(_custom.text);
-              if(seconds!=null && seconds>=1 && seconds<=86400){MobileKeyboard.dismiss();controller.configure(seconds);}
-              else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Introduce entre 1 y 86400 segundos.')));
-            },icon:const Icon(Icons.check)))),
-        KeyboardFieldNavigation(fields:[if(!timer.running)_customFocus]),
+        SizedBox(height:AppUiTokens.of(context).itemGap),
+        ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Personalizar duración'),
+          children:[
+            KeyboardFieldGroup(fields:[_minutesFocus,_secondsFocus],child:Row(children:[
+              Expanded(child:TextField(controller:_minutes,focusNode:_minutesFocus,
+                enabled:!timer.running,keyboardType:TextInputType.number,
+                inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.next,
+                decoration:const InputDecoration(labelText:'Minutos'))),
+              SizedBox(width:AppUiTokens.of(context).itemGap),
+              Expanded(child:TextField(controller:_seconds,focusNode:_secondsFocus,
+                enabled:!timer.running,keyboardType:TextInputType.number,
+                inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.done,
+                decoration:const InputDecoration(labelText:'Segundos'))),
+            ])),
+            KeyboardFieldNavigation(fields:[if(!timer.running)...[_minutesFocus,_secondsFocus]]),
+            TextButton(onPressed:timer.running?null:(){
+              final duration=TrainingTimerState.durationFromParts(
+                NumericInput.parseInteger(_minutes.text),NumericInput.parseInteger(_seconds.text));
+              if(duration!=null){MobileKeyboard.dismiss();controller.configure(duration);}
+              else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Usa 0–1440 minutos y 0–59 segundos, hasta 24 horas.')));
+            },child:const Text('Aplicar duración')),
+          ]),
+
       ],
       const SizedBox(height:12),
-      FilledButton.icon(onPressed:timer.running?controller.pause:controller.start,
-        icon:Icon(timer.running?Icons.pause:Icons.play_arrow),label:Text(timer.running?'Pausar':'Iniciar')),
-      OutlinedButton(onPressed:controller.reset,child:const Text('Reiniciar')),
+      AdaptiveActionRow(weights:const [3,2],children:[
+        FilledButton.icon(onPressed:timer.running?controller.pause:controller.start,
+          icon:Icon(timer.running?Icons.pause:Icons.play_arrow),label:Text(timer.running?'Pausar':'Iniciar')),
+        OutlinedButton(onPressed:controller.reset,child:const Text('Reiniciar')),
+      ]),
       const Text('Independiente del descanso de entrenamiento. El tiempo sigue al cerrar esta hoja; los avisos requieren permiso del dispositivo.'),
     ]);
   }
