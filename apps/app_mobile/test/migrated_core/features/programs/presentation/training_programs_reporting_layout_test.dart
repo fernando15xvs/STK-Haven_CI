@@ -85,12 +85,14 @@ void main() {
 
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byKey(const ValueKey('create_training_plan')), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Plan de esta semana'), 140);
-    await tester.ensureVisible(find.text('Plan de esta semana'));
+    await tester.scrollUntilVisible(find.text('Rotación del programa'), 140);
+    await tester.ensureVisible(find.text('Rotación del programa'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Plan de esta semana'));
+    await tester.tap(find.text('Rotación del programa'));
     await tester.pumpAndSettle();
-    // Planning belongs here; historical volume and muscle dashboards to Progreso.
+    expect(find.text('Upper A'), findsOneWidget);
+    expect(find.text('Plan de esta semana'), findsNothing);
+    // The complete calendar is only in Planificación; management owns rotation.
     expect(find.text('Volumen de esta semana'), findsNothing);
     expect(find.text('Frecuencia muscular de esta semana'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -368,10 +368,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         break;
       case 'programTemplates':
         Navigator.push(context, MaterialPageRoute(
-          builder: (_) => const TrainingProgramsPage(templatesOnly: true)));
+          builder: (_) => const RoutineTemplatesPage(initialPrograms: true)));
         break;
       case 'create':
-        QuickTrainingPlanSheet.show(context);
+        QuickTrainingPlanSheet.show(context, ref);
         break;
     }
   }

@@ -1,6 +1,7 @@
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
+import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
 import 'package:core/features/programs/application/program_routine_order_policy.dart';
 import 'package:core/features/programs/application/program_week_plan.dart';
@@ -59,6 +60,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     Set<int> deloadWeeks = const {},
     String notes = '',
     bool activate = true,
+    String? confirmedActiveId,
   }) async {
     if (routineIds.isEmpty) {
       throw ArgumentError('Un programa necesita al menos una rutina.');
@@ -88,16 +90,11 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     );
 
     ProgramRoutineOrderPolicy.validateWeeklyConfiguration(program);
-    if (activate) {
-      for (final existing in _repository.getAll()) {
-        if (existing.isActive) {
-          await _repository.save(existing.copyWith(isActive: false));
-        }
-      }
-    }
-    await _repository.save(program);
+    final saved = activate
+        ? await _switchActive(program.id, confirmedActiveId, newProgram: program)
+        : await _saveInactive(program);
     refresh();
-    return program;
+    return saved;
   }
 
   Future<void> save(TrainingProgram program) async {
@@ -107,6 +104,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
         edited: program, now: DateTime.now(), routines: ref.read(routineListProvider)));
     if (updated == null) {
       ProgramRoutineOrderPolicy.validateWeeklyConfiguration(program);
+      if (program.isActive) {
+        throw StateError('Usa la creación o activación confirmada para un programa nuevo.');
+      }
       await _repository.save(program);
     }
     refresh();
@@ -164,8 +164,50 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     refresh();
   }
 
-  Future<void> activate(String programId) async {
-    await _repository.activate(programId, startedAt: DateTime.now());
+  Future<TrainingProgram> _saveInactive(TrainingProgram program) async {
+    await _repository.save(program.copyWith(isActive: false));
+    return program.copyWith(isActive: false);
+  }
+
+  void _guardNoDraft() {
+    if (Hive.isBoxOpen(HiveBoxes.activeWorkout) &&
+        ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout)).hasDraft) {
+      throw StateError('Finaliza o descarta el entrenamiento activo.');
+    }
+  }
+
+  Future<TrainingProgram> _switchActive(String id, String? confirmedActiveId,
+      {TrainingProgram? newProgram}) {
+    final now = DateTime.now();
+    return _repository.switchActive(
+      id: id, expectedActiveId: confirmedActiveId, newProgram: newProgram,
+      guard: _guardNoDraft,
+      suspend: (program) {
+        final reconciled = ProgramRotationCoordinator.reconcile(
+          program, ref.read(workoutHistoryProvider));
+        final state = reconciled.adaptation;
+        if (state != null && state.occurrences.any((o) =>
+            !o.archived && o.status == PlanOccurrenceStatus.pending &&
+            state.bindings.containsValue(o.id))) {
+          throw StateError('Finaliza o descarta el entrenamiento vinculado.');
+        }
+        if (state?.pauses.any((pause) => pause.routineId == null &&
+            pause.endsAt == null && pause.activeAt(now)) == true) return reconciled;
+        return ProgramAdaptationPolicy.pause(reconciled, ref.read(routineListProvider), now);
+      },
+      start: (program) {
+        // An unused draft starts today; a previously used plan keeps its
+        // original date, completion ledger and pending rotation.
+        if (program.completions.isEmpty && program.adaptation == null) {
+          return program.copyWith(startedAt: now);
+        }
+        return ProgramAdaptationPolicy.resume(program, now);
+      },
+    );
+  }
+
+  Future<void> activate(String programId, {String? confirmedActiveId}) async {
+    await _switchActive(programId, confirmedActiveId);
     refresh();
   }
 
@@ -232,17 +274,8 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     refresh();
   }
 
-  Future<void> resume(String programId) async {
-    final program = _repository.getById(programId);
-    if (program == null || program.isTemplate || program.isActive) return;
-    for (final existing in _repository.getAll()) {
-      if (existing.isActive && existing.id != programId) {
-        await _repository.save(existing.copyWith(isActive: false));
-      }
-    }
-    await _repository.save(program.copyWith(isActive: true));
-    refresh();
-  }
+  Future<void> resume(String programId, {String? confirmedActiveId}) =>
+      activate(programId, confirmedActiveId: confirmedActiveId);
 
   /// Apply an exception to the reconciled active plan and persist it before
   /// reporting success. UI selects the command, Core owns the transition.
@@ -322,7 +355,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
 
 final activeTrainingProgramProvider = Provider<TrainingProgram?>((ref) {
   final programs = ref.watch(trainingProgramListProvider);
-  final active = programs.where((program) => program.isActive).toList();
+  final active = programs.where((program) => program.isActive && !program.isTemplate).toList();
   if (active.isEmpty) return null;
   active.sort((a, b) => b.startedAt.compareTo(a.startedAt));
   return active.first;

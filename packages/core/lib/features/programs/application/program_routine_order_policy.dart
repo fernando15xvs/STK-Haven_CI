@@ -96,6 +96,7 @@ class ProgramRoutineOrderPolicy {
           ProgramScheduleProjector.effectiveTargetSessionsPerWeek(normalized, routines);
     if (compatibleCalendarChange) {
       return ProgramAdaptationPolicy.prepare(normalized.copyWith(startedAt: existing.startedAt,
+        isActive: existing.isActive, isTemplate: existing.isTemplate,
         completions: existing.completions, adaptation: existing.adaptation,
         nextRotationIndex: existing.nextRotationIndex, sequenceEffectiveAt: now), routines, now);
     }
@@ -114,6 +115,8 @@ class ProgramRoutineOrderPolicy {
     }
     final result = normalized.copyWith(
       startedAt: existing.startedAt,
+      isActive: existing.isActive,
+      isTemplate: existing.isTemplate,
       completions: existing.completions,
       adaptation: existing.adaptation,
       nextRotationIndex: pointer,

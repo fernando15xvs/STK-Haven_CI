@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:core/features/programs/application/program_plan_insights.dart';
+import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
 import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -50,13 +53,47 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
       ])) == true;
 
   Future<void> _apply(String title, String description, _PlanCommand command) async {
-    final expected = ref.read(activeTrainingProgramProvider)?.id;
-    if (_busy || !await _confirm(title, description) || !mounted || _busy) return;
+    if (_busy) return;
+    final active = ref.read(activeTrainingProgramProvider);
+    if (active == null) return;
     setState(() { _busy = true; _error = null; });
     try {
+      final routines = ref.read(routineListProvider);
+      final now = ref.read(trainingDayClockProvider);
+      final before = ProgramAdaptationPolicy.prepare(
+        ProgramRotationCoordinator.reconcile(active, ref.read(workoutHistoryProvider)), routines, now);
+      final after = command(before,routines,now);
+      final preview = ProgramWeekPlan.calculate(program:after,routines:routines,now:now);
+      final names = {for(final r in routines) r.id:r.name};
+      String label(String id) => names[id] ?? 'Rutina no disponible';
+      final accepted = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        scrollable:true,title:Text(title),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(description),
+          const SizedBox(height:AppSpacing.md),
+          Text('Esta semana · ${preview.completed}/${preview.target}',style:AppTypography.headlineSmall),
+          for(final slot in preview.slots.where((s)=>!s.isCompleted))
+            Padding(padding:const EdgeInsets.only(top:AppSpacing.xs),
+              child:Text('${label(slot.routineId)} · ${slot.status==PlanOccurrenceStatus.omitted?'Omitida':slot.isPaused?'Pausada':slot.date==null?'Pendiente':DateFormat('d/M').format(slot.date!)}',
+                style:AppTypography.bodySmall)),
+          const SizedBox(height:AppSpacing.md),
+          Text('Próxima semana · estimación',style:AppTypography.headlineSmall),
+          Text(preview.nextWeekRoutineIds.isEmpty?'Sin sesiones previstas':preview.nextWeekRoutineIds.map(label).join(' → '),
+            style:AppTypography.bodySmall),
+          if(preview.isPaused) const Text('Programa en pausa. La proyección puede cambiar al reanudar.'),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))],
+      ));
+      if(accepted!=true||!mounted)return;
+      final expected = jsonEncode(before.toJson());
       await ref.read(trainingProgramListProvider.notifier).adaptActive((p,r,n) {
-        if (p.id != expected) throw StateError('El programa activo cambió.');
-        return command(p,r,n);
+        final latest=ProgramAdaptationPolicy.prepare(p,r,n);
+        if (ProgramAdaptationPolicy.day(n)!=ProgramAdaptationPolicy.day(now) ||
+            jsonEncode(latest.toJson())!=expected) {
+          throw StateError('La planificación cambió. Revisa la vista previa.');
+        }
+        return command(latest,r,n);
       });
       if (mounted && _showActions) setState(() => _showActions = false);
     } catch (_) {
@@ -170,23 +207,38 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
   Future<void> _slotActions(TrainingProgram prepared, PlanOccurrence row,
       List<PlanOccurrence> pending, Map<String,Routine> byId, DateTime now) async {
     final name = byId[row.routineId]?.name ?? 'Rutina';
-    final action = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(
-      title: Text(name), children: [
-        if (row.status == PlanOccurrenceStatus.omitted)
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'restore'), child: const Text('Restaurar sesión')),
-        if (row.status == PlanOccurrenceStatus.pending) ...[
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'postpone'), child: const Text('Posponer sesión')),
-          if (pending.any((o) => o.id != row.id))
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'swap'), child: const Text('Intercambiar sesión')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'recover'), child: const Text('Recuperar hoy y desplazar pendientes')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'omit'), child: const Text('Omitir sesión')),
-          if (TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) == null &&
-              !prepared.adaptation!.routinePausedAt(row.routineId, now) &&
-              !ProgramWeekPlan.calculate(program: prepared, routines: ref.read(routineListProvider), now: now).goalReached &&
-              ProgramAdaptationPolicy.scheduledOpportunity(prepared, ref.read(routineListProvider), row, now) == ProgramAdaptationPolicy.day(now))
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx,'start'), child: const Text('Entrenar esta sesión')),
-        ],
-      ]));
+    final plan = ProgramWeekPlan.calculate(program:prepared,routines:ref.read(routineListProvider),now:now);
+    final completedToday=TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider),now)!=null;
+    final available=ProgramAdaptationPolicy.scheduledOpportunity(prepared,ref.read(routineListProvider),row,now);
+    final mayRecover=!completedToday&&!plan.goalReached&&!plan.isPaused&&
+        !prepared.adaptation!.routinePausedAt(row.routineId,now);
+    final action = await showModalBottomSheet<String>(context:context,useSafeArea:true,
+      isScrollControlled:true,showDragHandle:true,builder:(ctx){
+        ActionNavigationTile tile(String id,String title,String subtitle,IconData icon)=>
+          ActionNavigationTile(icon:icon,title:title,subtitle:subtitle,onTap:()=>Navigator.pop(ctx,id));
+        return SafeArea(top:false,child:SingleChildScrollView(
+          padding:AppUiTokens.of(ctx).pageInsets(top:0,bottom:AppSpacing.md),
+          child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Row(children:[Expanded(child:Text(name,style:AppTypography.headlineMedium)),
+              IconButton(tooltip:'Cerrar acciones',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close))]),
+            if(available!=null)Text(DateFormat('EEE d/M','es').format(available),style:AppTypography.bodySmall),
+            SizedBox(height:AppUiTokens.of(ctx).itemGap),
+            ActionNavigationGroup(children:[
+              if(row.status==PlanOccurrenceStatus.omitted)
+                tile('restore','Restaurar sesión','Volver a dejarla pendiente',Icons.restore),
+              if(row.status==PlanOccurrenceStatus.pending)...[
+                tile('postpone','Posponer sesión','Elegir otro día',Icons.event_outlined),
+                if(pending.any((o)=>o.id!=row.id))
+                  tile('swap','Intercambiar sesión','Cambiar dos posiciones',Icons.swap_horiz),
+                if(mayRecover)
+                  tile('recover','Recuperar hoy y desplazar pendientes','Priorizar esta sesión',Icons.event_available_outlined),
+                if(mayRecover&&available==ProgramAdaptationPolicy.day(now))
+                  tile('start','Entrenar esta sesión','Vincularla al programa',Icons.play_circle_outline),
+                tile('omit','Omitir sesión','No contará como realizada',Icons.skip_next),
+              ],
+            ]),
+          ])));
+      });
     if (action == null || !mounted) return;
     switch (action) {
       case 'postpone':
@@ -243,6 +295,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final history = ref.watch(workoutHistoryProvider);
     final now = ref.watch(trainingDayClockProvider);
     final colors = AppColors.of(context);
+    final ui = AppUiTokens.of(context);
     if (active == null) return const SafeArea(child: Padding(
       padding: EdgeInsets.all(24), child: Text('No hay programa activo.')));
     final prepared = ProgramAdaptationPolicy.prepare(
@@ -422,7 +475,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           Text('$mode$policy', style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
           const SizedBox(height:AppSpacing.sm),
           Wrap(alignment: WrapAlignment.spaceBetween, spacing: AppSpacing.sm, runSpacing: AppSpacing.xxs, children:[
-            Text('Semana ${active.weekAt(now)}',style:AppTypography.headlineSmall),
+            Text('Semana ${active.weekAt(now)}/${active.durationWeeks}',style:AppTypography.headlineSmall),
             Text('${plan.completed}/${plan.target} sesiones',style:AppTypography.bodyMedium),
           ]),
           const SizedBox(height:AppSpacing.xs),
@@ -453,6 +506,12 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             ]),
           ),
           const SizedBox(height:AppSpacing.md),
+          if(!flexible && active.scheduleMode==ProgramScheduleMode.continuous && active.trainingWeekdays.isNotEmpty)...[
+            Text('Días habituales',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+            SizedBox(height:ui.itemGap),
+            RoutineWeekdaySelector(selectedDays:active.trainingWeekdays,onDayTapped:null),
+            SizedBox(height:ui.sectionGap),
+          ],
           Text(flexible ? 'Orden de rotación' : 'Sesiones de la semana',style:AppTypography.headlineSmall),
           const SizedBox(height:AppSpacing.xs),
           if (rows.isNotEmpty)
@@ -475,7 +534,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                 titleTextStyle: AppTypography.bodyMedium.copyWith(color: colors.textPrimary),
                 subtitleTextStyle: AppTypography.bodySmall.copyWith(color: colors.textSecondary),
-                leading:done?Icon(Icons.check_circle_outline,color:colors.success):
+                leading:done?Icon(Icons.check_circle_outline,color:colors.primary):
                   paused?Icon(Icons.pause_circle_outline,color:colors.textSecondary):
                   omitted?const Icon(Icons.skip_next):next?Icon(Icons.radio_button_checked,color:colors.primary):
                   Text('${index+1}',style:AppTypography.labelMedium),
@@ -489,36 +548,6 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             }),
           ]),
           if (rows.isEmpty) const Text('No hay sesiones previstas.'),
-          if (!flexible && active.trainingWeekdays.isNotEmpty &&
-              active.scheduleMode == ProgramScheduleMode.continuous) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text('Días habituales', style: AppTypography.bodySmall.copyWith(
-              color: colors.textSecondary)),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
-              for (var day = 1; day <= 7; day++)
-                Semantics(
-                  label: const ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'][day - 1],
-                  selected: active.trainingWeekdays.contains(day),
-                  excludeSemantics: true,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                    decoration: BoxDecoration(
-                      color: active.trainingWeekdays.contains(day)
-                          ? colors.primaryFaded : colors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius),
-                    ),
-                    child: Text(
-                      const ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][day - 1],
-                      style: AppTypography.bodySmall.copyWith(
-                        color: active.trainingWeekdays.contains(day)
-                            ? colors.primary : colors.textSecondary),
-                    ),
-                  ),
-                ),
-            ]),
-          ],
           const SizedBox(height:AppSpacing.md),
           ActionNavigationGroup(children: [
           ExpansionTile(key:const ValueKey('adaptive_next_week'),
@@ -534,6 +563,16 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               for (final (i,id) in forecastIds.indexed)
               ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Text('${i+1}'),
                 title:Text(byId[id]?.name??'Rutina no disponible'))]),
+          ]),
+          SizedBox(height:ui.itemGap),
+          ActionNavigationGroup(children:[
+            ExpansionTile(title:const Text('Distribución prevista por rutina'),
+              subtitle:const Text('Resto de esta semana y próxima'),
+              children:[
+                for(final entry in ProgramPlanInsights.calculate(program:prepared,routines:routines,now:now).next14RoutineCounts.entries)
+                  ListTile(dense:true,title:Text(byId[entry.key]?.name??'Rutina no disponible'),
+                    trailing:Text('×${entry.value}')),
+              ]),
           ]),
           if(_busy) const LinearProgressIndicator(),
         ]))));

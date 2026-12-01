@@ -1,14 +1,18 @@
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
+import 'package:gym_tracker/features/programs/presentation/widgets/adaptive_planning_sheet.dart';
+import 'package:gym_tracker/features/workout/application/workout_launcher.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:async';
 
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/features/programs/application/program_plan_insights.dart';
-import 'package:core/features/programs/application/program_week_plan.dart';
 import 'package:core/features/programs/application/program_adaptation_policy.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
-import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/features/programs/application/program_schedule_projector.dart';
 import 'package:core/features/programs/application/program_routine_order_policy.dart';
 import 'package:core/features/programs/application/program_duration_choices.dart';
@@ -34,21 +38,12 @@ String _friendlyProgramNote(String value) {
   return note;
 }
 
-String _weekdayAndDate(DateTime value) {
-  const weekdays = <int, String>{
-    DateTime.monday: 'Lunes',
-    DateTime.tuesday: 'Martes',
-    DateTime.wednesday: 'Miércoles',
-    DateTime.thursday: 'Jueves',
-    DateTime.friday: 'Viernes',
-    DateTime.saturday: 'Sábado',
-    DateTime.sunday: 'Domingo',
-  };
-  return '${weekdays[value.weekday]} · ${value.day}/${value.month}';
-}
-
 class TrainingProgramsPage extends ConsumerStatefulWidget {
-  const TrainingProgramsPage({super.key, this.templatesOnly = false});
+  const TrainingProgramsPage({super.key, this.templatesOnly = false, this.embedded = false});
+  final bool embedded;
+
+  static Future<void> createPlan(BuildContext context, WidgetRef ref, List<Routine> routines) =>
+      _TrainingProgramsPageState._showEditor(context, ref, routines, null);
 
   /// Opens only reusable plan templates from Entrenar > Plantillas.
   final bool templatesOnly;
@@ -75,7 +70,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     final allPrograms = ref.watch(trainingProgramListProvider);
     final programs = widget.templatesOnly
         ? allPrograms.where((program) => program.isTemplate).toList(growable: false)
-        : allPrograms;
+        : allPrograms.where((program) => !program.isTemplate).toList(growable: false);
     final routines = ref.watch(routineListProvider);
     final history = ref.watch(workoutHistoryProvider);
     final now = ref.watch(trainingDayClockProvider);
@@ -88,7 +83,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     };
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         title: Text(widget.templatesOnly
             ? 'Plantillas de programas'
             : 'Administrar programas'),
@@ -172,11 +167,10 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     now: now,
                     program: program,
                     routineById: routineById,
-                    plannedSessions: insights.weekPlan?.slots ?? const [],
                     insights: insights,
-                    onActivate: () => ref
-                        .read(trainingProgramListProvider.notifier)
-                        .activate(program.id),
+                    onActivate: () => _activateProgram(context, ref, program),
+                    onPlanning: program.isActive && !program.isTemplate
+                        ? () => _openPlanning(context, ref) : null,
                     onEdit: () =>
                         _showEditor(context, ref, routines, program),
                     onDuplicate: () => ref
@@ -188,16 +182,14 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                             .read(trainingProgramListProvider.notifier)
                             .saveAsTemplate(program.id),
                     onUseTemplate: program.isTemplate
-                        ? () => ref
-                            .read(trainingProgramListProvider.notifier)
-                            .createFromTemplate(program.id)
+                        ? () => _useTemplate(context, ref, program)
                         : null,
                     onPause: program.isActive && !program.isTemplate && insights.weekPlan?.isPaused != true
                         ? () => _changeProgramPause(context, ref, program.id, true) : null,
                     onResume: !program.isTemplate && (!program.isActive || insights.weekPlan?.isPaused == true)
                         ? () => program.isActive
                             ? _changeProgramPause(context, ref, program.id, false)
-                            : ref.read(trainingProgramListProvider.notifier).resume(program.id)
+                            : _activateProgram(context, ref, program)
                         : null,
                     onDelete: () => _confirmDelete(context, ref, program),
                   ),
@@ -253,9 +245,10 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     var deloadWeeks = Set<int>.from(existing?.deloadWeeks ?? const {});
     final currentWeek = existing?.weekAt(DateTime.now()) ?? 1;
 
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
+    var step = 0;
+    var saving = false;
+    String? error;
+    final route = MaterialPageRoute<void>(builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final byId = <String, Routine>{
             for (final routine in routines) routine.id: routine,
@@ -302,17 +295,99 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
             ProgramScheduleMode.fixed => fixedWeekdayRoutineIds.isNotEmpty,
             ProgramScheduleMode.flexible => targetSessionsPerWeek > 0,
           };
+          final ui = AppUiTokens.of(context);
+          Future<void> submit() async {
+            if (saving) return;
+            setDialogState(() { saving = true; error = null; });
+            MobileKeyboard.dismiss();
+            try {
+      final normalizedTargetSessions = switch (scheduleMode) {
+        ProgramScheduleMode.continuous => trainingWeekdays.length,
+        ProgramScheduleMode.fixed => fixedWeekdayRoutineIds.length,
+        ProgramScheduleMode.flexible =>
+            targetSessionsPerWeek.clamp(1, 7).toInt(),
+      };
 
-          return AlertDialog(
-            title: Text(existing == null ? 'Crear plan' : 'Editar plan'),
-            content: SizedBox(
-              width: 620,
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+      if (existing == null) {
+        final current = ref.read(activeTrainingProgramProvider);
+        final choice = await _activationChoice(context, current, allowDraft: true);
+        if (choice == null || !context.mounted) return;
+        await ref.read(trainingProgramListProvider.notifier).create(
+              name: name.text,
+              routineIds: routineIds,
+              durationWeeks: durationWeeks,
+              scheduleMode: scheduleMode,
+              sequencePolicy: sequencePolicy,
+              weeklySequenceRoutineIds: weeklySlots,
+              targetSessionsPerWeek: normalizedTargetSessions,
+              trainingWeekdays: trainingWeekdays,
+              fixedWeekdayRoutineIds: fixedWeekdayRoutineIds,
+              deloadWeeks: deloadWeeks,
+              notes: notes.text,
+              activate: choice == 'activate',
+              confirmedActiveId: current?.id,
+            );
+      } else {
+        // A reorder changes positions, never the identity of the pending
+        // workout. Historical completions are preserved unchanged.
+        final safeNext = ProgramRoutineOrderPolicy.nextIndexAfterEdit(
+          existing: existing,
+          updatedRoutineIds: routineIds,
+        );
+        final edited = existing.copyWith(
+                name: name.text.trim().isEmpty
+                    ? existing.name
+                    : name.text.trim(),
+                notes: notes.text.trim(),
+                durationWeeks: durationWeeks,
+                routineIds: routineIds,
+                scheduleMode: scheduleMode,
+                sequencePolicy: sequencePolicy,
+                weeklySequenceRoutineIds: weeklySlots,
+                targetSessionsPerWeek: normalizedTargetSessions,
+                trainingWeekdays: trainingWeekdays,
+                fixedWeekdayRoutineIds: fixedWeekdayRoutineIds,
+                deloadWeeks: deloadWeeks,
+                nextRotationIndex: safeNext,
+              );
+        if (existing.adaptation != null && ProgramRoutineOrderPolicy.scheduleChanged(existing,edited)) {
+          final proceed = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+            title:const Text('Actualizar planificación'),
+            content:const Text('Se conservará tu historial. Los cambios compatibles mantienen las sesiones pendientes; los cambios de estructura pueden reconstruir el orden, intercambios y posposiciones. Las pausas se conservan.'),
+            actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))]));
+          if(proceed!=true||!context.mounted)return;
+        }
+        await ref.read(trainingProgramListProvider.notifier).save(edited);
+      }
+              if (context.mounted) Navigator.pop(context);
+            } catch (_) {
+              if (context.mounted) setDialogState(() => error =
+                  'No se pudo guardar. Revisa el programa o finaliza el entrenamiento activo.');
+            } finally {
+              if (context.mounted) setDialogState(() => saving = false);
+            }
+          }
+          return PopScope(
+            canPop: !saving,
+            child: Scaffold(
+              appBar: AppBar(title: Text(existing == null ? 'Crear programa' : 'Editar programa')),
+              body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: ui.pageInsets(top: AppSpacing.xs, bottom: ui.itemGap),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${step+1} de 3 · ${const ['General','Rutinas','Planificación'][step]}',
+                      style: AppTypography.headlineSmall),
+                    SizedBox(height: ui.itemGap),
+                    LinearProgressIndicator(value: (step+1)/3),
+                  ])),
+                Expanded(child: SingleChildScrollView(
+                  key: ValueKey('program_editor_step_$step'),
+                  padding: ui.pageInsets(top: AppSpacing.xs, bottom: ui.sectionGap),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: IgnorePointer(ignoring: saving, child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (step == 0) ...[
                     TextField(
                       controller: name,
                       textInputAction:TextInputAction.done,
@@ -339,7 +414,173 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         }
                       },
                     ),
-                    const SizedBox(height: 16),
+                    if (existing != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setDialogState(() {
+                            durationWeeks = ProgramDurationChoices.addWeek(durationWeeks);
+                          }),
+                          icon: const Icon(Icons.copy_all_outlined),
+                          label: const Text('Añadir una semana al plan'),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: notes,
+                      keyboardType:TextInputType.multiline,
+                      textInputAction:TextInputAction.newline,
+                      textCapitalization:TextCapitalization.sentences,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(labelText: 'Notas'),
+                    ),
+                      ],
+                      if (step == 1) ...[
+                    Text(
+                      scheduleMode == ProgramScheduleMode.fixed
+                          ? 'Rutinas del plan'
+                          : 'Rotación',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      scheduleMode == ProgramScheduleMode.fixed
+                          ? 'Estas son las rutinas disponibles para asignar a la semana fija. El orden se conserva por si luego cambias a rotación continua o flexible.'
+                          : repeats ? 'Estas son las rutinas que podrás asignar a las posiciones semanales.'
+                            : 'La secuencia continúa entre semanas según el orden de las rutinas.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    if (routineIds.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('Añade al menos una rutina.'),
+                      )
+                    else ...[
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 18,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Arrastra el asa para cambiar el orden de la rotación.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ReorderableListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: routineIds.length,
+                        onReorder: reorderRoutines,
+                        proxyDecorator: (child, index, animation) => Material(
+                          elevation: 8,
+                          borderRadius: BorderRadius.circular(14),
+                          child: child,
+                        ),
+                        itemBuilder: (context, index) {
+                          final routineId = routineIds[index];
+                          final routine = byId[routineId];
+                          return Container(
+                            key: ValueKey('program-routine-$routineId'),
+                            margin: const EdgeInsets.only(bottom: 8),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest
+                                  .withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: ListTile(
+                              contentPadding:
+                                  const EdgeInsets.fromLTRB(10, 2, 4, 2),
+                              leading: ReorderableDragStartListener(
+                                index: index,
+                                child: Tooltip(
+                                  message: 'Arrastrar para reordenar',
+                                  child: Container(
+                                    width: 42,
+                                    height: 42,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(
+                                      Icons.drag_indicator_rounded,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                routine?.name ?? 'Rutina eliminada',
+                              ),
+                              subtitle: Text(
+                                'Posición ${index + 1} en la rotación',
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Quitar del plan',
+                                onPressed: () => setDialogState(() {
+                                  final next = List<String>.from(routineIds)
+                                    ..removeAt(index);
+                                  routineIds = next;
+                                  fixedWeekdayRoutineIds =
+                                      Map<int, String>.from(
+                                        fixedWeekdayRoutineIds,
+                                      )
+                                        ..removeWhere(
+                                          (_, value) => value == routineId,
+                                        );
+                                  if (scheduleMode ==
+                                      ProgramScheduleMode.fixed) {
+                                    targetSessionsPerWeek =
+                                        fixedWeekdayRoutineIds.length;
+                                  }
+                                }),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Añadir rutina'),
+                      children: routines
+                          .where((routine) => !routineIds.contains(routine.id))
+                          .map(
+                            (routine) => ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(routine.name),
+                              trailing: const Icon(Icons.add_rounded),
+                              onTap: () => setDialogState(() {
+                                routineIds = [...routineIds, routine.id];
+                              }),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                      ],
+                      if (step == 2) ...[
                     Text(
                       'Cómo quieres programar el plan',
                       style: Theme.of(context).textTheme.titleMedium,
@@ -389,45 +630,21 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Marca los días en los que sueles entrenar. La app calcula automáticamente tu frecuencia semanal y continúa la rotación sin reiniciarla.',
+                        'Selecciona tus días habituales.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: const [
-                          (DateTime.monday, 'L'),
-                          (DateTime.tuesday, 'M'),
-                          (DateTime.wednesday, 'X'),
-                          (DateTime.thursday, 'J'),
-                          (DateTime.friday, 'V'),
-                          (DateTime.saturday, 'S'),
-                          (DateTime.sunday, 'D'),
-                        ].map((entry) {
-                          final day = entry.$1;
-                          final label = entry.$2;
-                          return FilterChip(
-                            label: Text(label),
-                            selected: trainingWeekdays.contains(day),
-                            onSelected: (selected) =>
-                                setDialogState(() {
-                              final next =
-                                  Set<int>.from(trainingWeekdays);
-                              if (selected) {
-                                next.add(day);
-                              } else {
-                                next.remove(day);
-                              }
-                              trainingWeekdays = next;
-                              targetSessionsPerWeek =
-                                  trainingWeekdays.length;
-                            }),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                      _EditorFrequencySummary(
+                      RoutineWeekdaySelector(
+                         selectedDays: trainingWeekdays,
+                         onDayTapped: (day) => setDialogState(() {
+                           final next = Set<int>.from(trainingWeekdays);
+                           if (!next.add(day)) next.remove(day);
+                           trainingWeekdays = next;
+                           targetSessionsPerWeek = next.length;
+                         }),
+                       ),
+                       const SizedBox(height: AppSpacing.sm),
+                       _EditorFrequencySummary(
                         sessions: trainingWeekdays.length,
                         text: trainingWeekdays.isEmpty
                             ? 'Selecciona al menos un día.'
@@ -435,11 +652,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                                 ? '7 sesiones/semana · una oportunidad cada día. Puedes dejar días sin marcar si quieres días libres.'
                                 : '${trainingWeekdays.length} ${trainingWeekdays.length == 1 ? 'sesión' : 'sesiones'} por semana',
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Ejemplo: si marcas L, M, J, V y S, tu frecuencia será 5 sesiones/semana aunque tengas solo 4 rutinas.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      
                     ] else if (scheduleMode ==
                         ProgramScheduleMode.fixed) ...[
                       Text(
@@ -594,149 +807,6 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         });
                       },
                     ),
-                    const Divider(),
-                    Text(
-                      scheduleMode == ProgramScheduleMode.fixed
-                          ? 'Rutinas del plan'
-                          : 'Rotación',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      scheduleMode == ProgramScheduleMode.fixed
-                          ? 'Estas son las rutinas disponibles para asignar a la semana fija. El orden se conserva por si luego cambias a rotación continua o flexible.'
-                          : repeats ? 'Estas son las rutinas que podrás asignar a las posiciones semanales.'
-                            : 'La secuencia continúa entre semanas según el orden de las rutinas.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 8),
-                    if (routineIds.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('Añade al menos una rutina.'),
-                      )
-                    else ...[
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.drag_indicator_rounded,
-                            size: 18,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Arrastra el asa para cambiar el orden de la rotación.',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ReorderableListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        buildDefaultDragHandles: false,
-                        itemCount: routineIds.length,
-                        onReorder: reorderRoutines,
-                        proxyDecorator: (child, index, animation) => Material(
-                          elevation: 8,
-                          borderRadius: BorderRadius.circular(14),
-                          child: child,
-                        ),
-                        itemBuilder: (context, index) {
-                          final routineId = routineIds[index];
-                          final routine = byId[routineId];
-                          return Container(
-                            key: ValueKey('program-routine-$routineId'),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                                  .withValues(alpha: 0.28),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outlineVariant
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: ListTile(
-                              contentPadding:
-                                  const EdgeInsets.fromLTRB(10, 2, 4, 2),
-                              leading: ReorderableDragStartListener(
-                                index: index,
-                                child: Tooltip(
-                                  message: 'Arrastrar para reordenar',
-                                  child: Container(
-                                    width: 42,
-                                    height: 42,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surface,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.drag_indicator_rounded,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              title: Text(
-                                routine?.name ?? 'Rutina eliminada',
-                              ),
-                              subtitle: Text(
-                                'Posición ${index + 1} en la rotación',
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Quitar del plan',
-                                onPressed: () => setDialogState(() {
-                                  final next = List<String>.from(routineIds)
-                                    ..removeAt(index);
-                                  routineIds = next;
-                                  fixedWeekdayRoutineIds =
-                                      Map<int, String>.from(
-                                        fixedWeekdayRoutineIds,
-                                      )
-                                        ..removeWhere(
-                                          (_, value) => value == routineId,
-                                        );
-                                  if (scheduleMode ==
-                                      ProgramScheduleMode.fixed) {
-                                    targetSessionsPerWeek =
-                                        fixedWeekdayRoutineIds.length;
-                                  }
-                                }),
-                                icon: const Icon(Icons.close_rounded),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                    ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: const Text('Añadir rutina'),
-                      children: routines
-                          .where((routine) => !routineIds.contains(routine.id))
-                          .map(
-                            (routine) => ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(routine.name),
-                              trailing: const Icon(Icons.add_rounded),
-                              onTap: () => setDialogState(() {
-                                routineIds = [...routineIds, routine.id];
-                              }),
-                            ),
-                          )
-                          .toList(),
-                    ),
                     if (repeats && weeklySlots.isNotEmpty) ...[
                       const Divider(),
                       Text('Secuencia semanal', style: Theme.of(context).textTheme.titleMedium),
@@ -774,115 +844,102 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       if (existing != null)
                         const Text('Los cambios se aplican a sesiones futuras; se conserva tu historial.'),
                     ],
-                    if (existing != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setDialogState(() {
-                            durationWeeks = ProgramDurationChoices.addWeek(durationWeeks);
-                          }),
-                          icon: const Icon(Icons.copy_all_outlined),
-                          label: const Text('Añadir una semana al plan'),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: notes,
-                      keyboardType:TextInputType.multiline,
-                      textInputAction:TextInputAction.newline,
-                      textCapitalization:TextCapitalization.sentences,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: const InputDecoration(labelText: 'Notas'),
+                      ],
+                      if (error != null) Padding(padding: EdgeInsets.only(top: ui.itemGap),
+                        child: Text(error!, style: AppTypography.bodySmall.copyWith(color: AppColors.of(context).error))),
+                    ],
+                  )),
+                )),
+                SafeArea(top: false, child: Padding(padding: ui.pageInsets(top: ui.itemGap,bottom: ui.itemGap),
+                  child: AdaptiveActionRow(children: [
+                    OutlinedButton(onPressed: saving ? null : () {
+                      MobileKeyboard.dismiss();
+                      if (step == 0) { Navigator.pop(context); } else { setDialogState(() => step--); }
+                    }, child: Text(step == 0 ? 'Cancelar' : 'Atrás')),
+                    FilledButton(
+                      onPressed: saving || (step == 1 && routineIds.isEmpty) ||
+                          (step == 2 && (!scheduleIsValid || routineIds.isEmpty)) ? null : () {
+                        if (step < 2) { MobileKeyboard.dismiss(); setDialogState(() => step++); }
+                        else { submit(); }
+                      },
+                      child: Text(saving ? 'Guardando…' : step < 2 ? 'Continuar' :
+                          existing == null ? 'Crear programa' : 'Guardar'),
                     ),
-                  ],
-                ),
-              ),
+                  ]),
+                )),
+              ]),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: routineIds.isEmpty || !scheduleIsValid
-                    ? null
-                    : () { MobileKeyboard.dismiss(); Navigator.pop(dialogContext, true); },
-                child: Text(existing == null ? 'Crear y activar' : 'Guardar'),
-              ),
-            ],
           );
         },
-      ),
-    );
-
+      ));
     try {
-    if (save == true && context.mounted) {
-      final normalizedTargetSessions = switch (scheduleMode) {
-        ProgramScheduleMode.continuous => trainingWeekdays.length,
-        ProgramScheduleMode.fixed => fixedWeekdayRoutineIds.length,
-        ProgramScheduleMode.flexible =>
-            targetSessionsPerWeek.clamp(1, 7).toInt(),
-      };
-
-      if (existing == null) {
-        await ref.read(trainingProgramListProvider.notifier).create(
-              name: name.text,
-              routineIds: routineIds,
-              durationWeeks: durationWeeks,
-              scheduleMode: scheduleMode,
-              sequencePolicy: sequencePolicy,
-              weeklySequenceRoutineIds: weeklySlots,
-              targetSessionsPerWeek: normalizedTargetSessions,
-              trainingWeekdays: trainingWeekdays,
-              fixedWeekdayRoutineIds: fixedWeekdayRoutineIds,
-              deloadWeeks: deloadWeeks,
-              notes: notes.text,
-              activate: true,
-            );
-      } else {
-        // A reorder changes positions, never the identity of the pending
-        // workout. Historical completions are preserved unchanged.
-        final safeNext = ProgramRoutineOrderPolicy.nextIndexAfterEdit(
-          existing: existing,
-          updatedRoutineIds: routineIds,
-        );
-        final edited = existing.copyWith(
-                name: name.text.trim().isEmpty
-                    ? existing.name
-                    : name.text.trim(),
-                notes: notes.text.trim(),
-                durationWeeks: durationWeeks,
-                routineIds: routineIds,
-                scheduleMode: scheduleMode,
-                sequencePolicy: sequencePolicy,
-                weeklySequenceRoutineIds: weeklySlots,
-                targetSessionsPerWeek: normalizedTargetSessions,
-                trainingWeekdays: trainingWeekdays,
-                fixedWeekdayRoutineIds: fixedWeekdayRoutineIds,
-                deloadWeeks: deloadWeeks,
-                nextRotationIndex: safeNext,
-              );
-        if (existing.adaptation != null && ProgramRoutineOrderPolicy.scheduleChanged(existing,edited)) {
-          final proceed = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-            title:const Text('Actualizar planificación'),
-            content:const Text('Se conservará tu historial. Los cambios compatibles mantienen las sesiones pendientes; los cambios de estructura pueden reconstruir el orden, intercambios y posposiciones. Las pausas se conservan.'),
-            actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))]));
-          if(proceed!=true||!context.mounted)return;
-        }
-        await ref.read(trainingProgramListProvider.notifier).save(edited);
-      }
-    }
-
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No se guardó el plan. Revisa la secuencia o finaliza la sesión activa.')));
-      }
+      await Navigator.of(context).push(route);
+      await route.completed;
     } finally {
       name.dispose();
       notes.dispose();
+    }
+  }
+
+  static Future<String?> _activationChoice(BuildContext context, TrainingProgram? current,
+      {bool allowDraft = false}) async {
+    if (current == null) return 'activate';
+    return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: const Text('Ya tienes un programa activo'),
+      content: Text('${current.name} · Semana ${current.weekAt(DateTime.now())}/${current.durationWeeks} · '
+          '${current.completions.length} sesiones completadas. Si continúas, se suspenderá conservando el progreso.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+        if (allowDraft) TextButton(onPressed: () => Navigator.pop(ctx, 'draft'), child: const Text('Crear sin activar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, 'activate'), child: const Text('Suspender anterior y activar')),
+      ],
+    ));
+  }
+
+  static Future<void> _activateProgram(BuildContext context, WidgetRef ref, TrainingProgram program) async {
+    final current = ref.read(activeTrainingProgramProvider);
+    if (current?.id == program.id) return;
+    final choice = await _activationChoice(context,current);
+    if (choice != 'activate' || !context.mounted) return;
+    try {
+      await ref.read(trainingProgramListProvider.notifier).resume(program.id, confirmedActiveId: current?.id);
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No se pudo cambiar de programa. Finaliza el entrenamiento activo o confirma de nuevo.')));
+    }
+  }
+
+  static Future<void> _openPlanning(BuildContext context, WidgetRef ref) async {
+    final selected = await AdaptivePlanningSheet.show(context);
+    if (selected == null || !context.mounted) return;
+    for (final routine in ref.read(routineListProvider)) {
+      if (routine.id == selected.routineId) {
+        await WorkoutLauncher.launch(context, ref, routine, occurrenceId: selected.occurrenceId);
+        return;
+      }
+    }
+  }
+
+  static Future<void> _useTemplate(BuildContext context, WidgetRef ref, TrainingProgram program) async {
+    final names = {for(final r in ref.read(routineListProvider)) r.id:r.name};
+    final confirmed = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:Text(program.name),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('${program.durationWeeks} semanas · ${program.scheduleMode.label}'),
+        for(final id in program.routineIds) Text(names[id] ?? 'Rutina no disponible'),
+        const Text('Se crea un programa sin activar, independiente de tu historial.'),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Usar plantilla'))],
+    ));
+    if(confirmed!=true || !context.mounted)return;
+    try {
+      final result=await ref.read(trainingProgramListProvider.notifier).createFromTemplate(program.id);
+      if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text(result==null?'La plantilla ya no existe.':'Programa creado sin activar.')));
+    } catch (_) {
+      if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo crear el programa.')));
     }
   }
 
@@ -939,481 +996,90 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
 
 class _ProgramCard extends StatelessWidget {
   const _ProgramCard({
-    required this.now,
-    required this.program,
-    required this.routineById,
-    required this.plannedSessions,
-    required this.insights,
-    required this.onActivate,
-    required this.onEdit,
-    required this.onDuplicate,
-    required this.onSaveTemplate,
-    required this.onUseTemplate,
-    required this.onPause,
-    required this.onResume,
+    required this.now, required this.program, required this.routineById,
+    required this.insights, required this.onActivate, required this.onPlanning,
+    required this.onEdit, required this.onDuplicate, required this.onSaveTemplate,
+    required this.onUseTemplate, required this.onPause, required this.onResume,
     required this.onDelete,
   });
-
   final DateTime now;
   final TrainingProgram program;
-  final Map<String, Routine> routineById;
-  final List<ProgramWeekSlot> plannedSessions;
+  final Map<String,Routine> routineById;
   final ProgramPlanInsights insights;
-  final VoidCallback onActivate;
-  final VoidCallback onEdit;
-  final VoidCallback onDuplicate;
-  final VoidCallback? onSaveTemplate;
-  final VoidCallback? onUseTemplate;
-  final VoidCallback? onPause;
-  final VoidCallback? onResume;
-  final VoidCallback onDelete;
+  final VoidCallback onActivate, onEdit, onDuplicate, onDelete;
+  final VoidCallback? onPlanning, onSaveTemplate, onUseTemplate, onPause, onResume;
 
   @override
   Widget build(BuildContext context) {
-    final week = program.weekAt(now);
-    final nextRoutine = routineById[insights.nextScheduledRoutineId];
-    final progress = program.durationWeeks <= 0
-        ? 0.0
-        : (week / program.durationWeeks).clamp(0.0, 1.0).toDouble();
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.all(AppUiTokens.of(context).cardPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  program.isActive
-                      ? Icons.play_circle_fill_rounded
-                      : Icons.layers_outlined,
-                  color: program.isActive
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _friendlyProgramName(program.name),
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        program.isTemplate
-                            ? '${program.routineIds.length} rutinas · '
-                                '${program.durationWeeks} semanas · reutilizable'
-                            : '${program.scheduleMode.label} · '
-                                '${ProgramScheduleProjector.effectiveTargetSessionsPerWeek(
-                                  program,
-                                  routineById.values,
-                                )}x/sem · '
-                                'Semana $week/${program.durationWeeks} · '
-                                '${program.completions.length} completadas',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                if (program.isTemplate)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 4),
-                    child: Chip(label: Text('Plantilla')),
-                  ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'activate') return onActivate();
-                    if (value == 'edit') return onEdit();
-                    if (value == 'duplicate') return onDuplicate();
-                    if (value == 'template') return onSaveTemplate?.call();
-                    if (value == 'use_template') return onUseTemplate?.call();
-                    if (value == 'pause') return onPause?.call();
-                    if (value == 'resume') return onResume?.call();
-                    if (value == 'delete') return onDelete();
-                  },
-                  itemBuilder: (context) => [
-                    if (!program.isTemplate && !program.isActive)
-                      const PopupMenuItem(
-                        value: 'activate',
-                        child: Text('Activar'),
-                      ),
-                    if (onPause != null)
-                      const PopupMenuItem(
-                        value: 'pause',
-                        child: Text('Pausar plan'),
-                      ),
-                    if (onResume != null)
-                      const PopupMenuItem(
-                        value: 'resume',
-                        child: Text('Reanudar plan'),
-                      ),
-                    const PopupMenuItem(value: 'edit', child: Text('Editar')),
-                    if (!program.isTemplate)
-                      const PopupMenuItem(
-                        value: 'duplicate',
-                        child: Text('Duplicar plan'),
-                      ),
-                    if (onSaveTemplate != null)
-                      const PopupMenuItem(
-                        value: 'template',
-                        child: Text('Guardar como plantilla'),
-                      ),
-                    if (onUseTemplate != null)
-                      const PopupMenuItem(
-                        value: 'use_template',
-                        child: Text('Crear plan desde plantilla'),
-                      ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Text('Eliminar'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            if (!program.isTemplate) ...[
-              const SizedBox(height: 12),
-              LinearProgressIndicator(value: progress),
-              const SizedBox(height: 14),
-              _PlanOverview(
-                program: program,
-                nextRoutine: nextRoutine,
-                routineById: routineById,
-                insights: insights,
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.library_books_outlined),
-                title: Text('Plantilla reutilizable'),
-                subtitle: Text(
-                  'Al usarla se crea un programa nuevo con rotación e historial independientes.',
-                ),
-              ),
-            ],
-            if (_friendlyProgramNote(program.notes).isNotEmpty)
-              Text(_friendlyProgramNote(program.notes)),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.reorder_rounded),
-              title: Text(
-                program.scheduleMode == ProgramScheduleMode.fixed
-                    ? 'Rutinas de la semana fija'
-                    : 'Rotación del programa',
-              ),
-              subtitle: Text(
-                (program.repeatsWeekly ? program.weeklySequence : program.routineIds)
-                    .map((id) => routineById[id]?.name ?? 'Eliminada')
-                    .join(' → '),
-              ),
-            ),
-            if (plannedSessions.isNotEmpty && !program.isTemplate)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(
-                  program.scheduleMode == ProgramScheduleMode.flexible
-                      ? 'Secuencia estimada de esta semana'
-                      : 'Plan de esta semana',
-                ),
-                subtitle: Text(
-                  plannedSessions
-                      .map(
-                        (item) =>
-                            routineById[item.routineId]?.name ?? 'Rutina eliminada',
-                      )
-                      .join(' → '),
-                ),
-                children: plannedSessions
-                    .map(
-                      (item) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.event_available_outlined),
-                        title: Text(
-                          routineById[item.routineId]?.name ??
-                              'Rutina eliminada',
-                        ),
-                        subtitle: Text(
-                          [if (item.date != null) _weekdayAndDate(item.date!),
-                            if (item.isCompleted) 'Completada'
-                            else if (item.status == PlanOccurrenceStatus.omitted) 'Omitida'
-                            else if (item.isPaused) 'Pausada'
-                            else 'Pendiente'].join(' · '),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            if (insights.next14SessionCount > 0)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(program.adaptation == null ? 'Próximos 14 días' : 'Resto de esta semana y próxima'),
-                subtitle: Text(
-                  program.scheduleMode == ProgramScheduleMode.flexible
-                      ? '${insights.next14SessionCount} sesiones estimadas por frecuencia · distribución por rutina'
-                      : '${insights.next14SessionCount} sesiones previstas · distribución por rutina',
-                ),
-                children: [
-                  for (final routineId in program.routineIds)
-                    if ((insights.next14RoutineCounts[routineId] ?? 0) > 0)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.repeat_rounded),
-                        title: Text(
-                          routineById[routineId]?.name ?? 'Rutina eliminada',
-                        ),
-                        trailing: Text(
-                          '×${insights.next14RoutineCounts[routineId]}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-}
-
-class _PlanOverview extends StatelessWidget {
-  const _PlanOverview({
-    required this.program,
-    required this.nextRoutine,
-    required this.routineById,
-    required this.insights,
-  });
-
-  final TrainingProgram program;
-  final Routine? nextRoutine;
-  final Map<String, Routine> routineById;
-  final ProgramPlanInsights insights;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final nextDate = insights.nextScheduledDate;
-    final nextName = insights.nextScheduledRoutineId == null
-        ? nextRoutine?.name
-        : routineById[insights.nextScheduledRoutineId!]?.name ??
-            nextRoutine?.name;
-    final statusColor = insights.pendingDue > 0
-        ? colors.error
-        : colors.primary;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.32),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                insights.pendingDue > 0
-                    ? Icons.schedule_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: statusColor,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  insights.paceLabel,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: statusColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ),
-              if (program.isDeloadWeekAt(DateTime.now()))
-                const Chip(label: Text('Descarga')),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _InsightMetric(
-                icon: Icons.repeat_rounded,
-                label: program.scheduleMode == ProgramScheduleMode.flexible
-                    ? 'Frecuencia objetivo'
-                    : 'Frecuencia semanal',
-                value:
-                    '${ProgramScheduleProjector.effectiveTargetSessionsPerWeek(
-                                  program,
-                                  routineById.values,
-                                )} sesiones/sem',
-              ),
-              _InsightMetric(
-                icon: Icons.calendar_view_week_outlined,
-                label: 'Programación',
-                value: program.scheduleMode.label,
-              ),
-              _InsightMetric(
-                icon: Icons.event_available_outlined,
-                label: 'Esta semana',
-                value:
-                    '${insights.completedThisWeek}/${insights.plannedThisWeek} sesiones',
-              ),
-              _InsightMetric(
-                icon: Icons.skip_next_rounded,
-                label: 'Próxima',
-                value: insights.weekPlan?.isPaused == true ? 'Programa en pausa'
-                    : insights.weeklyGoalReached ? 'Objetivo cumplido'
-                    : nextName == null ? 'Sin sesión disponible'
-                    : nextDate == null ? nextName : '${_shortDate(nextDate)} · $nextName',
-              ),
-              _InsightMetric(
-                icon: Icons.flag_outlined,
-                label: 'Fin estimado',
-                value: _shortDate(insights.estimatedEndDate),
-              ),
-            ],
-          ),
-          if (insights.trainingWeekdays.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'Días de entrenamiento',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final entry in const [
-                  (DateTime.monday, 'L'),
-                  (DateTime.tuesday, 'M'),
-                  (DateTime.wednesday, 'X'),
-                  (DateTime.thursday, 'J'),
-                  (DateTime.friday, 'V'),
-                  (DateTime.saturday, 'S'),
-                  (DateTime.sunday, 'D'),
-                ])
-                  _DayBadge(
-                    label: entry.$2,
-                    active: insights.trainingWeekdays.contains(entry.$1),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  static String _shortDate(DateTime date) {
-    const months = [
-      'ene',
-      'feb',
-      'mar',
-      'abr',
-      'may',
-      'jun',
-      'jul',
-      'ago',
-      'sep',
-      'oct',
-      'nov',
-      'dic',
-    ];
-    return '${date.day} ${months[date.month - 1]}';
-  }
-}
-
-class _InsightMetric extends StatelessWidget {
-  const _InsightMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 138, maxWidth: 220),
-      child: Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 18, color: colors.primary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DayBadge extends StatelessWidget {
-  const _DayBadge({
-    required this.label,
-    required this.active,
-  });
-
-  final String label;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      radius: 15,
-      backgroundColor:
-          active ? colors.primary : colors.surfaceContainerHighest,
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: active ? colors.onPrimary : colors.onSurfaceVariant,
-              fontWeight: FontWeight.w800,
-            ),
-      ),
-    );
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    final week=program.weekAt(now);
+    final finished=!program.isTemplate && week>program.durationWeeks &&
+        (program.completions.isNotEmpty || program.adaptation != null);
+    final paused=program.adaptation?.programPausedAt(now)==true;
+    final status=program.isTemplate?'Plantilla':finished?'Finalizado':
+        program.isActive?(paused?'En pausa':'Activo'):paused?'Suspendido':'Inactivo';
+    PopupMenuItem<String> item(String value,String label,IconData icon,{bool destructive=false}) =>
+      PopupMenuItem(value:value,child:AppMenuLabel(icon:icon,label:label,destructive:destructive));
+    return PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        Icon(program.isActive?Icons.play_circle_outline:Icons.layers_outlined,
+          color:program.isActive?colors.primary:colors.textSecondary),
+        SizedBox(width:ui.itemGap),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(_friendlyProgramName(program.name),style:AppTypography.headlineMedium),
+          Text(status,style:AppTypography.bodySmall.copyWith(color:program.isActive?colors.primary:colors.textSecondary)),
+        ])),
+        PopupMenuButton<String>(tooltip:'Opciones de ${program.name}',
+          onSelected:(value){
+            if(value=='activate')onActivate();
+            if(value=='edit')onEdit();
+            if(value=='duplicate')onDuplicate();
+            if(value=='template')onSaveTemplate?.call();
+            if(value=='pause')onPause?.call();
+            if(value=='resume')onResume?.call();
+            if(value=='delete')onDelete();
+          },
+          itemBuilder:(_)=>[
+            if(!program.isTemplate&&!program.isActive&&!finished)
+              item('activate',paused||program.completions.isNotEmpty?'Reanudar programa':'Activar programa',Icons.play_arrow),
+            if(onPause!=null&&!finished)item('pause','Pausar programa',Icons.pause),
+            if(onResume!=null&&program.isActive&&!finished)item('resume','Reanudar programa',Icons.play_arrow),
+            item('edit','Editar programa',Icons.edit_outlined),
+            if(!program.isTemplate)item('duplicate','Duplicar programa',Icons.copy_outlined),
+            if(onSaveTemplate!=null)item('template','Guardar como plantilla',Icons.bookmark_add_outlined),
+            item('delete','Eliminar',Icons.delete_outline,destructive:true),
+          ]),
+      ]),
+      Text('${program.scheduleMode.label} · ${insights.targetSessionsPerWeek} sesiones/sem · ${program.routineIds.length} rutinas',
+        style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+      if(!program.isTemplate)...[
+        SizedBox(height:ui.itemGap),
+        Text('Semana ${week.clamp(1,program.durationWeeks)}/${program.durationWeeks} · ${program.completions.length} completadas',
+          style:AppTypography.bodyMedium),
+        SizedBox(height:AppSpacing.xs),
+        LinearProgressIndicator(value:(week/program.durationWeeks).clamp(0.0,1.0).toDouble()),
+        SizedBox(height:AppSpacing.xs),
+        Text('Fin estimado: ${insights.estimatedEndDate.day}/${insights.estimatedEndDate.month}',
+          style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+        if(onPlanning!=null) ListTile(contentPadding:EdgeInsets.zero,
+          leading:Icon(Icons.calendar_month_outlined,color:colors.primary),
+          title:const Text('Planificación'),
+          subtitle:Text('${insights.completedThisWeek}/${insights.plannedThisWeek} sesiones'),
+          trailing:const Icon(Icons.chevron_right),onTap:onPlanning),
+      ],
+      ExpansionTile(tilePadding:EdgeInsets.zero, title:const Text('Rotación del programa'),
+        subtitle:Text('${program.routineIds.length} rutinas'),
+        children:[
+          for(final (index,id) in program.routineIds.indexed)
+            ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Text('${index+1}'),
+              title:Text(routineById[id]?.name??'Rutina no disponible')),
+        ]),
+      if(_friendlyProgramNote(program.notes).isNotEmpty)
+        Text(_friendlyProgramNote(program.notes),style:AppTypography.bodySmall),
+      if(onUseTemplate!=null) FilledButton(onPressed:onUseTemplate,child:const Text('Ver plantilla'))
+      else OutlinedButton(onPressed:onEdit,child:const Text('Editar programa')),
+    ]));
   }
 }
 

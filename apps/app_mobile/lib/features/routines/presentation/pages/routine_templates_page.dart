@@ -1,251 +1,109 @@
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/routine_template.dart';
 import 'package:core/features/routines/application/routine_template_service.dart';
+import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/app_search_field.dart';
+import 'package:gym_tracker/features/programs/presentation/pages/training_programs_page.dart';
 
+/// One catalog, two template types. Existing program-template route is
+/// retained as an embedded view so creation rules never fork.
 class RoutineTemplatesPage extends ConsumerStatefulWidget {
-  const RoutineTemplatesPage({super.key});
-
+  const RoutineTemplatesPage({super.key, this.initialPrograms = false});
+  final bool initialPrograms;
   @override
-  ConsumerState<RoutineTemplatesPage> createState() =>
-      _RoutineTemplatesPageState();
+  ConsumerState<RoutineTemplatesPage> createState()=>_RoutineTemplatesPageState();
 }
 
 class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
-  String _level = 'Todos';
-  bool _creating = false;
+  String _level='Todos';
+  bool _creating=false;
+  late bool _programs;
+  final _search=TextEditingController();
 
   @override
-  Widget build(BuildContext context) {
-    final templates = ref.watch(routineTemplateServiceProvider).templates;
-    final visible = _level == 'Todos'
-        ? templates
-        : templates
-              .where((template) => template.level == _level)
-              .toList(growable: false);
+  void initState(){super.initState();_programs=widget.initialPrograms;}
+  @override
+  void dispose(){_search.dispose();super.dispose();}
 
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    final templates=ref.watch(routineTemplateServiceProvider).templates;
+    final query=_search.text.trim().toLowerCase();
+    final visible=templates.where((t)=>(_level=='Todos'||t.level==_level)&&
+        '${t.name} ${t.sourceProgramName} ${t.description}'.toLowerCase().contains(query)).toList();
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Plantillas', style: AppTypography.headlineLarge),
-        centerTitle: false,
-      ),
-      body: ListView(
-        padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.xxl,
-        )),
-        children: [
-          PremiumCard(
-            backgroundColor: AppColors.of(
-              context,
-            ).primary.withValues(alpha: 0.10),
-            borderColor: AppColors.of(context).primary.withValues(alpha: 0.28),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.auto_awesome_outlined,
-                  color: AppColors.of(context).primary,
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Empieza con una base',
-                        style: AppTypography.headlineMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Crea una rutina lista para personalizar. Después puedes cambiar ejercicios, días, series, superseries y notas.',
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.of(context).textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ['Todos', 'Principiante', 'Intermedio', 'Avanzado']
-                  .map(
-                    (level) => Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.xs),
-                      child: ChoiceChip(
-                        label: Text(level),
-                        selected: _level == level,
-                        onSelected: (_) => setState(() => _level = level),
-                      ),
-                    ),
-                  )
-                  .toList(growable: false),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ...visible.map(
-            (template) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: _TemplateCard(
-                template: template,
-                disabled: _creating,
-                onUse: () => _useTemplate(template),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar:AppBar(title:const Text('Plantillas')),
+      body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Padding(padding:ui.pageInsets(top:AppSpacing.xs,bottom:ui.itemGap),
+          child:SegmentedButton<bool>(segments:const [
+            ButtonSegment(value:false,label:Text('Rutinas')),
+            ButtonSegment(value:true,label:Text('Programas')),
+          ],selected:{_programs},onSelectionChanged:_creating?null:(value)=>setState(()=>_programs=value.single))),
+        Expanded(child:_programs?const TrainingProgramsPage(templatesOnly:true,embedded:true):
+          ListView(
+            keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+            padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:0,bottom:ui.sectionGap)),
+            children:[
+              AppSearchField(controller:_search,hint:'Buscar plantilla',onChanged:(_)=>setState((){})),
+              SizedBox(height:ui.itemGap),
+              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+                for(final level in ['Todos','Principiante','Intermedio','Avanzado'])
+                  Padding(padding:const EdgeInsets.only(right:AppSpacing.xs),child:ChoiceChip(
+                    label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level))),
+              ])),
+              SizedBox(height:ui.sectionGap),
+              if(visible.isEmpty)const Text('No hay plantillas con estos filtros.',textAlign:TextAlign.center),
+              for(final template in visible)
+                Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:PremiumCard(
+                  padding:ui.compactCardInsets,
+                  onTap:_creating?null:()=>_preview(template),
+                  child:Row(children:[
+                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      Text(template.name,style:AppTypography.headlineMedium),
+                      Text('${template.level} · ${template.exerciseCount} ejercicios',
+                        style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+                      Text(template.sourceProgramName,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+                    ])),
+                    const Icon(Icons.chevron_right),
+                  ]),
+                )),
+            ],
+          )),
+      ]),
     );
   }
 
-  Future<void> _useTemplate(RoutineTemplate template) async {
-    if (_creating) return;
-    setState(() => _creating = true);
-    try {
-      final routine = await ref
-          .read(routineTemplateServiceProvider)
-          .createFromTemplate(template);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Se creó “${routine.name}”. Ya puedes personalizarla.'),
-        ),
-      );
+  Future<void> _preview(RoutineTemplate template) async {
+    if(_creating)return;
+    setState(()=>_creating=true);
+    try{
+      final names={for(final e in ref.read(exerciseListProvider))e.id:e.name};
+      final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        scrollable:true,title:Text(template.name),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(template.description),
+          const SizedBox(height:AppSpacing.md),
+          for(final exercise in template.exercises)ListTile(dense:true,contentPadding:EdgeInsets.zero,
+            title:Text(names[exercise.exerciseId]??'Ejercicio no disponible'),
+            subtitle:Text('${exercise.targetSets} series · ${exercise.targetRepsMin}–${exercise.targetRepsMax} reps')),
+          const Text('Se creará una rutina editable. Los días sugeridos no modifican tu programa.'),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Usar plantilla'))],
+      ));
+      if(confirmed!=true||!mounted)return;
+      final routine=await ref.read(routineTemplateServiceProvider).createFromTemplate(template);
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Se creó “${routine.name}”.')));
       Navigator.of(context).pop(routine);
-    } finally {
-      if (mounted) setState(() => _creating = false);
-    }
-  }
-}
-
-class _TemplateCard extends StatelessWidget {
-  final RoutineTemplate template;
-  final bool disabled;
-  final VoidCallback onUse;
-
-  const _TemplateCard({
-    required this.template,
-    required this.disabled,
-    required this.onUse,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    const days = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-    return PremiumCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(template.name, style: AppTypography.headlineLarge),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.of(context).primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  template.level,
-                  style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.of(context).primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            template.sourceProgramName,
-            style: AppTypography.labelMedium.copyWith(
-              color: AppColors.of(context).textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            template.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodySmall.copyWith(
-              color: AppColors.of(context).textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Icon(Icons.fitness_center, size: 17,
-                  color: AppColors.of(context).textSecondary),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  '${template.exerciseCount} ejercicios',
-                  style: AppTypography.bodyMedium,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            children: List.generate(7, (index) {
-                final active = template.suggestedDays.contains(index + 1);
-                return Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: active
-                        ? AppColors.of(context).primary.withValues(alpha: 0.16)
-                        : AppColors.of(context).surfaceHigh,
-                    border: Border.all(
-                      color: active
-                          ? AppColors.of(
-                              context,
-                            ).primary.withValues(alpha: 0.45)
-                          : AppColors.of(context).surfaceBorder,
-                    ),
-                  ),
-                  child: Text(
-                    days[index],
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: active
-                          ? AppColors.of(context).primary
-                          : AppColors.of(context).textDisabled,
-                    ),
-                  ),
-                );
-              }),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: disabled ? null : onUse,
-              icon: const Icon(Icons.add_circle_outline),
-              label: const Text('USAR PLANTILLA'),
-            ),
-          ),
-        ],
-      ),
-    );
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo crear la rutina.')));
+    }finally{if(mounted)setState(()=>_creating=false);}
   }
 }

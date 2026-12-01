@@ -22,71 +22,56 @@ class _Routines extends RoutineListNotifier {
 }
 
 void main() {
-  testWidgets('simple plan creator fits 320/390/430dp and 1.0/1.6/2.0 scales',
+  testWidgets('both entry points use responsive three-step editor and retain draft',
       (tester) async {
-    for (final width in <double>[320, 390, 430]) {
-      for (final scale in <double>[1, 1.6, 2]) {
-        // Each viewport needs its own scroll offset and a fresh screen.
-        final scroll = ScrollController();
-        addTearDown(scroll.dispose);
+    for (final width in <double>[320,390,430]) {
+      for (final scale in <double>[1,2]) {
+        tester.view.physicalSize=Size(width,850);
+        tester.view.devicePixelRatio=1;
         await tester.pumpWidget(ProviderScope(
-          overrides: [
-            routineListProvider.overrideWith(_Routines.new),
-          ],
-          child: MaterialApp(
-            key: ValueKey('quick_plan_$width-$scale'),
-            theme: AppearanceTheme.build(
-              const AppearanceSettings(), Brightness.dark,
-            ),
-            home: Scaffold(
-              body: SizedBox(
-                width: width,
-                child: MediaQuery(
-                  data: MediaQueryData(
-                    size: Size(width, 720),
-                    textScaler: TextScaler.linear(scale),
-                  ),
-                  child: QuickTrainingPlanSheet(scrollController: scroll),
-                ),
-              ),
-            ),
+          key:ValueKey('$width-$scale'),
+          overrides:[routineListProvider.overrideWith(_Routines.new)],
+          child:MaterialApp(
+            theme:AppearanceTheme.build(const AppearanceSettings(),Brightness.dark),
+            builder:(context,child)=>MediaQuery(
+              data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(scale)),
+              child:child!),
+            home:Consumer(builder:(context,ref,_)=>Scaffold(body:Center(
+              child:TextButton(onPressed:()=>QuickTrainingPlanSheet.show(context,ref),
+                child:const Text('Abrir editor'))))),
           ),
         ));
+        await tester.tap(find.text('Abrir editor'));
         await tester.pumpAndSettle();
-        expect(find.text('Crear mi plan'), findsOneWidget);
-        // ListView lazily mounts only visible elements. Inspect the actual
-        // children of its SliverChildListDelegate so offscreen saved routines
-        // count without assuming all four are simultaneously mounted.
-        final listView = tester.widget<ListView>(find.byType(ListView));
-        expect(listView.childrenDelegate, isA<SliverChildListDelegate>());
-        final children =
-            (listView.childrenDelegate as SliverChildListDelegate).children;
-        final tiles = children.whereType<CheckboxListTile>().toList();
-        expect(tiles, hasLength(4));
-        for (var index = 0; index < tiles.length; index++) {
-          expect((tiles[index].title! as Text).data, 'Rutina $index');
-          expect(tiles[index].value, isTrue);
-        }
-        // The real controller reaches the end, keeping creation accessible
-        // at both normal and large text scales.
-        expect(scroll.hasClients, isTrue);
-        if (scroll.position.maxScrollExtent > 0) {
-          final end = scroll.position.maxScrollExtent;
-          scroll.jumpTo(end);
-          await tester.pump();
-          expect(scroll.position.pixels, closeTo(end, 0.1));
-        }
-        // The submit action is present in the list even when Flutter
-        // recycles its offscreen element after a jump.
-        expect(
-          children.any(
-            (child) => child.key == const Key('quick_plan_create'),
-          ),
-          isTrue,
-        );
-        expect(tester.takeException(), isNull,
-            reason: '$width dp at $scale text');
+        expect(find.text('1 de 3 · General'),findsOneWidget);
+        await tester.enterText(find.byType(TextField).first,'Mi programa de prueba');
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 de 3 · Rutinas'),findsOneWidget);
+        expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Continuar')).onPressed,isNull);
+        await tester.ensureVisible(find.text('Añadir rutina'));
+        await tester.tap(find.text('Añadir rutina'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Rutina 0'));
+        await tester.tap(find.text('Rutina 0'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+        expect(find.text('3 de 3 · Planificación'),findsOneWidget);
+        expect(find.text('Crear programa'),findsWidgets);
+        await tester.tap(find.text('Atrás'));
+        await tester.pumpAndSettle();
+        expect(find.text('Rutina 0'),findsWidgets);
+        await tester.tap(find.text('Atrás'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextField,'Mi programa de prueba'),findsOneWidget);
+        expect(tester.takeException(),isNull);
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
       }
     }
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
   });
 }

@@ -116,6 +116,50 @@ class TrainingProgramRepository {
     await _writeShadow();
   });
 
+  /// Publish a complete active-program switch with one authoritative shadow
+  /// write. The mirror may be rebuilt after a failed write; reads never see
+  /// an intermediate state with the previous program deactivated.
+  Future<TrainingProgram> switchActive({
+    required String id,
+    required String? expectedActiveId,
+    TrainingProgram? newProgram,
+    required TrainingProgram Function(TrainingProgram) suspend,
+    required TrainingProgram Function(TrainingProgram) start,
+    required void Function() guard,
+  }) => _enqueue(() async {
+    guard();
+    final active = getActive();
+    if (active?.id != expectedActiveId) {
+      throw StateError('El programa activo cambió. Confirma de nuevo.');
+    }
+    final all = getAll();
+    final existing = getById(id);
+    if (newProgram != null && (existing != null || newProgram.id != id)) {
+      throw StateError('El programa ya existe.');
+    }
+    final target = newProgram ?? existing;
+    if (target == null || target.isTemplate) {
+      throw StateError('Selecciona un programa válido.');
+    }
+    if (active?.id == id && newProgram == null) return target;
+    final next = start(target).copyWith(isActive: true);
+    final payload = <String, dynamic>{
+      for (final program in all)
+        if (program.id != id)
+          program.id: (program.isActive && !program.isTemplate
+              ? suspend(program).copyWith(isActive: false) : program).toJson(),
+      id: next.toJson(),
+    };
+    // Synchronize the mirror first. Until the last put succeeds the previous
+    // metadata remains authoritative (including for backup and restore).
+    await _synchronizeBoxFromShadow();
+    await _box.putAll(payload);
+    // Recheck a draft created while the asynchronous mirror was being written.
+    guard();
+    await _writeShadow();
+    return next;
+  });
+
   Future<void> clear() => _enqueue(() async {
     await _box.clear();
     await _metadataBox.delete(backupMetadataKey);

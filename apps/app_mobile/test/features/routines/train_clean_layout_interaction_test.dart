@@ -213,6 +213,7 @@ void main() {
     await tester.ensureVisible(find.text('No puedo entrenar hoy'));
     await tester.tap(find.text('No puedo entrenar hoy'));
     await tester.pumpAndSettle();
+    expect(find.text('Próxima semana · estimación'), findsOneWidget);
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Disponibilidad temporal ajustada esta semana'),findsOneWidget);

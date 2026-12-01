@@ -84,4 +84,14 @@ void main() {
     expect(TrainingProgram.localWeekStart(DateTime(2026,12,1)), DateTime(2026,11,30));
     expect(TrainingProgram.shiftCalendarDays(DateTime(2026,12,31), 1), DateTime(2027,1,1));
   });
+
+  test('stale editor cannot reactivate a suspended program', () {
+    final original = plan(ProgramSequencePolicy.rolling);
+    final stored = original.copyWith(isActive:false);
+    final edited = ProgramRoutineOrderPolicy.applyScheduleEdit(
+      existing:stored, edited:original.copyWith(name:'Renamed'),
+      now:DateTime(2026,11,25));
+    expect(edited.isActive,isFalse);
+    expect(edited.name,'Renamed');
+  });
 }

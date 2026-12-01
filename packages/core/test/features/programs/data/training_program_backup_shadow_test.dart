@@ -73,6 +73,42 @@ void main() {
     expect(programs.containsKey('stale'), isFalse);
     expect(programs.containsKey('restored'), isTrue);
   });
+  test('switch is confirmed against current id and preserves previous progress', () async {
+    final old = _program('old','Anterior').recordCompletion(
+      workoutSessionId:'w', routineId:'a', completedAt:DateTime(2026,9,2));
+    await repository.save(old);
+    final next = _program('new','Nuevo').copyWith(isActive:false);
+    Future<TrainingProgram> change(String? expected, {void Function()? guard}) =>
+      repository.switchActive(id:next.id, expectedActiveId:expected, newProgram:next,
+        suspend:(p)=>p, start:(p)=>p, guard:guard ?? () {});
+    await expectLater(change(null), throwsStateError);
+    await expectLater(change('old', guard:()=>throw StateError('draft')), throwsStateError);
+    expect(repository.getActive()!.id,'old');
+    expect(repository.getById('new'),isNull);
+    await change('old');
+    expect(repository.getActive()!.id,'new');
+    expect(repository.getById('old')!.completions.single.workoutSessionId,'w');
+    expect(repository.getById('old')!.startedAt,old.startedAt);
+    expect(repository.getById('old')!.isActive,isFalse);
+    expect(repository.getAll().where((p)=>p.isActive),hasLength(1));
+    await repository.switchActive(id:'old', expectedActiveId:'new',
+      suspend:(p)=>p, start:(p)=>p, guard:(){});
+    expect(repository.getActive()!.startedAt,old.startedAt);
+    expect(repository.getActive()!.completions,hasLength(1));
+  });
+
+  test('failed guard after mirror writes leaves authoritative state unchanged', () async {
+    await repository.save(_program('old','Anterior'));
+    var checks = 0;
+    await expectLater(repository.switchActive(id:'new', expectedActiveId:'old',
+      newProgram:_program('new','Nuevo'), suspend:(p)=>p, start:(p)=>p,
+      guard:(){if(++checks==2)throw StateError('draft');}),throwsStateError);
+    expect(repository.getActive()!.id,'old');
+    expect(repository.getById('new'),isNull);
+    await repository.hydrateFromBackupMetadata();
+    expect(programs.containsKey('new'),isFalse);
+  });
+
 }
 
 TrainingProgram _program(String id, String name) {

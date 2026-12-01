@@ -26,7 +26,7 @@ void main() {
     expect(routines, contains("title: 'Administrar programas'"));
     expect(routines, contains("title: 'Plantillas de rutinas'"));
     expect(routines, contains("title: 'Plantillas de programas'"));
-    expect(routines, contains('QuickTrainingPlanSheet.show(context)'));
+    expect(routines, contains('QuickTrainingPlanSheet.show(context, ref)'));
     expect(routines, contains('WorkoutLauncher.launch(context, ref, routine)'));
     expect(hero, contains('INICIAR SESIÓN'));
     expect(hero, contains('activeWorkoutProvider'));
@@ -72,15 +72,14 @@ void main() {
     expect(source, isNot(contains("Text('Plantillas', style: AppTypography.headlineMedium)")));
   });
 
-  test('quick creator needs only routines and weekdays; existing plans remain editable', () {
-    final quick = File(
-      'lib/features/routines/presentation/widgets/quick_training_plan_sheet.dart',
-    ).readAsStringSync();
-    expect(quick, contains('routineIds: orderedIds'));
-    expect(quick, contains('trainingWeekdays: _weekdays'));
-    expect(quick, contains('targetSessionsPerWeek: _weekdays.length'));
-    expect(quick, contains('ProgramScheduleMode.continuous'));
-    expect(quick, contains('Configuración avanzada'));
-    expect(quick, contains('TrainingProgramsPage'));
+  test('quick creator delegates to shared editor without a second form', () {
+    final quick = File('lib/features/routines/presentation/widgets/quick_training_plan_sheet.dart').readAsStringSync();
+    final editor = File('lib/features/programs/presentation/pages/training_programs_page.dart').readAsStringSync();
+    expect(quick, contains('TrainingProgramsPage.createPlan('));
+    expect(quick, isNot(contains('CheckboxListTile')));
+    expect(quick, isNot(contains('.create(')));
+    expect(editor, contains('program_editor_step_'));
+    expect(editor, contains('confirmedActiveId: current?.id'));
+    expect(editor, contains('Crear sin activar'));
   });
 }

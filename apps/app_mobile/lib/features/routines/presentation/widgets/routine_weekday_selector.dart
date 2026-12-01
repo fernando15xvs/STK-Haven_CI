@@ -11,7 +11,7 @@ class RoutineWeekdaySelector extends StatelessWidget {
   });
 
   final Set<int> selectedDays;
-  final ValueChanged<int> onDayTapped;
+  final ValueChanged<int>? onDayTapped;
 
   static const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   static const fullNames = [
@@ -34,12 +34,12 @@ class RoutineWeekdaySelector extends StatelessWidget {
             width: compact ? compactCellWidth : daySize,
             child: Center(
               child: Semantics(
-                button: true,
+                button: onDayTapped != null,
                 selected: selected,
                 label: fullNames[index],
                 child: InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: () => onDayTapped(day),
+                  onTap: onDayTapped == null ? null : () => onDayTapped!(day),
                   child: Container(
                     width: daySize,
                     height: daySize,
