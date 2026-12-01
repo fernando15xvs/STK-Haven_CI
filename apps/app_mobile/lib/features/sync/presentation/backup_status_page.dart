@@ -6,25 +6,15 @@ import 'package:core/core/services/backup_file_service.dart';
 import 'package:core/core/services/backup_service.dart';
 import 'package:core/core/services/legacy_hive_import_service.dart';
 import 'package:core/database/hive/hive_boxes.dart';
-import 'package:core/features/exercises/application/providers/exercise_provider.dart';
-import 'package:core/features/faith/application/reflection_journal_provider.dart';
-import 'package:core/features/habits/application/habit_study_timer_provider.dart';
-import 'package:core/features/habits/application/habit_tasks_provider.dart';
-import 'package:core/features/habits/application/study_plan_provider.dart';
 import 'package:core/features/profile/application/data_export_service.dart';
+import 'package:core/features/identity/application/app_identity_provider.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
-import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
-import 'package:core/features/programs/application/providers/training_program_provider.dart';
-import 'package:core/features/progress/application/body_measurement_provider.dart';
-import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/sync/application/cloud_sync_provider.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
-import 'package:core/features/workout/application/providers/personal_record_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -32,11 +22,30 @@ import 'package:hive_flutter/hive_flutter.dart';
 final _backupService = BackupService();
 final _backupFileService = BackupFileService();
 
-class BackupStatusPage extends ConsumerWidget {
+class BackupStatusPage extends ConsumerStatefulWidget {
   const BackupStatusPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BackupStatusPage> createState() => _BackupStatusPageState();
+}
+
+class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
+  bool _localBusy = false;
+
+  Future<void> _runLocal(Future<void> Function() operation) async {
+    if (_localBusy || ref.read(cloudSyncProvider).busy) return;
+    setState(() => _localBusy = true);
+    try {
+      await operation();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo completar la operación de datos.')));
+    } finally {
+      if (mounted) setState(() => _localBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cloud = ref.watch(cloudSyncProvider);
     final syncNotifier = ref.read(cloudSyncProvider.notifier);
     final activity = Hive.box(HiveBoxes.analyticsCache);
@@ -85,7 +94,7 @@ class BackupStatusPage extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: cloud.busy
+                            onPressed: _localBusy || cloud.busy
                                 ? null
                                 : () => Navigator.of(context).push<bool>(
                                       MaterialPageRoute<bool>(builder: (_) =>
@@ -98,7 +107,7 @@ class BackupStatusPage extends ConsumerWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: cloud.busy
+                            onPressed: _localBusy || cloud.busy
                                 ? null
                                 : () => Navigator.of(context).push<bool>(
                                       MaterialPageRoute<bool>(builder: (_) =>
@@ -124,7 +133,7 @@ class BackupStatusPage extends ConsumerWidget {
                       ),
                       trailing: IconButton(
                         tooltip: 'Cerrar sesión',
-                        onPressed: cloud.busy ? null : syncNotifier.signOut,
+                        onPressed: _localBusy || cloud.busy ? null : syncNotifier.signOut,
                         icon: const Icon(Icons.logout),
                       ),
                     ),
@@ -135,7 +144,7 @@ class BackupStatusPage extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: cloud.busy
+                            onPressed: _localBusy || cloud.busy
                                 ? null
                                 : syncNotifier.uploadCurrentDevice,
                             icon: const Icon(Icons.cloud_upload_outlined),
@@ -145,41 +154,16 @@ class BackupStatusPage extends ConsumerWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: cloud.busy ||
+                            onPressed: _localBusy || cloud.busy ||
                                     ref.watch(activeWorkoutProvider).session != null
                                 ? null
                                 : () async {
-                                    final confirmed =
-                                        await showDialog<bool>(
-                                      context: context,
-                                      builder: (dialogContext) => AlertDialog(
-                                        title: const Text(
-                                          'Restaurar copia de la nube',
-                                        ),
-                                        content: const Text(
-                                          'La copia remota reemplazará los datos locales de este dispositivo. No se mezclan datos silenciosamente. Finaliza cualquier entrenamiento antes de restaurar.',
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () => Navigator.pop(
-                                              dialogContext,
-                                              false,
-                                            ),
-                                            child: const Text('Cancelar'),
-                                          ),
-                                          FilledButton(
-                                            onPressed: () => Navigator.pop(
-                                              dialogContext,
-                                              true,
-                                            ),
-                                            child: const Text('Restaurar'),
-                                          ),
-                                        ],
-                                      ),
+                                    await syncNotifier.restoreFromCloud(
+                                      confirmPreview: (parsed) async {
+                                        if (!context.mounted) return false;
+                                        return await _showRestorePreview(context, ref, parsed, cloud: true) == true;
+                                      },
                                     );
-                                    if (confirmed == true) {
-                                      await syncNotifier.restoreFromCloud();
-                                    }
                                   },
                             icon: const Icon(Icons.cloud_download_outlined),
                             label: const Text('Restaurar copia'),
@@ -188,7 +172,7 @@ class BackupStatusPage extends ConsumerWidget {
                       ],
                     ),
                   ],
-                  if (cloud.busy) ...[
+                  if (_localBusy || cloud.busy) ...[
                     const SizedBox(height: 14),
                     const LinearProgressIndicator(),
                   ],
@@ -219,7 +203,7 @@ class BackupStatusPage extends ConsumerWidget {
                           : 'Última copia: ${_formatDate(local)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
+                    onTap: _localBusy || cloud.busy ? null : () => _runLocal(() async {
                       try {
                         await ref.read(settingsProvider.notifier).flushPendingWrites();
                         final jsonString = _backupService.createBackup();
@@ -237,7 +221,7 @@ class BackupStatusPage extends ConsumerWidget {
                           );
                         }
                       }
-                    },
+                    }),
                   ),
                   const Divider(height: 1),
                   ListTile(
@@ -251,7 +235,7 @@ class BackupStatusPage extends ConsumerWidget {
                               ' · ${restoreSource ?? 'origen no especificado'}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _restoreLocalBackup(context, ref),
+                    onTap: _localBusy || cloud.busy ? null : () => _runLocal(() => _restoreLocalBackup(context, ref)),
                   ),
                   const Divider(height: 1),
                   ListTile(
@@ -263,9 +247,9 @@ class BackupStatusPage extends ConsumerWidget {
                       'sin borrar sus archivos originales.',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: cloud.busy
+                    onTap: _localBusy || cloud.busy
                         ? null
-                        : () => _importLegacyArchives(context, ref),
+                        : () => _runLocal(() => _importLegacyArchives(context, ref)),
                   ),
                 ],
               ),
@@ -400,19 +384,7 @@ class BackupStatusPage extends ConsumerWidget {
       if (result.imported > 0) {
         await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
         await BackupActivityService.markRestored(source: 'archivo antiguo');
-        ref.invalidate(settingsProvider);
-        ref.invalidate(reflectionJournalProvider);
-        ref.invalidate(userExperienceProfileProvider);
-        ref.invalidate(habitTasksProvider);
-        ref.invalidate(habitStudyTimerProvider);
-        ref.invalidate(studyPlanEnrollmentsProvider);
-        ref.invalidate(trainingProgramListProvider);
-        ref.invalidate(routineListProvider);
-        ref.invalidate(exerciseListProvider);
-        ref.invalidate(workoutHistoryProvider);
-        ref.invalidate(personalRecordRepositoryProvider);
-        ref.invalidate(bodyMeasurementProvider);
-        ref.invalidate(gamificationProvider);
+        ref.read(restoredDataInvalidatorProvider)();
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -451,6 +423,7 @@ class BackupStatusPage extends ConsumerWidget {
       return;
     }
 
+    final openingUser = ref.read(appIdentityProvider).userId;
     final jsonString = await _backupFileService.pickBackupFile();
     if (jsonString == null) return;
 
@@ -469,39 +442,10 @@ class BackupStatusPage extends ConsumerWidget {
     }
 
     final parsed = result.parsedData!;
-    // Older supported backups may omit collections introduced later.
-    // The preview must not crash after a successful validation.
-    final routines = (parsed['routines'] as List?)?.length ?? 0;
-    final workouts = (parsed['workouts'] as List?)?.length ?? 0;
-    final exercises = (parsed['exercises'] as List?)?.length ?? 0;
-    final prs = (parsed['personalRecords'] as List?)?.length ?? 0;
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Restaurar copia local'),
-        content: Text(
-          'Contenido:\n\n'
-          '$routines rutinas\n'
-          '$workouts entrenamientos\n'
-          '$exercises ejercicios\n'
-          '$prs récords personales\n\n'
-          'Este proceso reemplazará los datos actuales del dispositivo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Restaurar'),
-          ),
-        ],
-      ),
-    );
+    final confirm = await _showRestorePreview(context, ref, parsed, cloud: false);
 
     if (!context.mounted || confirm != true) return;
+    if (ref.read(appIdentityProvider).userId != openingUser || ref.read(cloudSyncProvider).busy) return;
 
     // A session could have started while the picker or confirmation dialog
     // was visible. Re-check before changing any Hive box.
@@ -524,23 +468,13 @@ class BackupStatusPage extends ConsumerWidget {
         parsed,
         schemaVersion: result.schemaVersion ??
             BackupService.currentBackupSchemaVersion,
+        allowCommit: () => context.mounted && ref.read(appIdentityProvider).userId == openingUser &&
+            ref.read(activeWorkoutProvider).session == null && !ref.read(cloudSyncProvider).busy,
       );
       await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
       // Record a restore only after Hive/program hydration succeeds.
       await BackupActivityService.markRestored(source: 'local');
-      ref.invalidate(settingsProvider);
-      ref.invalidate(reflectionJournalProvider);
-      ref.invalidate(userExperienceProfileProvider);
-      ref.invalidate(habitTasksProvider);
-      ref.invalidate(habitStudyTimerProvider);
-      ref.invalidate(studyPlanEnrollmentsProvider);
-      ref.invalidate(trainingProgramListProvider);
-      ref.invalidate(routineListProvider);
-      ref.invalidate(exerciseListProvider);
-      ref.invalidate(workoutHistoryProvider);
-      ref.invalidate(personalRecordRepositoryProvider);
-      ref.invalidate(bodyMeasurementProvider);
-        ref.invalidate(gamificationProvider);
+      ref.read(restoredDataInvalidatorProvider)();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -562,6 +496,54 @@ class BackupStatusPage extends ConsumerWidget {
         );
       }
     }
+  }
+
+  static Future<bool?> _showRestorePreview(BuildContext context, WidgetRef ref, Map<String, dynamic> parsed, {required bool cloud}) {
+    final routines = (parsed['routines'] as List?)?.length ?? 0;
+    final workouts = (parsed['workouts'] as List?)?.length ?? 0;
+    final exercises = (parsed['exercises'] as List?)?.length ?? 0;
+    final prs = (parsed['personalRecords'] as List?)?.length ?? 0;
+    final openingUser = ref.read(appIdentityProvider).userId;
+    var exporting = false;
+    String? exportMessage;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, update) => PopScope(
+        canPop: !exporting,
+        child: AlertDialog(
+          title: Text(cloud ? 'Restaurar copia de la nube' : 'Restaurar copia local'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Contenido de la copia:\n$routines rutinas\n$workouts entrenamientos\n$exercises ejercicios\n$prs récords personales'),
+              const SizedBox(height: 12),
+              const Text('Reemplazará los datos actuales. Puedes exportar una copia preventiva antes de continuar.'),
+              if (exportMessage != null) Text(exportMessage!),
+              if (exporting) const LinearProgressIndicator(),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: exporting ? null : () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            TextButton(onPressed: exporting ? null : () async {
+              update(() { exporting = true; exportMessage = null; });
+              try {
+                if (!context.mounted || ref.read(appIdentityProvider).userId != openingUser || ref.read(activeWorkoutProvider).session != null) throw StateError('Context changed');
+                await ref.read(settingsProvider.notifier).flushPendingWrites();
+                if (!context.mounted || ref.read(appIdentityProvider).userId != openingUser || ref.read(activeWorkoutProvider).session != null) throw StateError('Context changed');
+                await _backupFileService.exportFile(_backupService.createBackup());
+                if (dialogContext.mounted) update(() => exportMessage = 'Comprueba que el archivo se guardó fuera de la app.');
+              } catch (_) {
+                if (dialogContext.mounted) update(() => exportMessage = 'No se pudo exportar. Puedes cancelar y volver a intentar.');
+              } finally {
+                if (dialogContext.mounted) update(() => exporting = false);
+              }
+            }, child: const Text('Exportar copia actual')),
+            FilledButton(onPressed: exporting ? null : () => Navigator.pop(dialogContext, true), child: const Text('Restaurar')),
+          ],
+        ),
+      )),
+    );
   }
 
   static String _formatDate(DateTime value) {

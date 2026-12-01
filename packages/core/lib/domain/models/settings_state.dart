@@ -57,6 +57,8 @@ class SettingsState {
   final bool unfinishedWorkoutRemindersEnabled;
   final int workoutReminderHour;
   final int workoutReminderMinute;
+  /// Bits 0–6 represent Monday–Sunday. Legacy backups default to every day.
+  final int workoutReminderDaysMask;
   final bool cloudSyncEnabled;
   final bool reduceMotion;
   final int unilateralSideRestSeconds;
@@ -83,6 +85,7 @@ class SettingsState {
     this.unfinishedWorkoutRemindersEnabled = false,
     this.workoutReminderHour = 18,
     this.workoutReminderMinute = 0,
+    this.workoutReminderDaysMask = 127,
     this.cloudSyncEnabled = false,
     this.reduceMotion = false,
     this.unilateralSideRestSeconds = 60,
@@ -111,6 +114,7 @@ class SettingsState {
     bool? unfinishedWorkoutRemindersEnabled,
     int? workoutReminderHour,
     int? workoutReminderMinute,
+    int? workoutReminderDaysMask,
     bool? cloudSyncEnabled,
     bool? reduceMotion,
     int? unilateralSideRestSeconds,
@@ -147,6 +151,7 @@ class SettingsState {
       workoutReminderHour: workoutReminderHour ?? this.workoutReminderHour,
       workoutReminderMinute:
           workoutReminderMinute ?? this.workoutReminderMinute,
+      workoutReminderDaysMask: workoutReminderDaysMask ?? this.workoutReminderDaysMask,
       cloudSyncEnabled: cloudSyncEnabled ?? this.cloudSyncEnabled,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       unilateralSideRestSeconds:
@@ -180,6 +185,7 @@ class SettingsState {
       'unfinishedWorkoutRemindersEnabled': unfinishedWorkoutRemindersEnabled,
       'workoutReminderHour': workoutReminderHour,
       'workoutReminderMinute': workoutReminderMinute,
+      'workoutReminderDaysMask': workoutReminderDaysMask,
       'cloudSyncEnabled': cloudSyncEnabled,
       'reduceMotion': reduceMotion,
       'unilateralSideRestSeconds': unilateralSideRestSeconds,
@@ -216,6 +222,8 @@ class SettingsState {
   factory SettingsState.fromJson(Map<String, dynamic> json) {
     final hour = (json['workoutReminderHour'] as num?)?.toInt() ?? 18;
     final minute = (json['workoutReminderMinute'] as num?)?.toInt() ?? 0;
+    final rawDays = json['workoutReminderDaysMask'];
+    final days = rawDays is int && rawDays >= 1 && rawDays <= 127 ? rawDays : 127;
     final sideRest = (json['unilateralSideRestSeconds'] as num?)?.toInt() ?? 60;
     return SettingsState(
       appearance: AppearanceSettings.fromJson(json['appearance']),
@@ -249,6 +257,7 @@ class SettingsState {
           json['unfinishedWorkoutRemindersEnabled'] as bool? ?? false,
       workoutReminderHour: hour.clamp(0, 23).toInt(),
       workoutReminderMinute: minute.clamp(0, 59).toInt(),
+      workoutReminderDaysMask: days,
       cloudSyncEnabled: json['cloudSyncEnabled'] as bool? ?? false,
       reduceMotion: json['reduceMotion'] as bool? ?? false,
       unilateralSideRestSeconds: sideRest.clamp(0, 600).toInt(),

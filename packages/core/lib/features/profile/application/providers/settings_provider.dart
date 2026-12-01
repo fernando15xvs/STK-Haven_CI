@@ -189,9 +189,23 @@ class SettingsNotifier extends Notifier<SettingsState> {
       enabled: enabled,
       hour: state.workoutReminderHour,
       minute: state.workoutReminderMinute,
+      daysMask: state.workoutReminderDaysMask,
     );
     final newState = state.copyWith(workoutRemindersEnabled: effectiveValue);
     await updateSettings(newState);
+  }
+
+  Future<bool> setWorkoutReminderDays(int daysMask) async {
+    if (daysMask < 1 || daysMask > 127) return false;
+    if (state.workoutRemindersEnabled) {
+      final scheduled = await configureWorkoutReminder(
+        enabled: true, hour: state.workoutReminderHour,
+        minute: state.workoutReminderMinute, daysMask: daysMask,
+      );
+      if (!scheduled) return false;
+    }
+    await updateSettings(state.copyWith(workoutReminderDaysMask: daysMask));
+    return state.workoutReminderDaysMask == daysMask;
   }
 
   Future<void> setWorkoutReminderTime({
@@ -206,6 +220,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
         enabled: true,
         hour: safeHour,
         minute: safeMinute,
+        daysMask: state.workoutReminderDaysMask,
       );
     }
     final newState = state.copyWith(

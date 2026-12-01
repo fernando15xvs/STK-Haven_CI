@@ -27,7 +27,7 @@ void main(){
     final start=source.indexOf('static Future<void> _restoreLocalBackup(');
     final restore=source.substring(start);
     final first=restore.indexOf('final activeWorkout = ref.read(activeWorkoutProvider);');
-    final dialog=restore.indexOf('final confirm = await showDialog<bool>(');
+    final dialog=restore.indexOf('final confirm = await _showRestorePreview(');
     final confirm=restore.indexOf('if (!context.mounted || confirm != true) return;');
     final second=restore.indexOf('ref.read(activeWorkoutProvider).session != null',
       confirm);
@@ -44,7 +44,7 @@ void main(){
     final source=File(
       '../../packages/core/lib/features/sync/application/cloud_sync_provider.dart',
     ).readAsStringSync();
-    final start=source.indexOf('Future<bool> restoreFromCloud() async');
+    final start=source.indexOf('Future<bool> restoreFromCloud(');
     final end=source.indexOf('void _invalidateRestoredState()',start);
     expect(start,greaterThanOrEqualTo(0));
     expect(end,greaterThan(start));
@@ -127,7 +127,7 @@ void main(){
       'await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();');
     final status=restore.indexOf(
       "await BackupActivityService.markRestored(source: 'local');");
-    final invalidate=restore.indexOf('ref.invalidate(settingsProvider);');
+    final invalidate=restore.indexOf('ref.read(restoredDataInvalidatorProvider)();');
     expect(persisted,greaterThanOrEqualTo(0));
     expect(hydrated,greaterThan(persisted));
     expect(status,greaterThan(hydrated));

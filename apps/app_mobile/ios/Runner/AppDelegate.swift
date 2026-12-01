@@ -57,6 +57,31 @@ import WidgetKit
     }
 
     if let controller = window?.rootViewController as? FlutterViewController {
+      let diagnostics = FlutterMethodChannel(name: "stk_haven/device_diagnostics", binaryMessenger: controller.binaryMessenger)
+      diagnostics.setMethodCallHandler { call, result in
+        guard call.method == "read" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let motion: String
+        if !CMPedometer.isStepCountingAvailable() {
+          motion = "unavailable"
+        } else {
+          switch CMPedometer.authorizationStatus() {
+          case .authorized: motion = "authorized"
+          case .denied: motion = "not_granted"
+          case .restricted: motion = "restricted"
+          case .notDetermined: motion = "not_determined"
+          @unknown default: motion = "unknown"
+          }
+        }
+        result([
+          "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+          "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+          "motion": motion
+        ])
+      }
+
       let toneChannel = FlutterMethodChannel(
         name: "stk_haven/rest_tone",
         binaryMessenger: controller.binaryMessenger

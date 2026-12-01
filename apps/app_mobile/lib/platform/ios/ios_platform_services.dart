@@ -69,6 +69,7 @@ Future<void> initializeIosPlatformServices() async {
     await MobileWorkoutNotificationService.scheduleDailyWorkoutReminder(
       hour: settings.workoutReminderHour,
       minute: settings.workoutReminderMinute,
+      daysMask: settings.workoutReminderDaysMask,
       requestPermission: false,
     );
   } else {

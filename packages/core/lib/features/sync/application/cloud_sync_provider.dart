@@ -269,7 +269,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     }
   }
 
-  Future<bool> restoreFromCloud() async {
+  Future<bool> restoreFromCloud({Future<bool> Function(Map<String, dynamic> data)? confirmPreview}) async {
     // Guard the service as well as its UI: no caller may restore over a workout.
     if (ref.read(activeWorkoutProvider).session != null) {
       _fail('Finaliza o descarta el entrenamiento actual antes de restaurar.');
@@ -312,6 +312,12 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       final validation = _backupService.validateBackup(backupString);
       if (!validation.isValid || validation.parsedData == null) {
         _fail(validation.errorMessage ?? 'La copia remota no es válida.');
+        return false;
+      }
+
+      // Preview the exact validated payload, never re-download after approval.
+      if (confirmPreview != null && !await confirmPreview(validation.parsedData!)) {
+        state = state.copyWith(operation: CloudSyncOperation.idle);
         return false;
       }
 
@@ -363,21 +369,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     }
   }
 
-  void _invalidateRestoredState() {
-    ref.invalidate(settingsProvider);
-    ref.invalidate(reflectionJournalProvider);
-    ref.invalidate(userExperienceProfileProvider);
-    ref.invalidate(habitTasksProvider);
-    ref.invalidate(habitStudyTimerProvider);
-    ref.invalidate(studyPlanEnrollmentsProvider);
-    ref.invalidate(routineListProvider);
-    ref.invalidate(exerciseListProvider);
-    ref.invalidate(workoutHistoryProvider);
-    ref.invalidate(personalRecordRepositoryProvider);
-    ref.invalidate(bodyMeasurementProvider);
-    ref.invalidate(gamificationProvider);
-    ref.invalidate(trainingProgramListProvider);
-  }
+  void _invalidateRestoredState() => ref.read(restoredDataInvalidatorProvider)();
 
   void _fail(String message) {
     state = state.copyWith(
@@ -388,3 +380,20 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
   }
 
 }
+
+/// One invalidation contract for local, legacy and cloud restores.
+final restoredDataInvalidatorProvider = Provider<void Function()>((ref) => () {
+  ref.invalidate(settingsProvider);
+  ref.invalidate(reflectionJournalProvider);
+  ref.invalidate(userExperienceProfileProvider);
+  ref.invalidate(habitTasksProvider);
+  ref.invalidate(habitStudyTimerProvider);
+  ref.invalidate(studyPlanEnrollmentsProvider);
+  ref.invalidate(routineListProvider);
+  ref.invalidate(exerciseListProvider);
+  ref.invalidate(workoutHistoryProvider);
+  ref.invalidate(personalRecordRepositoryProvider);
+  ref.invalidate(bodyMeasurementProvider);
+  ref.invalidate(gamificationProvider);
+  ref.invalidate(trainingProgramListProvider);
+});

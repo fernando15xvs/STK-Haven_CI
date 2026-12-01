@@ -56,6 +56,26 @@ class MainActivity : AudioServiceActivity(), SensorEventListener {
         )
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stk_haven/device_diagnostics")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "read") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    @Suppress("DEPRECATION")
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val build = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                    val motion = if (Build.VERSION.SDK_INT < 29) "not_required" else if (
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+                    ) "authorized" else "not_granted"
+                    result.success(mapOf("version" to info.versionName, "build" to build.toString(), "motion" to motion))
+                } catch (_: Exception) {
+                    result.error("DIAGNOSTICS_UNAVAILABLE", "Device diagnostics unavailable", null)
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stk_haven/private_journal")
             .setMethodCallHandler { call, result ->
                 if (call.method == "authenticate") {

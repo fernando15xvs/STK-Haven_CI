@@ -114,9 +114,9 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
               const Divider(height: 1),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Recordatorio diario'),
+                title: const Text('Recordatorio de entrenamiento'),
                 subtitle: Text(
-                  kIsWeb ? 'Disponible en Android y iOS.' : 'Aviso diario en la hora elegida.',
+                  kIsWeb ? 'Disponible en Android y iOS.' : 'Aviso en los días y la hora elegidos.',
                 ),
                 value: !kIsWeb && settings.workoutRemindersEnabled,
                 onChanged: kIsWeb || _busy
@@ -133,6 +133,23 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                       }),
               ),
               if (!kIsWeb && settings.workoutRemindersEnabled) ...[
+                const Divider(height: 1),
+                const Text('Días de entrenamiento'),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  for (var i = 0; i < 7; i++)
+                    FilterChip(
+                      label: Text(const ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]),
+                      selected: (settings.workoutReminderDaysMask & (1 << i)) != 0,
+                      onSelected: _busy ? null : (selected) => _run(() async {
+                        final mask = selected ? settings.workoutReminderDaysMask | (1 << i) : settings.workoutReminderDaysMask & ~(1 << i);
+                        if (mask == 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Elige al menos un día o desactiva el aviso.')));
+                          return;
+                        }
+                        if (!await settingsNotifier.setWorkoutReminderDays(mask) && context.mounted) _showPermissionMessage(context);
+                      }),
+                    ),
+                ]),
                 const Divider(height: 1),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

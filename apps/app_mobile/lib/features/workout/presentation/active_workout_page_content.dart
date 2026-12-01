@@ -1134,6 +1134,14 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     final toolAdvice=ExerciseToolAdvisor.forExercise(definition).primary;
     final suggestions = ref.watch(activeWorkoutSuggestionsProvider);
     final suggestion = suggestions[widget.workoutExercise.exerciseId];
+    final unilateral = widget.workoutExercise.unilateral;
+    final sharedWeight = widget.workoutExercise.sameWeightForBothSides ?? settings.unilateralSameWeightByDefault;
+    final leftSuggestion = unilateral ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.left))[widget.workoutExercise.exerciseId] : null;
+    final rightSuggestion = unilateral ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.right))[widget.workoutExercise.exerciseId] : null;
+    final commonIncrease = sharedWeight && leftSuggestion?.type == ProgressionType.increase &&
+        rightSuggestion?.type == ProgressionType.increase &&
+        leftSuggestion?.suggestedWeightKg == rightSuggestion?.suggestedWeightKg;
+    final independentIncrease = unilateral && !sharedWeight && (leftSuggestion?.type == ProgressionType.increase || rightSuggestion?.type == ProgressionType.increase);
     final prevSession = ref.watch(activeWorkoutPreviousSessionProvider);
     final completed = widget.workoutExercise.completed;
     final expanded =
@@ -1443,7 +1451,15 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     const SizedBox(height: 10),
                   ],
                   const SizedBox(height: 10),
-                  if (!_showGuidance && !completed && suggestion!=null && (suggestion.type==ProgressionType.increase||suggestion.reason==ProgressionReason.incrementExceedsSafeStep))
+                  if (!_showGuidance && !completed && independentIncrease)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero, dense: true,
+                      leading: Icon(Icons.trending_up, color: AppColors.of(context).primary),
+                      title: const Text('Revisar carga sugerida por lado'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => setState(() => _showGuidance = true),
+                    ),
+                  if (!_showGuidance && !completed && (!unilateral || sharedWeight) && suggestion!=null && (suggestion.type==ProgressionType.increase||suggestion.reason==ProgressionReason.incrementExceedsSafeStep))
                     ListTile(
                       contentPadding:EdgeInsets.zero,dense:true,
                       leading:Icon(Icons.trending_up,color:AppColors.of(context).primary),
@@ -1603,7 +1619,24 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       Text('Serie al límite: revisa la carga y deja margen en las siguientes series.',
                         style: AppTypography.bodySmall.copyWith(color: AppColors.of(context).warning)),
                     ],
-                    if (suggestion != null) ...[
+                    if (unilateral && !sharedWeight) ...[
+                      for (final side in [WorkoutSide.left, WorkoutSide.right]) ...[
+                        const SizedBox(height: 10),
+                        Text(side == WorkoutSide.left ? 'Lado izquierdo' : 'Lado derecho', style: AppTypography.labelMedium),
+                        if ((side == WorkoutSide.left ? leftSuggestion : rightSuggestion) case final sideSuggestion?)
+                          _ProgressionReferenceCard(
+                            suggestion: sideSuggestion, unit: settings.weightUnit,
+                            onApply: sideSuggestion.type == ProgressionType.increase && !completed ? () {
+                              final latest = ref.read(activeWorkoutSideSuggestionsProvider(side))[widget.workoutExercise.exerciseId];
+                              if (latest?.type != ProgressionType.increase || latest?.suggestedWeightKg != sideSuggestion.suggestedWeightKg) return;
+                              ref.read(activeWorkoutProvider.notifier).applyUnilateralReferenceLoad(widget.exIndex, widget.workoutExercise.instanceId, sideSuggestion.suggestedWeightKg, side: side);
+                            } : null,
+                          )
+                        else
+                          const Text('Sin registros detallados suficientes para recomendar carga.'),
+                      ],
+                    ],
+                    if (suggestion != null && (!unilateral || sharedWeight)) ...[
                       const SizedBox(height: 10),
                       _ProgressionReferenceCard(
                         suggestion: suggestion,
@@ -1612,6 +1645,11 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           final latest=ref.read(activeWorkoutSuggestionsProvider)[widget.workoutExercise.exerciseId];
                           if(latest==null||latest.type!=ProgressionType.increase||latest.suggestedWeightKg!=suggestion.suggestedWeightKg)return;
                           ref.read(activeWorkoutProvider.notifier).applyReferenceLoad(widget.exIndex,widget.workoutExercise.instanceId,latest.suggestedWeightKg);
+                        }:unilateral && commonIncrease && suggestion.type == ProgressionType.increase && suggestion.suggestedWeightKg == leftSuggestion?.suggestedWeightKg && !completed ? () {
+                          final left = ref.read(activeWorkoutSideSuggestionsProvider(WorkoutSide.left))[widget.workoutExercise.exerciseId];
+                          final right = ref.read(activeWorkoutSideSuggestionsProvider(WorkoutSide.right))[widget.workoutExercise.exerciseId];
+                          if (left == null || right == null || left.type != ProgressionType.increase || right.type != ProgressionType.increase || left.suggestedWeightKg != right.suggestedWeightKg || left.suggestedWeightKg != suggestion.suggestedWeightKg) return;
+                          ref.read(activeWorkoutProvider.notifier).applyUnilateralReferenceLoad(widget.exIndex, widget.workoutExercise.instanceId, left.suggestedWeightKg);
                         }:null,
                       ),
                     ],

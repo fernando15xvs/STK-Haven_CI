@@ -1,3 +1,4 @@
+import 'mobile_notification_permission.dart';
 import 'package:core/features/coach/application/coach_task_notification_service.dart';
 import 'package:core/domain/models/habit_task.dart';
 import 'package:core/features/habits/application/habit_schedule_service.dart';
@@ -45,7 +46,7 @@ class MobileCoachTaskNotificationService {
       sound: true,
     );
 
-    return androidGranted != false && iosGranted != false;
+    return androidGranted != false && iosGranted != false && await MobileNotificationPermission.isEnabled(_plugin);
   }
 
   static Future<bool> scheduleNextReminder(
@@ -56,6 +57,7 @@ class MobileCoachTaskNotificationService {
     if (kIsWeb || task.archived || !task.reminderEnabled) return false;
     await initialize();
     if (requestPermissionIfNeeded && !await requestPermission()) return false;
+    if (!await MobileNotificationPermission.isEnabled(_plugin)) return false;
 
     final now = DateTime.now();
     final searchFrom = from ?? now;

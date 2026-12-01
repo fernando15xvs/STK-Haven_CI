@@ -6,13 +6,67 @@ import 'package:core/features/faith/data/bible_public_domain_source.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:gym_tracker/platform/workout/mobile_workout_notification_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class PlatformSettingsPage extends ConsumerWidget {
+class PlatformSettingsPage extends ConsumerStatefulWidget {
   const PlatformSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlatformSettingsPage> createState() => _PlatformSettingsPageState();
+}
+
+class _PlatformSettingsPageState extends ConsumerState<PlatformSettingsPage> with WidgetsBindingObserver {
+  late Future<({String version, String motion, bool? notifications})> _diagnostics;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _diagnostics = _readDiagnostics();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _diagnostics = _readDiagnostics());
+    }
+  }
+
+  Future<({String version, String motion, bool? notifications})> _readDiagnostics() async {
+    String version = 'No disponible';
+    String motion = 'No se pudo comprobar';
+    bool? notifications;
+    try {
+      final data = await const MethodChannel('stk_haven/device_diagnostics').invokeMapMethod<String, String>('read');
+      final name = data?['version'];
+      final build = data?['build'];
+      if (name != null && name.isNotEmpty) version = build == null || build.isEmpty ? name : '$name ($build)';
+      motion = switch (data?['motion']) {
+        'authorized' => 'Permiso concedido',
+        'not_granted' => 'Permiso no concedido',
+        'not_required' => 'No requiere permiso en esta versión del sistema',
+        'restricted' => 'Restringido por el sistema',
+        'not_determined' => 'Todavía no solicitado',
+        'unavailable' => 'No disponible en este dispositivo',
+        _ => 'No se pudo comprobar',
+      };
+    } catch (_) {}
+    try {
+      notifications = await MobileWorkoutNotificationService.notificationPermissionStatus();
+    } catch (_) {}
+    return (version: version, motion: motion, notifications: notifications);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final tokens = AppUiTokens.of(context);
     final notifier = ref.read(settingsProvider.notifier);
@@ -54,9 +108,7 @@ class PlatformSettingsPage extends ConsumerWidget {
                 leading: const Icon(Icons.directions_walk_outlined),
                 title: const Text('Movimiento y pasos'),
                 subtitle: Text(
-                  kIsWeb
-                      ? 'El contador de pasos está disponible en la app móvil.'
-                      : 'STK Haven usa el contador nativo del dispositivo y actualiza el progreso automáticamente.',
+                  kIsWeb ? 'Disponible en Android y iOS.' : 'Permiso del sistema; no garantiza que el sensor esté registrando pasos.',
                 ),
               ),
               const Divider(height: 1),
@@ -67,6 +119,31 @@ class PlatformSettingsPage extends ConsumerWidget {
                 subtitle: Text(
                   'La app es local-first. Las copias y la sincronización se administran desde “Datos y sincronización”.',
                 ),
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.sectionGap),
+          ProfileSectionCard(
+            title: 'Diagnóstico del dispositivo',
+            children: [
+              FutureBuilder<({String version, String motion, bool? notifications})>(
+                future: _diagnostics,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+                  final data = snapshot.data;
+                  return Column(children: [
+                    ListTile(contentPadding: EdgeInsets.zero, title: const Text('Notificaciones del sistema'),
+                      subtitle: Text(data?.notifications == true ? 'Permiso concedido' : data?.notifications == false ? 'Permiso no concedido' : 'No se pudo comprobar')),
+                    const Divider(height: 1),
+                    ListTile(contentPadding: EdgeInsets.zero, title: const Text('Permiso de movimiento'), subtitle: Text(data?.motion ?? 'No se pudo comprobar')),
+                    const Divider(height: 1),
+                    ListTile(contentPadding: EdgeInsets.zero, title: const Text('Versión instalada'), subtitle: Text(data?.version ?? 'No disponible')),
+                  ]);
+                },
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() => _diagnostics = _readDiagnostics()),
+                icon: const Icon(Icons.refresh), label: const Text('Volver a comprobar'),
               ),
             ],
           ),

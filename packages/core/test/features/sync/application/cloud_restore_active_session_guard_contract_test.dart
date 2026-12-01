@@ -6,7 +6,7 @@ void main() {
     final source = File(
       'lib/features/sync/application/cloud_sync_provider.dart',
     ).readAsStringSync();
-    final method = source.split('Future<bool> restoreFromCloud() async {').last
+    final method = source.split('Future<bool> restoreFromCloud(').last
         .split('void _invalidateRestoredState()').first;
     expect(RegExp('activeWorkoutProvider').allMatches(method), hasLength(3));
     final downloading = method.indexOf('CloudSyncOperation.downloading');
@@ -36,9 +36,9 @@ void main() {
     ).readAsStringSync();
     final upload = source
         .split('Future<bool> uploadCurrentDevice() async {').last
-        .split('Future<bool> restoreFromCloud() async {').first;
+        .split('Future<bool> restoreFromCloud(').first;
     final restore = source
-        .split('Future<bool> restoreFromCloud() async {').last
+        .split('Future<bool> restoreFromCloud(').last
         .split('void _invalidateRestoredState()').first;
     expect(source, contains('previous?.userId != next.userId'));
     expect(source, contains('clearRemoteUpdatedAt: true'));

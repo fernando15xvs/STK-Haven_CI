@@ -1,3 +1,4 @@
+import 'mobile_notification_permission.dart';
 import 'package:core/core/services/personal_motivational_reminder_service.dart';
 import 'package:gym_tracker/platform/reminders/mobile_local_notification_timezone.dart';
 import 'package:core/features/profile/domain/personal_reminder_settings.dart';
@@ -54,7 +55,7 @@ class MobilePersonalMotivationalReminderService {
       badge: false,
       sound: true,
     );
-    return a != false && i != false;
+    return a != false && i != false && await MobileNotificationPermission.isEnabled(_plugin);
   }
 
   static const NotificationDetails _details = NotificationDetails(

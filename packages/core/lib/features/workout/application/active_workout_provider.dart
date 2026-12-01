@@ -594,6 +594,44 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     return true;
   }
 
+  /// Apply explicit per-side reference without changing recorded work or reps/RIR.
+  /// Shared-weight mode accepts a common value only (side == null).
+  bool applyUnilateralReferenceLoad(int exerciseIndex, String instanceId, double kg, {WorkoutSide? side}) {
+    final session = state.session;
+    if (session == null || exerciseIndex < 0 || exerciseIndex >= session.exercises.length || !kg.isFinite || kg <= 0) return false;
+    final current = session.exercises[exerciseIndex];
+    if (current.instanceId != instanceId || !current.unilateral) return false;
+    final shared = current.sameWeightForBothSides ?? ref.read(settingsProvider).unilateralSameWeightByDefault;
+    if (shared != (side == null)) return false;
+    var changed = false;
+    final sets = current.sets.map((set) {
+      if (set.completed || set.warmup || set.recordedOutcome != null) return set;
+      if (shared && (set.leftCompleted || set.rightCompleted)) return set;
+      if (side != null && set.completedForSide(side)) return set;
+      final left = side != WorkoutSide.right;
+      final right = side != WorkoutSide.left;
+      if ((!left || set.weightForSide(WorkoutSide.left) == kg) &&
+          (!right || set.weightForSide(WorkoutSide.right) == kg)) return set;
+      changed = true;
+      return set.copyWith(
+        weight: shared ? kg : null,
+        leftWeight: left ? kg : null,
+        leftReps: left ? set.repsForSide(WorkoutSide.left) : null,
+        leftRir: left ? set.rirForSide(WorkoutSide.left) : null,
+        rightWeight: right ? kg : null,
+        rightReps: right ? set.repsForSide(WorkoutSide.right) : null,
+        rightRir: right ? set.rirForSide(WorkoutSide.right) : null,
+      );
+    }).toList(growable: false);
+    if (!changed) return false;
+    _captureUndo();
+    final exercises = List<WorkoutExercise>.from(session.exercises);
+    exercises[exerciseIndex] = current.copyWith(sets: sets);
+    state = state.copyWith(session: _rebuildSession(exercises, session.currentRestEndsAt));
+    _persistDraft();
+    return true;
+  }
+
   void configureExerciseUnilateral(
     int exerciseIndex, {
     required bool unilateral,

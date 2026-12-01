@@ -1,3 +1,4 @@
+import 'mobile_notification_permission.dart';
 import 'package:core/core/services/hydration_reminder_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -44,7 +45,7 @@ class MobileHydrationReminderService {
       badge: false,
       sound: true,
     );
-    return androidGranted != false && iosGranted != false;
+    return androidGranted != false && iosGranted != false && await MobileNotificationPermission.isEnabled(_plugin);
   }
 
   static Future<void> cancel() async {
@@ -65,9 +66,8 @@ class MobileHydrationReminderService {
     await _plugin.cancel(id: _notificationId);
     if (!enabled) return true;
 
-    if (requestPermissionIfNeeded && !await requestPermission()) {
-      return false;
-    }
+    if (requestPermissionIfNeeded && !await requestPermission()) return false;
+    if (!await MobileNotificationPermission.isEnabled(_plugin)) return false;
 
     final now = tz.TZDateTime.now(tz.local);
     var scheduled = tz.TZDateTime(

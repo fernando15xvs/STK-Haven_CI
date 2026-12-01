@@ -28,7 +28,14 @@ final activeWorkoutExerciseMemoryProvider =
 });
 
 final activeWorkoutSuggestionsProvider =
-    Provider<Map<String, ProgressionSuggestion>>((ref) {
+    Provider<Map<String, ProgressionSuggestion>>((ref) => _analyzeActiveWorkout(ref));
+
+final activeWorkoutSideSuggestionsProvider =
+    Provider.family<Map<String, ProgressionSuggestion>, WorkoutSide>(
+      (ref, side) => _analyzeActiveWorkout(ref, side: side),
+    );
+
+Map<String, ProgressionSuggestion> _analyzeActiveWorkout(Ref ref, {WorkoutSide? side}) {
   final session = ref.watch(activeWorkoutProvider.select((s) => s.session));
   if (session == null || session.routineId == null) return {};
 
@@ -63,18 +70,16 @@ final activeWorkoutSuggestionsProvider =
       sourceTarget: sourceTarget,
     );
     final latestSet = entry.latestRepresentativeSet;
-
+    final source = side == null ? entry.session : projectUnilateralPerformance(entry.session, target.exerciseId, side);
+    if (source == null) continue;
+    final recent = _sessionsForExercise(historyIndex, target.exerciseId, excludeSessionId: entry.session.id);
     final analyzed = ProgressionEngine.analyze(
-      session: entry.session,
+      session: source,
       routineTargets: [target],
       isRirEnabled: settings.isRirEnabled,
       defaultIncrementKg: settings.defaultIncrement,
       exerciseIncrementsKg: settings.exerciseIncrementsKg,
-      recentSessions: _sessionsForExercise(
-        historyIndex,
-        target.exerciseId,
-        excludeSessionId: entry.session.id,
-      ),
+      recentSessions: side == null ? recent : recent.map((s) => projectUnilateralPerformance(s, target.exerciseId, side)).whereType<WorkoutSession>(),
       readiness: session.exercises.where((e) => e.exerciseId == target.exerciseId)
           .any((e) => AdaptiveRecovery.highEffort(e.sets)) ||
           (snapshot?.cautions(target.exerciseId) ?? false)
@@ -86,9 +91,9 @@ final activeWorkoutSuggestionsProvider =
       sourcePerformedAt: entry.performedAt,
       sourceRepsMin: sourceTarget?.targetRepsMin,
       sourceRepsMax: sourceTarget?.targetRepsMax,
-      sourceLastWeightKg: latestSet?.performanceWeight,
-      sourceLastReps: latestSet?.performanceReps,
-      sourceLastRir: latestSet?.performanceRir,
+      sourceLastWeightKg: side == null ? latestSet?.performanceWeight : null,
+      sourceLastReps: side == null ? latestSet?.performanceReps : null,
+      sourceLastRir: side == null ? latestSet?.performanceRir : null,
       differentContext: differentContext,
     );
 
@@ -100,7 +105,26 @@ final activeWorkoutSuggestionsProvider =
   }
 
   return result;
-});
+}
+
+/// Project only genuinely recorded side evidence into the existing engine.
+/// Never treat legacy shared records, skipped sets or an unrecorded side as completed evidence.
+WorkoutSession? projectUnilateralPerformance(WorkoutSession session, String exerciseId, WorkoutSide side) {
+  final exercises = session.exercises.where((e) => e.exerciseId == exerciseId && e.unilateral).map((e) {
+    final sets = e.sets.map((set) {
+      final detailed = side == WorkoutSide.left ? set.leftWeight != null && set.leftReps != null : set.rightWeight != null && set.rightReps != null;
+      return WorkoutSet(
+        weight: set.weightForSide(side), reps: set.repsForSide(side), rir: set.rirForSide(side),
+        completed: detailed && set.completedForSide(side) && set.recordedOutcome == null,
+        setType: set.setType, restSeconds: set.restSeconds, recordedOutcome: set.recordedOutcome,
+      );
+    }).toList(growable: false);
+    return e.copyWith(unilateral: false, sets: sets);
+  }).toList(growable: false);
+  if (exercises.isEmpty || !exercises.any((e) => e.sets.any((s) => s.completed && !s.warmup))) return null;
+  return WorkoutSession(id: session.id, routineId: session.routineId, routineNameSnapshot: session.routineNameSnapshot,
+    startedAt: session.startedAt, finishedAt: session.finishedAt, durationSeconds: session.durationSeconds, exercises: exercises);
+}
 
 /// Compatibility provider used by the existing mobile/web ANTERIOR column.
 /// It contains the latest completed occurrence of each exercise globally, but

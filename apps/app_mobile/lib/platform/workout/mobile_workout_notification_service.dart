@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:gym_tracker/platform/reminders/mobile_local_notification_timezone.dart';
+import 'package:gym_tracker/platform/reminders/mobile_notification_permission.dart';
 import 'package:core/core/services/workout_notification_service.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -78,6 +79,7 @@ class MobileWorkoutNotificationService {
   }
 
   static const int _workoutReminderNotificationId = 1001;
+  static const int _weeklyWorkoutReminderBaseId = 28100;
   static const int _unfinishedWorkoutFirstId = 1041;
   static const int _unfinishedWorkoutFollowUpId = 1042;
   static Future<void> _unfinishedQueue = Future<void>.value();
@@ -317,30 +319,27 @@ class MobileWorkoutNotificationService {
     );
   }
 
+  /// Read OS authorization without prompting. Unknown/unavailable is null.
+  static Future<bool?> notificationPermissionStatus() async {
+    if (kIsWeb) return null;
+    await initialize();
+    return MobileNotificationPermission.status(_notificationsPlugin);
+  }
+
   static Future<bool> scheduleDailyWorkoutReminder({
     required int hour,
     required int minute,
     bool requestPermission = true,
+    int daysMask = 127,
   }) async {
-    if (kIsWeb) return false;
+    if (kIsWeb || daysMask < 1 || daysMask > 127) return false;
     await initialize();
     if (requestPermission && !await requestNotificationPermission()) return false;
+    if (await notificationPermissionStatus() != true) return false;
 
     final safeHour = hour.clamp(0, 23).toInt();
     final safeMinute = minute.clamp(0, 59).toInt();
     final now = tz.TZDateTime.now(tz.local);
-    var scheduled = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      safeHour,
-      safeMinute,
-    );
-    if (!scheduled.isAfter(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-
     const androidDetails = AndroidNotificationDetails(
       'workout_reminder_channel',
       'Recordatorios de entrenamiento',
@@ -355,18 +354,51 @@ class MobileWorkoutNotificationService {
       presentAlert: true,
     );
 
-    await _notificationsPlugin.zonedSchedule(
-      id: _workoutReminderNotificationId,
-      title: 'STK Haven',
-      body: 'Tu entrenamiento de hoy te está esperando.',
-      scheduledDate: scheduled,
-      notificationDetails: const NotificationDetails(
-        android: androidDetails,
-        iOS: iosDetails,
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final pending = await _notificationsPlugin.pendingNotificationRequests();
+      final otherCount = pending.where((item) => item.id != _workoutReminderNotificationId &&
+          !(item.id > _weeklyWorkoutReminderBaseId && item.id <= _weeklyWorkoutReminderBaseId + 7)).length;
+      final count = daysMask == 127 ? 1 : List.generate(7, (i) => i).where((i) => (daysMask & (1 << i)) != 0).length;
+      if (otherCount + count > 60) throw StateError('No hay espacio para programar más recordatorios.');
+    }
+    await cancelDailyWorkoutReminder();
+    try {
+      if (daysMask == 127) {
+        var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day, safeHour, safeMinute);
+        if (!scheduled.isAfter(now)) {
+          scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day + 1, safeHour, safeMinute);
+        }
+        await _notificationsPlugin.zonedSchedule(
+          id: _workoutReminderNotificationId, title: 'STK Haven',
+          body: 'Tu entrenamiento de hoy te está esperando.',
+          scheduledDate: scheduled,
+          notificationDetails: const NotificationDetails(android: androidDetails, iOS: iosDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: DateTimeComponents.time,
+        );
+      } else {
+        for (var day = DateTime.monday; day <= DateTime.sunday; day++) {
+          if ((daysMask & (1 << (day - 1))) == 0) continue;
+          var offset = (day - now.weekday + 7) % 7;
+          var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day + offset, safeHour, safeMinute);
+          if (!scheduled.isAfter(now)) {
+            offset += 7;
+            scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day + offset, safeHour, safeMinute);
+          }
+          await _notificationsPlugin.zonedSchedule(
+            id: _weeklyWorkoutReminderBaseId + day, title: 'STK Haven',
+            body: 'Tu entrenamiento de hoy te está esperando.',
+            scheduledDate: scheduled,
+            notificationDetails: const NotificationDetails(android: androidDetails, iOS: iosDetails),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+        }
+      }
+    } catch (_) {
+      await cancelDailyWorkoutReminder();
+      rethrow;
+    }
     return true;
   }
 
@@ -434,13 +466,16 @@ class MobileWorkoutNotificationService {
     if (kIsWeb) return;
     await initialize();
     await _notificationsPlugin.cancel(id: _workoutReminderNotificationId);
+    for (var day = DateTime.monday; day <= DateTime.sunday; day++) {
+      await _notificationsPlugin.cancel(id: _weeklyWorkoutReminderBaseId + day);
+    }
   }
 }
 
  
 /// Mobile backend wired before runApp. This shares the same static queues and
 /// native IDs with other Mobile callers, preventing schedule/cancel races.
-class MobileWorkoutNotificationBackend implements WorkoutNotificationBackend {
+class MobileWorkoutNotificationBackend implements WorkoutNotificationBackend, WeeklyWorkoutNotificationBackend {
   const MobileWorkoutNotificationBackend();
 
   @override
@@ -467,6 +502,10 @@ class MobileWorkoutNotificationBackend implements WorkoutNotificationBackend {
   }) => MobileWorkoutNotificationService.scheduleDailyWorkoutReminder(
     hour: hour, minute: minute, requestPermission: requestPermission,
   );
+
+  @override
+  Future<bool> scheduleWeeklyWorkoutReminder({required int hour, required int minute, required int daysMask}) =>
+      MobileWorkoutNotificationService.scheduleDailyWorkoutReminder(hour: hour, minute: minute, daysMask: daysMask);
 
   @override
   Future<void> scheduleUnfinishedWorkoutReminder({

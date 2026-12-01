@@ -16,6 +16,11 @@ abstract interface class WorkoutNotificationBackend {
   Future<void> cancelDailyWorkoutReminder();
 }
 
+/// Optional capability, preserving existing/test backends.
+abstract interface class WeeklyWorkoutNotificationBackend {
+  Future<bool> scheduleWeeklyWorkoutReminder({required int hour, required int minute, required int daysMask});
+}
+
 class _NoOpWorkoutNotificationBackend implements WorkoutNotificationBackend {
   const _NoOpWorkoutNotificationBackend();
 
@@ -66,6 +71,17 @@ class WorkoutNotificationService {
     required int hour, required int minute, bool requestPermission = true,
   }) => _backend.scheduleDailyWorkoutReminder(
     hour: hour, minute: minute, requestPermission: requestPermission);
+  static Future<bool> scheduleWeeklyWorkoutReminder({
+    required int hour, required int minute, required int daysMask,
+  }) async {
+    if (daysMask < 1 || daysMask > 127) return false;
+    final backend = _backend;
+    if (backend is WeeklyWorkoutNotificationBackend) {
+      return (backend as WeeklyWorkoutNotificationBackend).scheduleWeeklyWorkoutReminder(hour: hour, minute: minute, daysMask: daysMask);
+    }
+    if (daysMask != 127) return false;
+    return backend.scheduleDailyWorkoutReminder(hour: hour, minute: minute);
+  }
   static Future<void> scheduleUnfinishedWorkoutReminder({
     required DateTime lastActivityAt, required String workoutName,
   }) => _backend.scheduleUnfinishedWorkoutReminder(

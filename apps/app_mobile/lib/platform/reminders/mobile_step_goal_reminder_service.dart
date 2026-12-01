@@ -1,3 +1,4 @@
+import 'mobile_notification_permission.dart';
 import 'package:core/core/services/step_goal_reminder_service.dart';
 import 'package:core/domain/models/step_goal_preferences.dart';
 import 'package:flutter/foundation.dart';
@@ -47,7 +48,7 @@ class MobileStepGoalReminderService {
       badge: false,
       sound: true,
     );
-    return androidGranted != false && iosGranted != false;
+    return androidGranted != false && iosGranted != false && await MobileNotificationPermission.isEnabled(_plugin);
   }
 
   static Future<void> cancel() async {
@@ -70,9 +71,8 @@ class MobileStepGoalReminderService {
 
     if (!preferences.reminderEnabled) return true;
 
-    if (requestPermissionIfNeeded && !await requestPermission()) {
-      return false;
-    }
+    if (requestPermissionIfNeeded && !await requestPermission()) return false;
+    if (!await MobileNotificationPermission.isEnabled(_plugin)) return false;
 
     if (currentSteps >= preferences.targetSteps) {
       return true;

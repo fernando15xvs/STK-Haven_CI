@@ -1,3 +1,4 @@
+import 'mobile_notification_permission.dart';
 import 'package:core/features/habits/application/habit_task_notification_service.dart';
 import 'package:core/features/habits/application/focus_timer_notification_service.dart';
 import 'package:core/domain/models/habit_task.dart';
@@ -43,7 +44,7 @@ class MobileHabitTaskNotificationService {
       badge: true,
       sound: true,
     );
-    return androidGranted != false && iosGranted != false;
+    return androidGranted != false && iosGranted != false && await MobileNotificationPermission.isEnabled(_plugin);
   }
 
   static Future<bool> scheduleNext(
@@ -54,6 +55,7 @@ class MobileHabitTaskNotificationService {
     if (kIsWeb || task.archived || !task.reminderEnabled) return false;
     await initialize();
     if (requestPermissionIfNeeded && !await requestPermission()) return false;
+    if (!await MobileNotificationPermission.isEnabled(_plugin)) return false;
 
     await cancel(task.id);
     final dueDates = HabitScheduleService.dueDates(

@@ -11,13 +11,15 @@ class MobileBackupFileService {
     final file = File('${tempDir.path}/stk_haven_backup.json');
     await file.writeAsString(jsonContent);
 
-    await SharePlus.instance.share(
+    final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path)],
         text: 'Backup de STK Haven',
       ),
     );
-    await BackupActivityService.markLocalExported();
+    if (result.status == ShareResultStatus.success) {
+      await BackupActivityService.markLocalExported();
+    }
   }
 
   Future<String?> pickBackupFile() async {
