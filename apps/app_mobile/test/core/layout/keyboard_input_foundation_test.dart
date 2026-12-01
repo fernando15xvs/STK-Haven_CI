@@ -148,52 +148,56 @@ void main(){
 
   testWidgets('global iOS dock works for ordinary forms and suppresses local duplicate', (tester) async {
     final semantics=tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    final first=FocusNode(), last=FocusNode();
-    final ctrl=TextEditingController(text:'120');
-    addTearDown(first.dispose);
-    addTearDown(last.dispose);
-    addTearDown(ctrl.dispose);
-    tester.view.devicePixelRatio=1;
-    tester.view.physicalSize=const Size(390,844);
-    tester.view.viewInsets=const FakeViewPadding(bottom:300);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetViewInsets);
-    await tester.pumpWidget(MaterialApp(theme:ThemeData(platform:TargetPlatform.iOS),
-      builder:(context,child)=>GlobalKeyboardDock(child:child!),
-      home:Scaffold(body:Column(children:[
-        TextField(controller:ctrl,focusNode:first),
-        TextField(focusNode:last),
-        KeyboardFieldNavigation(fields:[first,last],keyboardVisible:true),
-      ]))));
-    first.requestFocus();
-    await tester.pumpAndSettle();
-    ctrl.selection=const TextSelection.collapsed(offset:2);
-    expect(find.text('Listo'),findsOneWidget);
-    expect(tester.getRect(find.text('Listo')).bottom,lessThanOrEqualTo(544));
-    expect(ctrl.selection.isCollapsed,isTrue);
-    expect(tester.takeException(),isNull);
-    expect(find.bySemanticsLabel('Campo siguiente'),findsOneWidget);
-    final next=find.byKey(const ValueKey('keyboard_next'));
-    final previous=find.byKey(const ValueKey('keyboard_previous'));
-    expect(tester.widget<IconButton>(previous).onPressed,isNull);
-    expect(tester.widget<IconButton>(next).onPressed,isNotNull);
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    expect(last.hasFocus,isTrue);
-    expect(tester.widget<IconButton>(next).onPressed,isNull);
-    await tester.tap(previous);
-    await tester.pumpAndSettle();
-    expect(first.hasFocus,isTrue);
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    expect(last.hasFocus,isTrue);
-    await tester.tap(find.text('Listo'));
-    await tester.pumpAndSettle();
-    expect(last.hasFocus,isFalse);
-    expect(find.text('Listo'),findsNothing);
-    expect(tester.takeException(),isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
+    // Flutter checks semantics handles before package:test tearDown runs.
+    try {
+      final first=FocusNode(), last=FocusNode();
+      final ctrl=TextEditingController(text:'120');
+      addTearDown(first.dispose);
+      addTearDown(last.dispose);
+      addTearDown(ctrl.dispose);
+      tester.view.devicePixelRatio=1;
+      tester.view.physicalSize=const Size(390,844);
+      tester.view.viewInsets=const FakeViewPadding(bottom:300);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(platform:TargetPlatform.iOS),
+        builder:(context,child)=>GlobalKeyboardDock(child:child!),
+        home:Scaffold(body:Column(children:[
+          TextField(controller:ctrl,focusNode:first),
+          TextField(focusNode:last),
+          KeyboardFieldNavigation(fields:[first,last],keyboardVisible:true),
+        ]))));
+      first.requestFocus();
+      await tester.pumpAndSettle();
+      ctrl.selection=const TextSelection.collapsed(offset:2);
+      expect(find.text('Listo'),findsOneWidget);
+      expect(tester.getRect(find.text('Listo')).bottom,lessThanOrEqualTo(544));
+      expect(ctrl.selection.isCollapsed,isTrue);
+      expect(tester.takeException(),isNull);
+      expect(find.bySemanticsLabel('Campo siguiente'),findsOneWidget);
+      final next=find.byKey(const ValueKey('keyboard_next'));
+      final previous=find.byKey(const ValueKey('keyboard_previous'));
+      expect(tester.widget<IconButton>(previous).onPressed,isNull);
+      expect(tester.widget<IconButton>(next).onPressed,isNotNull);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(last.hasFocus,isTrue);
+      expect(tester.widget<IconButton>(next).onPressed,isNull);
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(first.hasFocus,isTrue);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(last.hasFocus,isTrue);
+      await tester.tap(find.text('Listo'));
+      await tester.pumpAndSettle();
+      expect(last.hasFocus,isFalse);
+      expect(find.text('Listo'),findsNothing);
+      expect(tester.takeException(),isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      semantics.dispose();
+    }
   });
 }
