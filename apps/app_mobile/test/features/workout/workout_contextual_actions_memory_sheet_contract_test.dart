@@ -69,7 +69,10 @@ void main() {
         src.indexOf('class _UnilateralSideRow'));
     expect(row, contains("'Completar serie'"));
     expect(row, contains("tooltip: 'Acciones de la serie'"));
-    expect(row, contains('if (MediaQuery.sizeOf(context).width < 460'));
+    expect(row, contains('if (!_inlineSetHistory(context) &&'));
+    expect(row, contains('if (_inlineSetHistory(context))'));
+    expect(row, contains('_previousCell(context,prevText)'));
+    expect(src, contains('width >= 375'));
     expect(row, contains("label: 'Eliminar serie'"));
     expect(row, isNot(contains("Text('Acciones')")));
     expect(src, contains('showRirColumn: settings.isRirEnabled'));

@@ -45,6 +45,20 @@ class KeyboardFieldNavigation extends StatelessWidget {
   static List<FocusNode> available(List<FocusNode> fields) => fields.where((node) =>
     node.context != null && node.canRequestFocus && !node.skipTraversal).toList();
 
+  // The global dock sits beside the Navigator, not inside its Overlay.
+  // A semantic button remains accessible there without a Tooltip portal.
+  static Widget _arrow(BuildContext context, String label, IconData icon,
+      VoidCallback? onPressed, String id) {
+    final hasOverlay = Overlay.maybeOf(context) != null;
+    final button = IconButton(
+      key: ValueKey(id),
+      tooltip: hasOverlay ? label : null,
+      icon: Icon(icon, semanticLabel: hasOverlay ? null : label),
+      onPressed: onPressed,
+    );
+    return button;
+  }
+
   static void next(FocusNode current,List<FocusNode> fields) {
     final nodes=available(fields);
     final index=nodes.indexOf(current);
@@ -70,10 +84,10 @@ class KeyboardFieldNavigation extends StatelessWidget {
         return Material(
           color: AppColors.of(context).surface,
           child: TextFieldTapRegion(child: ExcludeFocus(child: Row(children: [
-            IconButton(tooltip: 'Campo anterior', icon: const Icon(Icons.chevron_left),
-              onPressed: index == 0 ? null : active[index - 1].requestFocus),
-            IconButton(tooltip: 'Campo siguiente', icon: const Icon(Icons.chevron_right),
-              onPressed: index + 1 == active.length ? null : active[index + 1].requestFocus),
+            _arrow(context, 'Campo anterior', Icons.chevron_left,
+              index == 0 ? null : active[index - 1].requestFocus, 'keyboard_previous'),
+            _arrow(context, 'Campo siguiente', Icons.chevron_right,
+              index + 1 == active.length ? null : active[index + 1].requestFocus, 'keyboard_next'),
             const Spacer(),
             TextButton(onPressed: MobileKeyboard.dismiss, child: const Text('Listo')),
           ]))),

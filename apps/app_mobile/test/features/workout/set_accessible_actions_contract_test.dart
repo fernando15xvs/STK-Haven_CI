@@ -9,7 +9,7 @@ void main() {
     expect(source, contains("tooltip: 'Acciones de la serie'"));
     expect(source, contains("value: 'delete'"));
     final rowStart = source.indexOf("tooltip: 'Acciones de la serie'");
-    final rowEnd = source.indexOf('if (MediaQuery.sizeOf(context).width < 460', rowStart);
+    final rowEnd = source.indexOf('Widget _unilateralRow(', rowStart);
     expect(rowStart, greaterThanOrEqualTo(0));
     expect(rowEnd, greaterThan(rowStart));
     final menu = source.substring(rowStart, rowEnd);
@@ -20,6 +20,9 @@ void main() {
       r"if \(outcome == 'delete'\)\s*\{\s*_confirmRemoveSet\(\);",
     )));
     expect(menu, contains('BoxConstraints(minWidth: 44, minHeight: 44)'));
+    // Both kinds of set still use the shared action menu.
+    expect(source, contains('_outcomeMenu(set.completed)'));
+    expect(source, contains('_outcomeMenu(done)'));
     final label = File('lib/core/theme/components/app_menu_label.dart').readAsStringSync();
     expect(label, contains('semanticsLabel: label'));
     expect(label, contains('destructive ? colors.error'));

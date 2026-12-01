@@ -147,6 +147,8 @@ void main(){
   });
 
   testWidgets('global iOS dock works for ordinary forms and suppresses local duplicate', (tester) async {
+    final semantics=tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     final first=FocusNode(), last=FocusNode();
     final ctrl=TextEditingController(text:'120');
     addTearDown(first.dispose);
@@ -171,7 +173,20 @@ void main(){
     expect(find.text('Listo'),findsOneWidget);
     expect(tester.getRect(find.text('Listo')).bottom,lessThanOrEqualTo(544));
     expect(ctrl.selection.isCollapsed,isTrue);
-    await tester.tap(find.byTooltip('Campo siguiente'));
+    expect(tester.takeException(),isNull);
+    expect(find.bySemanticsLabel('Campo siguiente'),findsOneWidget);
+    final next=find.byKey(const ValueKey('keyboard_next'));
+    final previous=find.byKey(const ValueKey('keyboard_previous'));
+    expect(tester.widget<IconButton>(previous).onPressed,isNull);
+    expect(tester.widget<IconButton>(next).onPressed,isNotNull);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(last.hasFocus,isTrue);
+    expect(tester.widget<IconButton>(next).onPressed,isNull);
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(first.hasFocus,isTrue);
+    await tester.tap(next);
     await tester.pumpAndSettle();
     expect(last.hasFocus,isTrue);
     await tester.tap(find.text('Listo'));
