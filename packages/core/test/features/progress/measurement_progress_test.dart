@@ -93,4 +93,14 @@ void main() {
     expect(trend.points.single.value,175);
     expect(trend.canCompare,isFalse);
   });
+
+  test('future dates never anchor reminder even with valid measurements',(){
+    final clock=DateTime(2026,11,30,12);
+    final old=BodyMeasurement(id:'old',date:DateTime(2026,10,31),heightCm:175);
+    final future=BodyMeasurement(id:'future',date:DateTime(2099,1,31),heightCm:180);
+    const settings=MeasurementReminderSettings(months:2,hour:18,minute:30);
+    expect(settings.dueDate([future],asOf:clock),isNull);
+    expect(settings.dueDate([old,future],asOf:clock),DateTime(2026,12,31,18,30));
+    expect(settings.dueDate([future,old],asOf:clock),DateTime(2026,12,31,18,30));
+  });
 }

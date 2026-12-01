@@ -32,7 +32,13 @@ void main() {
     expect(find.text('+8,0 cm'), findsWidgets);
     expect(find.byKey(const Key('measurement_detail_chart')), findsOneWidget);
     expect(find.byKey(const Key('measurement_chart_selected_record')), findsOneWidget);
-    expect(find.text('Registros recientes'), findsOneWidget);
+    final recent=find.text('Registros recientes');
+    await tester.scrollUntilVisible(recent,180,scrollable:find.byType(Scrollable).first);
+    await tester.ensureVisible(recent);
+    await tester.pumpAndSettle();
+    expect(recent.hitTestable(),findsOneWidget);
+    expect(find.text('118,0 cm'),findsWidgets);
+    expect(find.text('110,0 cm'),findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

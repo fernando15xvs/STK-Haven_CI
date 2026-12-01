@@ -25,8 +25,8 @@ class MeasurementReminderSettings {
         hour: ((json['hour'] as num?)?.toInt() ?? 9).clamp(0, 23).toInt(),
         minute: ((json['minute'] as num?)?.toInt() ?? 0).clamp(0, 59).toInt(),
       );
-  DateTime? dueDate(List<BodyMeasurement> measurements) {
-    final now=DateTime.now();
+  DateTime? dueDate(List<BodyMeasurement> measurements, {DateTime? asOf}) {
+    final now=asOf??DateTime.now();
     final eligible=measurements.where((m)=>!m.date.isAfter(now)).toList();
     if (eligible.isEmpty) return null;
     final latest = eligible.reduce(

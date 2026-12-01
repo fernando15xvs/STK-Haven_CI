@@ -63,15 +63,29 @@ void main() {
     messenger.setMockMethodCallHandler(timezone, null);
   });
 
+  // Use an actual past observation and a future reminder date, independently
+  // of the year or day when CI runs. Two calendar months from the previous
+  // month's end always fall after today.
+  final today = DateTime.now();
+  final lastMonthEnd = DateTime(today.year,today.month,0);
   final measurements = [
-    BodyMeasurement(id: 'latest', date: DateTime(2099, 1, 31), leftArmCm: 30),
+    BodyMeasurement(id:'latest',date:lastMonthEnd,leftArmCm:30),
   ];
+  final targetMonthEnd=DateTime(lastMonthEnd.year,lastMonthEnd.month+3,0);
+  final dueDay=lastMonthEnd.day>targetMonthEnd.day?targetMonthEnd.day:lastMonthEnd.day;
+  final expectedDue=DateTime(lastMonthEnd.year,lastMonthEnd.month+2,dueDay,18,30);
+  final newDate=DateTime(today.year,today.month,1).subtract(const Duration(days:1));
+  final newMeasurement=DateTime(today.year,today.month,1);
+  // At midnight or on the first day, the first of the month is still valid.
+  // The prior observation is strictly earlier.
+  final expectedShiftMonth=DateTime(newMeasurement.year,newMeasurement.month+3,1,9);
+  String localIso(DateTime date)=>date.toIso8601String().split('.').first;
   test('schedules calendar date and only replaces own notification', () async {
     pending[1310] = {'id': 1310};
     await MobileMeasurementReminderService.configure(
       const MeasurementReminderSettings(
         enabled: true,
-        months: 1,
+        months: 2,
         hour: 18,
         minute: 30,
       ),
@@ -80,7 +94,7 @@ void main() {
     expect(pending.keys.toSet(), {1310, 1601});
     expect(
       scheduled.single['scheduledDateTime'],
-      contains('2099-02-28T18:30:00'),
+      contains(localIso(expectedDue)),
     );
     expect(scheduled.single['timeZoneName'], 'America/Lima');
     expect((await MobileMeasurementReminderService.read()).enabled, true);
@@ -128,16 +142,31 @@ void main() {
         measurements,
       );
       await MobileMeasurementReminderService.synchronize([
-        BodyMeasurement(id: 'new', date: DateTime(2099, 2, 10)),
+        BodyMeasurement(id:'previous',date:newDate),
+        BodyMeasurement(id: 'new', date: newMeasurement),
       ]);
       expect(
         scheduled.last['scheduledDateTime'],
-        contains('2099-05-10T09:00:00'),
+        contains(localIso(expectedShiftMonth)),
       );
       await MobileMeasurementReminderService.synchronize([]);
       expect(pending, isEmpty);
     },
   );
+  test('future records cannot create or postpone a reminder', () async {
+    final future=BodyMeasurement(id:'future',date:today.add(const Duration(days:365)),leftArmCm:50);
+    pending[1310]={'id':1310};
+    await MobileMeasurementReminderService.configure(
+      const MeasurementReminderSettings(enabled:true,months:2,hour:18,minute:30),
+      [future],
+    );
+    expect(pending.keys.toSet(),{1310});
+    expect(scheduled,isEmpty);
+    expect((await MobileMeasurementReminderService.read()).enabled,isTrue);
+    await MobileMeasurementReminderService.synchronize([...measurements,future]);
+    expect(pending.keys.toSet(),{1310,1601});
+    expect(scheduled.single['scheduledDateTime'],contains(localIso(expectedDue)));
+  });
   test(
     'overdue reminder is scheduled once, not resent on every startup',
     () async {
