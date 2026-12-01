@@ -67,6 +67,11 @@ class _Recovery extends RecoveryNotifier {
   RecoveryCheckIn? build() => null;
 }
 
+class _EmptyRoutines extends RoutineListNotifier {
+  @override
+  List<Routine> build() => const [];
+}
+
 class _Routines extends RoutineListNotifier {
   @override
   List<Routine> build() => _routines;
@@ -140,6 +145,7 @@ Future<void> _pumpTrain(
   double scale = 1,
   Brightness brightness = Brightness.dark,
   bool active = false,
+  bool empty = false,
   bool hasProgram = true,
   bool completed = false,
   bool rest = false,
@@ -157,7 +163,7 @@ Future<void> _pumpTrain(
     ProviderScope(
       overrides: [
         if(clock!=null) trainingDayClockProvider.overrideWith((ref)=>clock),
-        routineListProvider.overrideWith(_Routines.new),
+        routineListProvider.overrideWith(empty ? _EmptyRoutines.new : _Routines.new),
         exerciseListProvider.overrideWith(_Exercises.new),
         userExperienceProfileProvider.overrideWith(_Profile.new),
         sleepDiaryProvider.overrideWith(_Sleep.new),
@@ -202,6 +208,26 @@ Future<void> _pumpTrain(
 
 void main() {
   setUpAll(() async => initializeDateFormatting('es'));
+
+  testWidgets('new independent user sees one clear entry and can create a program without routines',(tester) async {
+    await _pumpTrain(tester,empty:true,hasProgram:false);
+    expect(find.text('Tu entrenamiento empieza aquí'),findsOneWidget);
+    expect(find.text('Crear una rutina'),findsOneWidget);
+    expect(find.text('Explorar plantillas'),findsOneWidget);
+    expect(find.byKey(const ValueKey('train_compact_program')),findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton,'Crear programa'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 de 3 · General'),findsOneWidget);
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Crear rutina nueva'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Continuar')).onPressed,isNull);
+    await tester.tap(find.text('Crear rutina nueva'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva Rutina'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('absence today keeps pending routine and supports next-week scenarios',(tester) async {
     await _pumpTrain(tester,clock:DateTime(2026,11,26,9));

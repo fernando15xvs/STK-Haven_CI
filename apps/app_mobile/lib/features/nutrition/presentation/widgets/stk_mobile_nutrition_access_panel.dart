@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:core/features/nutrition/application/nutrition_access_state.dart';
@@ -145,11 +146,7 @@ class StkMobileNutritionAccessPanel extends StatelessWidget {
               IconButton(
                 key: const ValueKey('stk_nutrition_access_info'),
                 tooltip: 'Información sobre tu plan',
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  showDragHandle: true,
-                  isScrollControlled: true,
-                  builder: (sheetContext) => SafeArea(
+                onPressed: () => BottomActionSheet.open<void>(context: context, showClose: true, builder: (sheetContext) => SafeArea(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(22, 10, 22, 26),
                       child: Column(

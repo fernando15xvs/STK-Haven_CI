@@ -7,7 +7,7 @@ void main() {
       'lib/features/routines/presentation/pages/create_routine_page.dart',
     ).readAsStringSync();
     final source = File(
-      'lib/features/routines/presentation/widgets/routine_weekday_selector.dart',
+      'lib/core/theme/components/app_weekday_selector.dart',
     ).readAsStringSync();
     expect(editor, contains('RoutineWeekdaySelector('));
     expect(source, contains('LayoutBuilder('));

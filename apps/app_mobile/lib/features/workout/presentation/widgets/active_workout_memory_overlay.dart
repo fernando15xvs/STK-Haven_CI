@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
@@ -49,13 +50,7 @@ class _ActiveWorkoutMemoryOverlayState
   /// A modal sheet keeps memory tools reachable without a floating panel
   /// covering the rest countdown, set inputs or the Finish action.
   Future<void> _openCompactMemory(String requestedInstanceId) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheetContext) => StatefulBuilder(
+    await BottomActionSheet.open<void>(context: context, builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, refreshSheet) => Consumer(
           builder: (sheetContext, sheetRef, _) {
             final session = sheetRef.watch(

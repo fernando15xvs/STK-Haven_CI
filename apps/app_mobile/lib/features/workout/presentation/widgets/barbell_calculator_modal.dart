@@ -20,12 +20,7 @@ class BarbellCalculatorModal extends ConsumerStatefulWidget {
     double? initialTargetWeight,
     String? contextLabel,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
+    return BottomActionSheet.open(context: context, backgroundColor: Colors.transparent, builder: (sheetContext) {
         final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
         final available = MediaQuery.sizeOf(sheetContext).height - keyboard;
         return BottomActionSheet.adapt(sheetContext,

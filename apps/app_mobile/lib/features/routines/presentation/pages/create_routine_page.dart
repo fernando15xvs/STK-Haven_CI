@@ -23,7 +23,9 @@ import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekd
 class CreateRoutinePage extends ConsumerStatefulWidget {
   final Routine? editingRoutine;
 
-  const CreateRoutinePage({super.key, this.editingRoutine});
+  /// Returns a validated Routine to a parent draft without writing it.
+  final bool draftOnly;
+  const CreateRoutinePage({super.key, this.editingRoutine, this.draftOnly = false});
 
   @override
   ConsumerState<CreateRoutinePage> createState() => _CreateRoutinePageState();
@@ -173,17 +175,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       });
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
+    await BottomActionSheet.open<void>(context: context, builder: (ctx) => StatefulBuilder(
         builder: (ctx, setBottomState) {
           void markDirty(VoidCallback update) {
             setBottomState(() {
@@ -639,15 +631,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
 
     var firstIndex = 0;
     var secondIndex = 1;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
+    await BottomActionSheet.open<void>(context: context, showClose: true, builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final groups = RoutineSupersetCoordinator.groups(_selectedExercises);
           return SingleChildScrollView(
@@ -883,6 +867,11 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       ),
       createdAt: widget.editingRoutine?.createdAt ?? DateTime.now(),
     );
+    if (widget.draftOnly) {
+      _allowExit = true;
+      Navigator.pop(context, routine);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final notifier = ref.read(routineListProvider.notifier);

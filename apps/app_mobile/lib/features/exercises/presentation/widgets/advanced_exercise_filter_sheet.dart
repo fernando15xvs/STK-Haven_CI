@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/constants/curated_exercise_catalog.dart';
 import 'package:core/features/exercises/application/exercise_library_filter.dart';
 import 'package:flutter/material.dart';
@@ -56,11 +57,7 @@ class _AdvancedExerciseFilterSheetState
   }
 
   Future<void> _chooseAnatomy() async {
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const FractionallySizedBox(
+    final result = await BottomActionSheet.open<String>(context: context, showClose: true, builder: (_) => const FractionallySizedBox(
         heightFactor: 0.85, child: MuscleHierarchyPicker(),
       ),
     );

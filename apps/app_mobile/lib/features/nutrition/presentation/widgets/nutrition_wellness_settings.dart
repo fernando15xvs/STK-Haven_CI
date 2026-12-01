@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
@@ -30,9 +31,7 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 /// authorization is needed to manage ordinary wellbeing preferences.
 Future<void> openNutritionWellnessSettings(BuildContext context,
     {required bool water, required bool adultAuthorized, StkNutritionIntent? intent, bool Function()? sessionIsCurrent}) =>
-  showModalBottomSheet<void>(context:context,isScrollControlled:true,
-    useSafeArea:true,showDragHandle:true,
-    builder:(_)=>_WellnessSettings(water:water,adultAuthorized:adultAuthorized,intent:intent,sessionIsCurrent:sessionIsCurrent));
+  BottomActionSheet.open<void>(context: context, showClose: true, builder:(_)=>_WellnessSettings(water:water,adultAuthorized:adultAuthorized,intent:intent,sessionIsCurrent:sessionIsCurrent));
 
 class _WellnessSettings extends ConsumerStatefulWidget {
   const _WellnessSettings({required this.water,required this.adultAuthorized,this.intent,this.sessionIsCurrent});

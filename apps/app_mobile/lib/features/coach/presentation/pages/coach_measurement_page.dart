@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach/application/coach_measurement_provider.dart';
 import 'package:core/features/identity/application/app_identity_provider.dart';
@@ -76,8 +77,7 @@ class _CoachMeasurementPageState extends ConsumerState<CoachMeasurementPage> wit
     final records=ref.read(bodyMeasurementProvider).where((item)=>coachMeasurementValues(item).isNotEmpty).toList()
       ..sort((a,b)=>b.date.compareTo(a.date));
     if(records.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Primero registra una medida en Progreso.')));return;}
-    final selectedRecord=await showModalBottomSheet<BodyMeasurement>(context:context,
-      showDragHandle:true,isScrollControlled:true,builder:(context)=>SafeArea(child:SizedBox(
+    final selectedRecord=await BottomActionSheet.open<BodyMeasurement>(context: context, showClose: true, builder:(context)=>SafeArea(child:SizedBox(
         height:MediaQuery.sizeOf(context).height*.60,child:ListView(padding:const EdgeInsets.all(16),children:[
           Text('Elegir registro',style:Theme.of(context).textTheme.titleLarge),
           for(final item in records) ListTile(

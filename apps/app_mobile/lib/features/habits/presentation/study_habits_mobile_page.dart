@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -274,7 +275,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
   }
   Future<void> _history(List<HabitTask> tasks,List<HabitTaskCompletion> rows)async{
     final byId={for(final t in tasks)t.id:t};
-    await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,builder:(ctx)=>
+    await BottomActionSheet.open<void>(context: context, showClose: true, builder:(ctx)=>
       SizedBox(height:MediaQuery.sizeOf(ctx).height*.8,child:ListView(padding:const EdgeInsets.all(20),children:[
         Text('Historial de hábitos',style:Theme.of(ctx).textTheme.titleLarge),
         if(rows.isEmpty)const ListTile(title:Text('Todavía no hay registros')),

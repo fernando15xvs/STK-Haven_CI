@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -61,9 +62,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   ];
 
   Future<void> _chooseAdvancedFilters(List<String> equipmentOptions) async {
-    final result = await showModalBottomSheet<AdvancedExerciseFilterSelection>(
-      context: context, isScrollControlled: true, useSafeArea: true,
-      builder: (_) => FractionallySizedBox(
+    final result = await BottomActionSheet.open<AdvancedExerciseFilterSelection>(context: context, showClose: true, confirmDiscard: true, builder: (_) => FractionallySizedBox(
         heightFactor: 0.9,
         child: AdvancedExerciseFilterSheet(
           initialSelection: _advanced, equipmentOptions: equipmentOptions,
@@ -103,11 +102,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     final settings = ref.read(settingsProvider);
     final memory = ExercisePerformanceMemory.latestForExerciseInIndex(history, exercise.id);
     final lastSet = memory?.latestRepresentativeSet;
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => FractionallySizedBox(
+    final confirmed = await BottomActionSheet.open<bool>(context: context, showClose: true, builder: (sheetContext) => FractionallySizedBox(
         heightFactor: 0.88,
         child: Column(
           children: [

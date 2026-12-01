@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -1150,11 +1151,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton(
-                            onPressed: () => showModalBottomSheet<void>(
-                              context: context,
-                              isScrollControlled: true,
-                              backgroundColor: Colors.transparent,
-                              builder: (_) =>
+                            onPressed: () => BottomActionSheet.open<void>(context: context, backgroundColor: Colors.transparent, builder: (_) =>
                                   ProgramPreviewModal(program: recommended),
                             ),
                             child: const Text('Ver rutinas'),

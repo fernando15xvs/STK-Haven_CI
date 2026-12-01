@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
 import 'package:core/features/programs/application/program_plan_insights.dart';
@@ -31,9 +32,7 @@ class PlanningStart {
 class AdaptivePlanningSheet extends ConsumerStatefulWidget {
   const AdaptivePlanningSheet({super.key});
   static Future<PlanningStart?> show(BuildContext context) =>
-    showModalBottomSheet<PlanningStart>(context: context, useSafeArea: true,
-      isScrollControlled: true, showDragHandle: true,
-      builder: (_) => const AdaptivePlanningSheet());
+    BottomActionSheet.open<PlanningStart>(context: context, builder: (_) => const AdaptivePlanningSheet());
 
   @override
   ConsumerState<AdaptivePlanningSheet> createState() => _AdaptivePlanningSheetState();
@@ -217,8 +216,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final available=ProgramAdaptationPolicy.scheduledOpportunity(prepared,ref.read(routineListProvider),row,now);
     final mayRecover=!completedToday&&!plan.goalReached&&!plan.isPaused&&
         !prepared.adaptation!.routinePausedAt(row.routineId,now);
-    final action = await showModalBottomSheet<String>(context:context,useSafeArea:true,
-      isScrollControlled:true,showDragHandle:true,builder:(ctx){
+    final action = await BottomActionSheet.open<String>(context: context, builder:(ctx){
         ActionNavigationTile tile(String id,String title,String subtitle,IconData icon)=>
           ActionNavigationTile(icon:icon,title:title,subtitle:subtitle,onTap:()=>Navigator.pop(ctx,id));
         return SafeArea(top:false,child:SingleChildScrollView(
@@ -474,7 +472,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           Row(children: [
             Expanded(child: Text(flexible ? 'Planificación flexible' : 'Planificación',
               style: AppTypography.headlineLarge)),
-            IconButton(tooltip:'Cerrar planificación', onPressed:()=>Navigator.pop(context),
+            IconButton(tooltip:'Cerrar planificación', onPressed:_busy?null:()=>Navigator.pop(context),
               icon:const Icon(Icons.close)),
           ]),
           Text('$mode$policy', style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),

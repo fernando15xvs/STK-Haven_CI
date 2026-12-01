@@ -19,7 +19,8 @@ void main() {
     expect(routines, contains('NextTrainingSessionHero('));
     expect(routines, contains('nextProgramSessionProvider'));
     expect(routines, contains("Text('Mis rutinas'"));
-    expect(routines, isNot(contains("Text('Entrenar'")));
+    expect(routines, contains("Text('Entrenar'"));
+    expect(routines, contains('Tu entrenamiento empieza aquí'));
     expect(routines, contains("tooltip: 'Planificación'"));
     expect(routines, contains("label: 'Gestionar programa'"));
     expect(routines, contains("label: 'Biblioteca de ejercicios'"));

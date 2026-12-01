@@ -33,17 +33,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
 
   static Future<void> _showAddMeasurementModal(BuildContext context,
       [BodyMeasurement? existing]) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: false,
-      isDismissible: false,
-      backgroundColor: AppColors.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-      ),
-      builder: (sheetContext) {
+    return BottomActionSheet.open<void>(context: context, builder: (sheetContext) {
         return BottomActionSheet.adapt(sheetContext,child:FractionallySizedBox(
           heightFactor:.90,
           child:_AddMeasurementModal(existingMeasurement:existing),

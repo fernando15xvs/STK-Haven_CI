@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
@@ -193,11 +194,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
       return;
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      builder: (sheetContext) => SafeArea(
+    await BottomActionSheet.open<void>(context: context, showClose: true, builder: (sheetContext) => SafeArea(
         child: Consumer(
           builder: (context, ref, _) {
             final session = ref.watch(activeWorkoutProvider).session;
@@ -1010,11 +1007,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     final controller = TextEditingController(
       text: widget.workoutExercise.notes,
     );
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      builder: (ctx) => Padding(
+    final saved = await BottomActionSheet.open<bool>(context: context, showClose: true, confirmDiscard: true, builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           20,

@@ -47,6 +47,40 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
 
   void refresh() => state = _repository.getAll();
 
+  bool _committingDraft = false;
+
+  /// Writes only selected newly authored routines. A failed program write
+  /// removes only this operation's unreferenced routines, never existing data.
+  Future<T> withDraftRoutines<T>(Iterable<Routine> drafts, Future<T> Function() commit) async {
+    if (_committingDraft) throw StateError('Ya se está guardando un programa.');
+    _committingDraft = true;
+    final routineNotifier = ref.read(routineListProvider.notifier);
+    final items = drafts.toList(growable:false);
+    final inserted = <String>[];
+    try {
+      final existing = ref.read(routineListProvider).map((r)=>r.id).toSet();
+      for (final routine in items) {
+        if (!existing.add(routine.id) || routine.name.trim().isEmpty || routine.exercises.isEmpty) {
+          throw ArgumentError('Rutina del borrador inválida o duplicada.');
+        }
+      }
+      for (final routine in items) {
+        inserted.add(routine.id);
+        await routineNotifier.addRoutine(routine);
+      }
+      return await commit();
+    } catch (_) {
+      for (final id in inserted.reversed) {
+        if (!_repository.getAll().any((p)=>ProgramRoutineOrderPolicy.referencesRoutine(p,id))) {
+          await routineNotifier.deleteRoutine(id);
+        }
+      }
+      rethrow;
+    } finally {
+      _committingDraft = false;
+    }
+  }
+
   Future<TrainingProgram> create({
     required String name,
     required List<String> routineIds,

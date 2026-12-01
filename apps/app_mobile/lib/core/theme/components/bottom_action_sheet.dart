@@ -12,13 +12,15 @@ class BottomActionSheet {
       );
 
   /// Route geometry shared by stateful editors and simple sheets.
-  static Future<T?> open<T>({required BuildContext context, required WidgetBuilder builder}) =>
-      showModalBottomSheet<T>(context: context, useSafeArea: true, isScrollControlled: true,
+  static Future<T?> open<T>({required BuildContext context, required WidgetBuilder builder,
+    bool isScrollControlled = true, Color? backgroundColor, bool showClose = false,
+    bool confirmDiscard = false}) =>
+      showModalBottomSheet<T>(context: context, useSafeArea: true, isScrollControlled: isScrollControlled,
         isDismissible: false, enableDrag: false, showDragHandle: false,
-        backgroundColor: AppColors.of(context).surface,
+        backgroundColor: backgroundColor ?? AppColors.of(context).surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
         sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
-        builder: builder);
+        builder: showClose ? (ctx) => _ExplicitCloseFrame<T>(builder:builder,confirmDiscard:confirmDiscard) : builder);
 
   static Future<T?> show<T>({
     required BuildContext context,
@@ -128,5 +130,47 @@ class AppSheetFrame extends StatelessWidget {
         ]);
       }),
     ));
+  }
+}
+
+/// Compatibility frame for specialized bodies that own their scroll/controller
+/// lifetime. Uses the same route policy without adding a second scroll view.
+class _ExplicitCloseFrame<T> extends StatefulWidget {
+  const _ExplicitCloseFrame({required this.builder,required this.confirmDiscard});
+  final WidgetBuilder builder;
+  final bool confirmDiscard;
+  @override
+  State<_ExplicitCloseFrame<T>> createState()=>_ExplicitCloseFrameState<T>();
+}
+class _ExplicitCloseFrameState<T> extends State<_ExplicitCloseFrame<T>> {
+  bool _closing=false;
+  Future<void> _close() async {
+    if(_closing)return;
+    _closing=true;
+    try {
+      if(widget.confirmDiscard) {
+        final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('¿Descartar cambios?'),
+          content:const Text('Los cambios sin guardar se perderán.'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
+        ));
+        if(yes==true&&mounted)Navigator.pop(context);
+      } else if(mounted) {
+        await Navigator.maybePop(context);
+      }
+    } finally {_closing=false;}
+  }
+  @override
+  Widget build(BuildContext context) {
+    final ui=AppUiTokens.of(context);
+    return PopScope<T>(canPop:!widget.confirmDiscard,
+      onPopInvokedWithResult:(didPop,_) {if(!didPop&&widget.confirmDiscard)_close();},
+      child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Padding(padding:EdgeInsets.symmetric(horizontal:ui.pageHorizontalPadding),
+          child:Align(alignment:Alignment.centerRight,child:IconButton(
+            tooltip:'Cerrar',onPressed:_close,icon:const Icon(Icons.close)))),
+        Flexible(child:Builder(builder:widget.builder)),
+      ]));
   }
 }

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -112,7 +113,7 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
       final pages=await _channel.invokeListMethod<int>('searchText',{'path':_doc.localPath,'query':query});
       if(!mounted)return;
       setState(()=>_busy=false);
-      final page=await showModalBottomSheet<int>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+      final page=await BottomActionSheet.open<int>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
         const ListTile(title:Text('Resultados de búsqueda')),
         if(pages==null||pages.isEmpty)const ListTile(title:Text('Sin coincidencias en texto extraíble')),
         for(final page in pages??const <int>[])ListTile(title:Text('Página $page'),onTap:()=>Navigator.pop(ctx,page)),
@@ -163,7 +164,7 @@ class _PersonalPdfReaderPageState extends ConsumerState<PersonalPdfReaderPage> w
   }
   Future<void> _marks()async{
     final pages=_doc.bookmarks.toList()..sort();
-    final page=await showModalBottomSheet<int>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+    final page=await BottomActionSheet.open<int>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
       const ListTile(title:Text('Marcadores')),
       if(pages.isEmpty)const ListTile(title:Text('Todavía no hay marcadores')),
       for(final p in pages)ListTile(title:Text('Página $p'),onTap:()=>Navigator.pop(ctx,p)),

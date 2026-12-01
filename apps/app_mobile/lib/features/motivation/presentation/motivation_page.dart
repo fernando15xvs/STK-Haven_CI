@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -142,9 +143,7 @@ class _MotivationPageState extends State<MotivationPage> {
       if(count>0){
         final imported=library.tracks.where((t)=>!before.contains(t.id)).toList();
         if(imported.isNotEmpty && mounted){
-          final edit=await showModalBottomSheet<bool>(
-            context:context,useSafeArea:true,showDragHandle:true,
-            builder:(ctx)=>SafeArea(child:SingleChildScrollView(child:Column(
+          final edit=await BottomActionSheet.open<bool>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:SingleChildScrollView(child:Column(
               mainAxisSize:MainAxisSize.min,children:[
                 ListTile(
                   title:Text(imported.length==1
@@ -212,11 +211,7 @@ class _MotivationPageState extends State<MotivationPage> {
   // setting. Ask only when the user chooses Importar; cancelling does nothing.
   Future<void> _chooseImportModeThenImport() async {
     if (busy) return;
-    final selected = await showModalBottomSheet<MotivationMode>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
+    final selected = await BottomActionSheet.open<MotivationMode>(context: context, showClose: true, builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -246,12 +241,7 @@ class _MotivationPageState extends State<MotivationPage> {
   }
 
   void _showAllPlaylists() {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
+    BottomActionSheet.open<void>(context: context, showClose: true, builder: (sheetContext) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65),
@@ -299,10 +289,7 @@ class _MotivationPageState extends State<MotivationPage> {
     var cover=false;
     final selectedLists=<String>{};
     try{
-      return await showModalBottomSheet<_MotivationImportOptions>(
-        context:context,useSafeArea:true,isScrollControlled:true,
-        showDragHandle:true,
-        builder:(ctx)=>StatefulBuilder(
+      return await BottomActionSheet.open<_MotivationImportOptions>(context: context, showClose: true, confirmDiscard: true, builder:(ctx)=>StatefulBuilder(
           builder:(ctx,refresh)=>Padding(
             padding:EdgeInsets.only(bottom:MobileKeyboard.sheetBottom(ctx)),
             child:FractionallySizedBox(
@@ -418,10 +405,7 @@ class _MotivationPageState extends State<MotivationPage> {
       return;
     }
     final selected=<String>{};
-    final chosen=await showModalBottomSheet<List<String>>(
-      context:context,useSafeArea:true,isScrollControlled:true,
-      showDragHandle:true,
-      builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>SafeArea(
+    final chosen=await BottomActionSheet.open<List<String>>(context: context, showClose: true, confirmDiscard: true, builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>SafeArea(
         child:Padding(
           padding:EdgeInsets.fromLTRB(
             16,8,16,16+MediaQuery.viewInsetsOf(ctx).bottom),
@@ -469,9 +453,7 @@ class _MotivationPageState extends State<MotivationPage> {
       _message('Primero importa música o vídeos a tu biblioteca.');
       return;
     }
-    final contextChoice=await showModalBottomSheet<MotivationPlaylistContext>(
-      context:context,useSafeArea:true,showDragHandle:true,
-      builder:(ctx)=>SafeArea(child:ListView(
+    final contextChoice=await BottomActionSheet.open<MotivationPlaylistContext>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:ListView(
         shrinkWrap:true,
         children:[
           ListTile(
@@ -499,10 +481,7 @@ class _MotivationPageState extends State<MotivationPage> {
       return;
     }
     final selected=<String>{for(final track in suggestions)track.id};
-    final picked=await showModalBottomSheet<List<String>>(
-      context:context,useSafeArea:true,isScrollControlled:true,
-      showDragHandle:true,
-      builder:(ctx)=>FractionallySizedBox(
+    final picked=await BottomActionSheet.open<List<String>>(context: context, showClose: true, confirmDiscard: true, builder:(ctx)=>FractionallySizedBox(
         heightFactor:.75,
         child:StatefulBuilder(builder:(ctx,refresh)=>Column(children:[
           Padding(padding:const EdgeInsets.fromLTRB(16,8,16,6),
@@ -583,8 +562,7 @@ class _MotivationPageState extends State<MotivationPage> {
         'Puedes elegir una imagen manual.');
     }else if(action=='mode'){
       if(!mounted)return;
-      await showModalBottomSheet<void>(context:context,
-        builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,
+      await BottomActionSheet.open<void>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,
           children:[for(final m in MotivationMode.values)
             ListTile(
               leading:Icon(m==track.mode?Icons.check_circle:
@@ -601,8 +579,7 @@ class _MotivationPageState extends State<MotivationPage> {
         return;
       }
       if(!mounted)return;
-      await showModalBottomSheet<void>(context:context,
-        builder:(ctx)=>SafeArea(child:StatefulBuilder(
+      await BottomActionSheet.open<void>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:StatefulBuilder(
           builder:(ctx,update)=>Column(mainAxisSize:MainAxisSize.min,children:[
             const ListTile(title:Text('Añadir a playlists')),
             for(final list in library.playlists)
@@ -666,11 +643,7 @@ class _MotivationPageState extends State<MotivationPage> {
     if(matching.isEmpty)return;
     final list=matching.first;
     if(!mounted)return;
-    await showModalBottomSheet<void>(
-      context:context,
-      isScrollControlled:true,
-      useSafeArea:true,
-      builder:(ctx)=>FractionallySizedBox(
+    await BottomActionSheet.open<void>(context: context, builder:(ctx)=>FractionallySizedBox(
         heightFactor:0.75,
         child:StatefulBuilder(builder:(ctx,refresh){
           final tracks=library.forSelection('playlist:$id');
@@ -716,11 +689,7 @@ class _MotivationPageState extends State<MotivationPage> {
   }
 
   void _showAudioSettings(){
-    showModalBottomSheet<void>(
-      context:context,
-      isScrollControlled:true,
-      useSafeArea:true,
-      builder:(ctx)=>const MotivationAudioSettingsSheet(),
+    BottomActionSheet.open<void>(context: context, builder:(ctx)=>const MotivationAudioSettingsSheet(),
     );
   }
 
@@ -1677,10 +1646,7 @@ class _MotivationNowPlayingPageState extends State<MotivationNowPlayingPage> {
   }
 
   void _showQueue(){
-    showModalBottomSheet<void>(
-      context:context,useSafeArea:true,isScrollControlled:true,
-      showDragHandle:true,
-      builder:(ctx)=>FractionallySizedBox(
+    BottomActionSheet.open<void>(context: context, showClose: true, builder:(ctx)=>FractionallySizedBox(
         heightFactor:.65,
         child:Column(children:[
           Padding(padding:const EdgeInsets.all(16),
@@ -1706,8 +1672,7 @@ class _MotivationNowPlayingPageState extends State<MotivationNowPlayingPage> {
   }
 
   void _settings(){
-    showModalBottomSheet<void>(context:context,isScrollControlled:true,
-      useSafeArea:true,builder:(_)=>const MotivationAudioSettingsSheet());
+    BottomActionSheet.open<void>(context: context, builder:(_)=>const MotivationAudioSettingsSheet());
   }
 
   @override

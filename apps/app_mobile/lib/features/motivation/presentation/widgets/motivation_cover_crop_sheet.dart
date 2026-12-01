@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,12 +14,7 @@ class MotivationCoverCropSheet {
   static Future<MotivationCoverFocus?> show(
     BuildContext context,
     String filePath,
-  ) => showModalBottomSheet<MotivationCoverFocus>(
-    context:context,
-    useSafeArea:true,
-    isScrollControlled:true,
-    showDragHandle:true,
-    builder:(ctx)=>_CropBody(filePath:filePath),
+  ) => BottomActionSheet.open<MotivationCoverFocus>(context: context, showClose: true, confirmDiscard: true, builder:(ctx)=>_CropBody(filePath:filePath),
   );
 }
 

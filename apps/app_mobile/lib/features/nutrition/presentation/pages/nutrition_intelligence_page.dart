@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
@@ -576,8 +577,7 @@ abstract class _NutritionPageStateBase
     final allowed=await NutritionAdultAccessService(Supabase.instance.client).hasVerifiedAccess();
     if(!mounted||!allowed||!_hasAdultNumericAccess||!_sameMutationSession(token))return;
     final previous=_planRepository?.previousPlans()??const <NutritionGoalPlan>[];
-    await showModalBottomSheet<void>(context:context,isScrollControlled:true,
-      useSafeArea:true,showDragHandle:true,builder:(ctx)=>SafeArea(top:false,
+    await BottomActionSheet.open<void>(context: context, showClose: true, builder:(ctx)=>SafeArea(top:false,
         child:SingleChildScrollView(padding:AppUiTokens.of(ctx).pageInsets(),
           child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Planes anteriores',style:Theme.of(ctx).textTheme.titleLarge),
@@ -892,12 +892,7 @@ abstract class _NutritionPageStateBase
     var moreSweat=false;
     var hasFluidRestriction=false;
 
-    final chosen=await showModalBottomSheet<int>(
-      context:context,
-      isScrollControlled:true,
-      useSafeArea:true,
-      showDragHandle:true,
-      builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>Padding(
+    final chosen=await BottomActionSheet.open<int>(context: context, showClose: true, confirmDiscard: true, builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>Padding(
         padding:EdgeInsets.fromLTRB(
           16,8,16,16+MediaQuery.viewInsetsOf(ctx).bottom),
         child:SingleChildScrollView(child:Column(
@@ -1476,10 +1471,7 @@ abstract class _NutritionPageStateBase
   Future<void> _chooseReviewInterval(NutritionGoalPlan current) async {
     final sessionAtStart = _currentNutritionToken;
     if (!_sameMutationSession(sessionAtStart)) return;
-    final weeks=await showModalBottomSheet<int>(
-      context:context,
-      showDragHandle:true,
-      builder:(ctx)=>SafeArea(child:Column(
+    final weeks=await BottomActionSheet.open<int>(context: context, showClose: true, builder:(ctx)=>SafeArea(child:Column(
         mainAxisSize:MainAxisSize.min,
         children:[
           const ListTile(

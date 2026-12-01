@@ -51,8 +51,8 @@ void main() {
         expect(find.text('2 de 3 · Rutinas'),findsOneWidget);
         expect(tester.takeException(),isNull,reason:'Rutinas $width / $scale');
         expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Continuar')).onPressed,isNull);
-        await tester.ensureVisible(find.text('Añadir rutina'));
-        await tester.tap(find.text('Añadir rutina'));
+        await tester.ensureVisible(find.text('Añadir rutina existente'));
+        await tester.tap(find.text('Añadir rutina existente'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Rutina 0'));
         await tester.tap(find.text('Rutina 0'));
@@ -73,6 +73,8 @@ void main() {
         expect(find.widgetWithText(TextField,'Mi programa de prueba'),findsOneWidget);
         expect(tester.takeException(),isNull);
         await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Descartar'));
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox.shrink());
       }

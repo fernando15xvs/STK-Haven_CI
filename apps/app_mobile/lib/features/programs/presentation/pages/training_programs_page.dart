@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
@@ -93,9 +95,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
             IconButton(
               key: const ValueKey('create_training_plan'),
               tooltip: 'Nuevo plan',
-              onPressed: routines.isEmpty
-                  ? null
-                  : () => _showEditor(context, ref, routines, null),
+              onPressed: () => _showEditor(context, ref, routines, null),
               icon: const Icon(Icons.add_rounded),
             ),
         ],
@@ -246,14 +246,48 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     var deloadWeeks = Set<int>.from(existing?.deloadWeeks ?? const {});
     final currentWeek = existing?.weekAt(DateTime.now()) ?? 1;
 
+    final staged = <String, Routine>{};
     var step = 0;
+    var closing = false;
+    var editingChild = false;
     var saving = false;
     String? error;
     final route = MaterialPageRoute<void>(builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final byId = <String, Routine>{
-            for (final routine in routines) routine.id: routine,
+            for (final routine in ref.read(routineListProvider)) routine.id: routine,
+            ...staged,
           };
+
+          Future<void> requestClose() async {
+            if (closing || saving || editingChild) return;
+            closing = true;
+            try {
+              final discard = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('¿Descartar cambios?'),
+                content:const Text('Los cambios del programa y las rutinas nuevas de este borrador no se guardarán. Las rutinas existentes se conservan.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
+              ));
+              if (discard == true && context.mounted) Navigator.pop(context);
+            } finally { closing = false; }
+          }
+
+          Future<void> createDraftRoutine() async {
+            if (editingChild || saving) return;
+            setDialogState(()=>editingChild=true);
+            try {
+              final result = await Navigator.of(context).push<Routine>(
+                MaterialPageRoute(builder:(_)=>const CreateRoutinePage(draftOnly:true)));
+              if(result==null || !context.mounted)return;
+              setDialogState(() {
+                staged[result.id]=result;
+                routineIds=[...routineIds,result.id];
+              });
+            } finally {
+              if(context.mounted)setDialogState(()=>editingChild=false);
+            }
+          }
 
           void reorderRoutines(int oldIndex, int newIndex) {
             setDialogState(() {
@@ -313,7 +347,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
         final current = ref.read(activeTrainingProgramProvider);
         final choice = await _activationChoice(context, current, allowDraft: true);
         if (choice == null || !context.mounted) return;
-        await ref.read(trainingProgramListProvider.notifier).create(
+        final notifier = ref.read(trainingProgramListProvider.notifier);
+        await notifier.withDraftRoutines(staged.values.where((r)=>routineIds.contains(r.id)), () => notifier.create(
               name: name.text,
               routineIds: routineIds,
               durationWeeks: durationWeeks,
@@ -327,7 +362,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               notes: notes.text,
               activate: choice == 'activate',
               confirmedActiveId: current?.id,
-            );
+            ));
       } else {
         // A reorder changes positions, never the identity of the pending
         // workout. Historical completions are preserved unchanged.
@@ -359,7 +394,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))]));
           if(proceed!=true||!context.mounted)return;
         }
-        await ref.read(trainingProgramListProvider.notifier).save(edited);
+        final notifier=ref.read(trainingProgramListProvider.notifier);
+        await notifier.withDraftRoutines(staged.values.where((r)=>routineIds.contains(r.id)), () => notifier.save(edited));
       }
               if (context.mounted) Navigator.pop(context);
             } catch (_) {
@@ -370,7 +406,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
             }
           }
           return PopScope(
-            canPop: !saving,
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) { if (!didPop) requestClose(); },
             child: Scaffold(
               appBar: AppBar(title: Text(existing == null ? 'Crear programa' : 'Editar programa', maxLines: 1, overflow: TextOverflow.ellipsis)),
               body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -488,52 +525,16 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         onReorder: reorderRoutines,
                         proxyDecorator: (child, index, animation) => Material(
                           elevation: 8,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(ui.cardRadius),
                           child: child,
                         ),
                         itemBuilder: (context, index) {
                           final routineId = routineIds[index];
                           final routine = byId[routineId];
-                          return Container(
+                          return AppReorderableRow(
                             key: ValueKey('program-routine-$routineId'),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                                  .withValues(alpha: 0.28),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outlineVariant
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: ListTile(
-                              contentPadding:
-                                  const EdgeInsets.fromLTRB(10, 2, 4, 2),
-                              leading: ReorderableDragStartListener(
-                                index: index,
-                                child: Tooltip(
-                                  message: 'Arrastrar para reordenar',
-                                  child: Container(
-                                    width: 42,
-                                    height: 42,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surface,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.drag_indicator_rounded,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              title: Text(
+                            index:index,
+                            title: Text(
                                 routine?.name ?? 'Rutina eliminada',
                               ),
                               subtitle: Text(
@@ -560,15 +561,17 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                                 }),
                                 icon: const Icon(Icons.close_rounded),
                               ),
-                            ),
                           );
                         },
                       ),
                     ],
+                    OutlinedButton.icon(onPressed: editingChild || saving ? null : createDraftRoutine,
+                      icon: const Icon(Icons.add), label: const Text('Crear rutina nueva')),
+                    SizedBox(height:ui.itemGap),
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: const Text('Añadir rutina'),
-                      children: routines
+                      title: const Text('Añadir rutina existente'),
+                      children: byId.values
                           .where((routine) => !routineIds.contains(routine.id))
                           .map(
                             (routine) => ListTile(
@@ -863,7 +866,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                   child: AdaptiveActionRow(children: [
                     OutlinedButton(onPressed: saving ? null : () {
                       MobileKeyboard.dismiss();
-                      if (step == 0) { Navigator.pop(context); } else { setDialogState(() => step--); }
+                      if (step == 0) { requestClose(); } else { setDialogState(() => step--); }
                     }, child: Text(step == 0 ? 'Cancelar' : 'Atrás')),
                     FilledButton(
                       onPressed: saving || (step == 1 && routineIds.isEmpty) ||
@@ -892,7 +895,16 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
 
   static Future<String?> _activationChoice(BuildContext context, TrainingProgram? current,
       {bool allowDraft = false}) async {
-    if (current == null) return 'activate';
+    if (current == null) {
+      if (!allowDraft) return 'activate';
+      return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('¿Cuándo quieres empezar?'),
+        content:const Text('Puedes activar tu programa ahora o guardarlo para después.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,'draft'),child:const Text('Guardar sin activar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,'activate'),child:const Text('Activar'))],
+      ));
+    }
     return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
       scrollable: true,
       title: const Text('Ya tienes un programa activo'),

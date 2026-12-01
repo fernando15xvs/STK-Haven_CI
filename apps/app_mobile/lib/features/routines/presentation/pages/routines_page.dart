@@ -21,7 +21,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
-import 'package:gym_tracker/core/theme/components/primary_button.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/quick_training_plan_sheet.dart';
@@ -126,6 +125,14 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       );
     }
 
+    if (routines.isEmpty && activeProgram == null && !workoutActive && history.isEmpty && ref.watch(trainingProgramListProvider).where((p)=>!p.isTemplate).isEmpty) {
+      return Scaffold(body:SafeArea(bottom:false,child:ListView(
+        padding:ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap),
+        children:[_EmptyState(onCreate:createRoutine,
+          onProgram:()=>QuickTrainingPlanSheet.show(context,ref),
+          onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage())))],
+      )));
+    }
     return Scaffold(
       // The bottom dock already identifies Entrenar.
       body: SafeArea(
@@ -203,7 +210,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                 }
 
                 if (routines.isEmpty && index == 1) {
-                  return _EmptyState(onCreate: createRoutine);
+                  return _EmptyState(onCreate: createRoutine, onProgram:()=>QuickTrainingPlanSheet.show(context,ref), onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage())));
                 }
 
                 final routine = eligibleRoutines[index - 1];
@@ -293,18 +300,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     BuildContext context, {
     required bool canCreatePlan,
   }) async {
-    final destination = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppUiTokens.of(context).cardRadius),
-        ),
-      ),
-      builder: (sheetContext) => SafeArea(
+    final destination = await BottomActionSheet.open<String>(context: context, builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
@@ -383,15 +379,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     WidgetRef ref,
     Routine routine,
   ) async {
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
-      builder: (sheetContext) => _RoutineNoteEditor(routine: routine),
+    final result = await BottomActionSheet.open<String>(context: context, showClose: true, confirmDiscard: true, builder: (sheetContext) => _RoutineNoteEditor(routine: routine),
     );
     if (result == null || !context.mounted) return;
     ref
@@ -494,21 +482,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       }
       return;
     }
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.72,
-        minChildSize: 0.45,
-        maxChildSize: 0.92,
-        builder: (context, controller) => ListView(
-          controller: controller,
+    await BottomActionSheet.open<void>(context: context, showClose: true, builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .72,
+        child: ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             Text(
@@ -628,14 +604,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       return;
     }
 
-    final destination = await showModalBottomSheet<int>(
-      context: planContext,
-      useSafeArea: true,
-      backgroundColor: AppColors.of(planContext).surfaceHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (destinationContext) => Padding(
+    final destination = await BottomActionSheet.open<int>(context: planContext, showClose: true, builder: (destinationContext) => Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
           AppSpacing.lg,
@@ -845,40 +814,40 @@ class _RoutineCard extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  final VoidCallback onCreate;
-
-  const _EmptyState({required this.onCreate});
+  const _EmptyState({required this.onCreate,required this.onProgram,required this.onTemplates});
+  final VoidCallback onCreate,onProgram,onTemplates;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.fitness_center,
-              size: 64,
-              color: AppColors.of(context).textSecondary.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('No tienes rutinas aún', style: AppTypography.headlineMedium),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Crea una desde cero o parte de una plantilla.',
-              textAlign: TextAlign.center,
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.of(context).textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'CREAR RUTINA', onPressed: onCreate),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-        ),
-      ),
-    );
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Entrenar',style:AppTypography.headlineLarge),
+      SizedBox(height:ui.sectionGap),
+      Center(child:CircleAvatar(radius:38,backgroundColor:colors.primaryFaded,
+        child:Icon(Icons.fitness_center,size:36,color:colors.primary))),
+      SizedBox(height:ui.itemGap),
+      Text('Tu entrenamiento empieza aquí',textAlign:TextAlign.center,style:AppTypography.headlineLarge),
+      SizedBox(height:ui.itemGap),
+      Text('Organiza tus rutinas y entrena a tu manera.',textAlign:TextAlign.center,
+        style:AppTypography.bodyMedium.copyWith(color:colors.textSecondary)),
+      SizedBox(height:ui.sectionGap),
+      PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[Icon(Icons.layers_outlined,color:colors.primary),
+          SizedBox(width:ui.itemGap),Expanded(child:Text('Crear mi programa',style:AppTypography.headlineMedium))]),
+        SizedBox(height:ui.itemGap),
+        const Text('Organiza tus rutinas, establece los días y planifica tu entrenamiento.'),
+        SizedBox(height:ui.itemGap),
+        FilledButton(onPressed:onProgram,child:const Text('Crear programa')),
+      ])),
+      SizedBox(height:ui.itemGap),
+      ActionNavigationGroup(children:[
+        ActionNavigationTile(icon:Icons.fitness_center,title:'Crear una rutina',
+          subtitle:'Entrena sin necesidad de un programa.',onTap:onCreate),
+        ActionNavigationTile(icon:Icons.library_books_outlined,title:'Explorar plantillas',
+          subtitle:'Full Body, PPL y más.',onTap:onTemplates),
+      ]),
+    ]);
   }
 }
 

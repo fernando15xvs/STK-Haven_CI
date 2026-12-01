@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/features/nutrition/application/stk_age_aware_nutrition_plans.dart';
@@ -38,9 +39,7 @@ class StkMobileNutritionGoalSelector extends StatelessWidget {
       audience != StkNutritionAudience.unknownAge;
 
   Future<void> _choose(BuildContext context) async {
-    final result = await showModalBottomSheet<StkNutritionIntent>(
-      context: context, useSafeArea: true, isScrollControlled: true,
-      showDragHandle: true, builder: (sheet) => SafeArea(top: false,
+    final result = await BottomActionSheet.open<StkNutritionIntent>(context: context, showClose: true, builder: (sheet) => SafeArea(top: false,
         child: SingleChildScrollView(padding: AppUiTokens.of(sheet).pageInsets(),
           child: Column(mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -9,7 +9,7 @@ void main(){
     expect(home,isNot(contains("label: 'Herramientas'")));
     expect(train,contains("ValueKey('train_open_tools')"));
     expect(train,contains('TrainingToolsPage.show(context)'));
-    expect(tools,contains('showModalBottomSheet<void>'));
+    expect(tools,contains('BottomActionSheet.open<void>'));
     expect(tools,contains('ExercisePerformanceMemory.latestForExercise'));
     expect(tools,contains('OneRmCalculator.percentageTable(result).entries'));
     expect(tools,contains('BarbellCalculatorModal.show(context)'));

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_weekday_selector.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -136,21 +137,17 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
               if (!kIsWeb && settings.workoutRemindersEnabled) ...[
                 const Divider(height: 1),
                 const Text('Días de entrenamiento'),
-                Wrap(spacing: 6, runSpacing: 4, children: [
-                  for (var i = 0; i < 7; i++)
-                    FilterChip(
-                      label: Text(const ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]),
-                      selected: (settings.workoutReminderDaysMask & (1 << i)) != 0,
-                      onSelected: _busy ? null : (selected) => _run(() async {
-                        final mask = selected ? settings.workoutReminderDaysMask | (1 << i) : settings.workoutReminderDaysMask & ~(1 << i);
-                        if (mask == 0) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Elige al menos un día o desactiva el aviso.')));
-                          return;
-                        }
-                        if (!await settingsNotifier.setWorkoutReminderDays(mask) && context.mounted) _showPermissionMessage(context);
-                      }),
-                    ),
-                ]),
+                AppWeekdaySelector(
+                  selectedDays:{for(var day=1;day<=7;day++)if((settings.workoutReminderDaysMask & (1 << (day-1)))!=0)day},
+                  onDayTapped:_busy?null:(day)=>_run(() async {
+                    final mask=settings.workoutReminderDaysMask ^ (1 << (day-1));
+                    if(mask==0){
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Elige al menos un día o desactiva el aviso.')));
+                      return;
+                    }
+                    if(!await settingsNotifier.setWorkoutReminderDays(mask)&&context.mounted)_showPermissionMessage(context);
+                  }),
+                ),
                 const Divider(height: 1),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

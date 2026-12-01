@@ -21,8 +21,7 @@ import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calculator_modal.dart';
 
 Future<void> _toolSheet(BuildContext context,Widget child) =>
-    showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
-      showDragHandle:true,builder:(ctx)=>BottomActionSheet.adapt(ctx,
+    BottomActionSheet.open<void>(context: context, builder:(ctx)=>BottomActionSheet.adapt(ctx,
         child:ConstrainedBox(constraints:BoxConstraints(
           maxHeight:(MediaQuery.sizeOf(ctx).height-MediaQuery.viewInsetsOf(ctx).bottom)*0.85),
           child:SingleChildScrollView(keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,padding:AppUiTokens.of(ctx).pageInsets(top:0),child:child))));
