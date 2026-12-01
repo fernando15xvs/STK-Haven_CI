@@ -40,6 +40,7 @@ class AdaptivePlanningSheet extends ConsumerStatefulWidget {
 
 class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
   bool _busy = false;
+  bool _previewOpen = false;
   bool _nextWeek = false;
   bool _forecastNoMore = false;
   bool _showActions = false;
@@ -56,7 +57,9 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     if (_busy) return;
     final active = ref.read(activeTrainingProgramProvider);
     if (active == null) return;
-    setState(() { _busy = true; _error = null; });
+    // Lock actions while the preview is open, but animate progress only
+    // while persisting; a preview awaits a human decision, not I/O.
+    setState(() { _busy = true; _previewOpen = true; _error = null; });
     try {
       final routines = ref.read(routineListProvider);
       final now = ref.read(trainingDayClockProvider);
@@ -86,6 +89,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))],
       ));
       if(accepted!=true||!mounted)return;
+      setState(() => _previewOpen = false);
       final expected = jsonEncode(before.toJson());
       await ref.read(trainingProgramListProvider.notifier).adaptActive((p,r,n) {
         final latest=ProgramAdaptationPolicy.prepare(p,r,n);
@@ -99,7 +103,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     } catch (_) {
       if (mounted) setState(() => _error = 'No se pudo aplicar el cambio. Revisa las sesiones pendientes.');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _previewOpen = false; });
     }
   }
 
@@ -348,7 +352,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                     style: AppTypography.headlineMedium)),
                 ]),
               ),
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy && !_previewOpen) const LinearProgressIndicator(),
               Flexible(
                 child: SingleChildScrollView(
                   key: const ValueKey('adaptive_actions_scroll'),
@@ -574,7 +578,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                     trailing:Text('×${entry.value}')),
               ]),
           ]),
-          if(_busy) const LinearProgressIndicator(),
+          if(_busy && !_previewOpen) const LinearProgressIndicator(),
         ]))));
   }
 }

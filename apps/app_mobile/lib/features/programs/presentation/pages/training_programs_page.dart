@@ -371,7 +371,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
           return PopScope(
             canPop: !saving,
             child: Scaffold(
-              appBar: AppBar(title: Text(existing == null ? 'Crear programa' : 'Editar programa')),
+              appBar: AppBar(title: Text(existing == null ? 'Crear programa' : 'Editar programa', maxLines: 1, overflow: TextOverflow.ellipsis)),
               body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Padding(padding: ui.pageInsets(top: AppSpacing.xs, bottom: ui.itemGap),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -396,6 +396,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      itemHeight: null,
                       value: durationWeeks,
                       decoration: const InputDecoration(
                         labelText: 'Duración del mesociclo',
@@ -404,7 +406,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                           .map(
                             (weeks) => DropdownMenuItem(
                               value: weeks,
-                              child: Text('$weeks semanas'),
+                              child: Text('$weeks semanas', maxLines: 1, overflow: TextOverflow.ellipsis),
                             ),
                           )
                           .toList(),
@@ -587,6 +589,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<ProgramScheduleMode>(
+                      isExpanded: true,
+                      itemHeight: null,
                       value: scheduleMode,
                       decoration: const InputDecoration(
                         labelText: 'Modo de programación',
@@ -595,7 +599,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                           .map(
                             (mode) => DropdownMenuItem(
                               value: mode,
-                              child: Text(mode.label),
+                              child: Text(mode.label, maxLines: 1, overflow: TextOverflow.ellipsis),
                             ),
                           )
                           .toList(growable: false),
@@ -677,6 +681,8 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            itemHeight: null,
                             value:
                                 fixedWeekdayRoutineIds[entry.$1] ?? '__rest__',
                             decoration: InputDecoration(
@@ -692,7 +698,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                                   value: routineId,
                                   child: Text(
                                     byId[routineId]?.name ??
-                                        'Rutina eliminada',
+                                        'Rutina eliminada', maxLines: 1, overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ),
@@ -741,18 +747,18 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       ),
                       const SizedBox(height: 10),
                       DropdownButtonFormField<int>(
+                        isExpanded: true,
+                        itemHeight: null,
                         value: targetSessionsPerWeek.clamp(1, 7).toInt(),
                         decoration: const InputDecoration(
-                          labelText: '¿Cuántas veces quieres entrenar por semana?',
-                          helperText:
-                              'Ejemplo: 5 significa completar 5 sesiones durante la semana, sin importar qué días.',
+                          labelText: 'Sesiones por semana',
                         ),
                         items: List.generate(
                           7,
                           (index) => DropdownMenuItem(
                             value: index + 1,
                             child: Text(
-                              '${index + 1} ${index == 0 ? 'sesión' : 'sesiones'} / semana',
+                              '${index + 1} ${index == 0 ? 'sesión' : 'sesiones'} / semana', maxLines: 1, overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
@@ -767,15 +773,16 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     if (scheduleMode != ProgramScheduleMode.fixed) ...[
                       const SizedBox(height: 12),
                       DropdownButtonFormField<ProgramSequencePolicy>(
+                        isExpanded: true,
+                        itemHeight: null,
                         key: const ValueKey('program_sequence_policy'),
                         value: sequencePolicy,
-                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Secuencia'),
                         items: const [
                           DropdownMenuItem(value: ProgramSequencePolicy.rolling,
-                            child: Text('Rotación por sesiones')),
+                            child: Text('Rotación por sesiones', maxLines: 1, overflow: TextOverflow.ellipsis)),
                           DropdownMenuItem(value: ProgramSequencePolicy.weekly,
-                            child: Text('Repetir cada semana')),
+                            child: Text('Repetir cada semana', maxLines: 1, overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (value) {
                           if (value != null) setDialogState(() => sequencePolicy = value);
@@ -815,14 +822,15 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: DropdownButtonFormField<String>(
-                            key: ValueKey('weekly_slot_$i:${weeklySlots[i]}'),
                             isExpanded: true,
+                            itemHeight: null,
+                            key: ValueKey('weekly_slot_$i:${weeklySlots[i]}'),
                             value: weeklySlots[i],
                             decoration: InputDecoration(labelText: 'Sesión ${i + 1}'),
                             items: [
                               for (final id in routineIds)
                                 DropdownMenuItem(value: id,
-                                  child: Text(byId[id]?.name ?? 'Rutina no disponible')),
+                                  child: Text(byId[id]?.name ?? 'Rutina no disponible', maxLines: 1, overflow: TextOverflow.ellipsis)),
                             ],
                             onChanged: (value) {
                               if (value != null) setDialogState(() {

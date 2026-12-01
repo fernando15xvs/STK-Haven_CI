@@ -214,6 +214,7 @@ void main() {
     await tester.tap(find.text('No puedo entrenar hoy'));
     await tester.pumpAndSettle();
     expect(find.text('Próxima semana · estimación'), findsOneWidget);
+    expect(find.byWidgetPredicate((w)=>w is LinearProgressIndicator && w.value==null), findsNothing);
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Disponibilidad temporal ajustada esta semana'),findsOneWidget);

@@ -44,10 +44,12 @@ void main() {
         await tester.tap(find.text('Abrir editor'));
         await tester.pumpAndSettle();
         expect(find.text('1 de 3 · General'),findsOneWidget);
+        expect(tester.takeException(),isNull,reason:'General $width / $scale');
         await tester.enterText(find.byType(TextField).first,'Mi programa de prueba');
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
         expect(find.text('2 de 3 · Rutinas'),findsOneWidget);
+        expect(tester.takeException(),isNull,reason:'Rutinas $width / $scale');
         expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Continuar')).onPressed,isNull);
         await tester.ensureVisible(find.text('Añadir rutina'));
         await tester.tap(find.text('Añadir rutina'));
@@ -58,6 +60,10 @@ void main() {
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
         expect(find.text('3 de 3 · Planificación'),findsOneWidget);
+        expect(tester.takeException(),isNull,reason:'Planificación $width / $scale');
+        final selects = tester.widgetList<DropdownButton<dynamic>>(find.byWidgetPredicate((w)=>w is DropdownButton));
+        expect(selects,isNotEmpty);
+        expect(selects.every((w)=>w.isExpanded),isTrue);
         expect(find.text('Crear programa'),findsWidgets);
         await tester.tap(find.text('Atrás'));
         await tester.pumpAndSettle();
