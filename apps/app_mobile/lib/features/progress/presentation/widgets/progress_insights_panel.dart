@@ -20,7 +20,9 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
   SharedPreferences? _prefs;
   Set<String> _dismissed = {};
   bool _loading = true;
-  static Future<void> _writes = Future<void>.value();
+  // Only retain an in-flight tail, never a settled Future from an older route
+  // or test zone. Reads still wait for outstanding persistence.
+  static Future<void>? _writes;
 
   @override
   void initState() {
@@ -30,7 +32,8 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
 
   Future<void> _load() async {
     try {
-      await _writes;
+      final pending = _writes;
+      if (pending != null) await pending;
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
@@ -49,17 +52,24 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
   Future<void> _persist(Set<String> snapshot) async {
     final prefs=_prefs;
     if(prefs==null)return;
-    final result=_writes.then((_) async {
+    Future<void> write() async {
       final ok=snapshot.isEmpty
         ? await prefs.remove(_dismissedKey)
         : await prefs.setStringList(_dismissedKey,snapshot.toList());
       if(!ok)throw StateError('No se pudo guardar');
-    });
-    _writes=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    }
+    final previous = _writes;
+    final result = previous == null ? write() : previous.then((_) => write());
+    final tail = result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    _writes = tail;
     try { await result; }
     catch (_) {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content:Text('No se pudo guardar la preferencia.')));
+    } finally {
+      // Never clear a newer queued write; release this tail once settled.
+      await tail;
+      if (identical(_writes, tail)) _writes = null;
     }
   }
 

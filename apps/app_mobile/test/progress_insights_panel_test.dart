@@ -76,6 +76,8 @@ void main() {
         find.byKey(const ValueKey('restore_progress_insights')));
     await tester.pumpAndSettle();
     expect(find.text(first.title), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('progress_insights.dismissed.v1'),isNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -85,6 +87,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first.title),findsOneWidget);
     expect(find.text(first.explanation),findsNothing);
+    expect(find.text(first.evidence),findsOneWidget);
+    expect(find.byType(CircularProgressIndicator),findsNothing);
     await tester.tap(find.text(first.title));
     await tester.pumpAndSettle();
     expect(find.text(first.explanation),findsOneWidget);
