@@ -82,4 +82,15 @@ void main() {
       );
     },
   );
+
+  test('height trend respects observation date and selected range',(){
+    final records=[
+      BodyMeasurement(id:'old',date:DateTime(2025,1),heightCm:170),
+      BodyMeasurement(id:'current',date:DateTime(2026,1),heightCm:175),
+      BodyMeasurement(id:'future',date:DateTime(2027,1),heightCm:180),
+    ];
+    final trend=MeasurementProgress(records,MeasurementMetric.height,asOf:DateTime(2026,2),from:DateTime(2025,2));
+    expect(trend.points.single.value,175);
+    expect(trend.canCompare,isFalse);
+  });
 }

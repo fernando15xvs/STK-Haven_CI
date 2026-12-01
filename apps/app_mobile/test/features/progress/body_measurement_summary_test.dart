@@ -146,7 +146,7 @@ void main() {
           expect(find.text('178,0 cm'), findsOneWidget);
           expect(find.text('Agrégala en Nueva medida'), findsNothing);
           expect(find.text('Última altura registrada'),findsOneWidget);
-          expect(find.text('Misma fecha'),findsOneWidget);
+          expect(find.text('Índice sin unidad · misma fecha'),findsOneWidget);
           if(width==320) {
             expect(tester.getTopLeft(find.byKey(const Key('summary_fat'))).dy,
               greaterThan(tester.getTopLeft(find.byKey(const Key('summary_weight'))).dy));
@@ -159,7 +159,7 @@ void main() {
           );
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Cintura / cadera.*0,75.*Misma fecha'),
+              RegExp(r'Relación cintura/cadera.*0,75.*misma fecha'),
             ),
             findsOneWidget,
           );

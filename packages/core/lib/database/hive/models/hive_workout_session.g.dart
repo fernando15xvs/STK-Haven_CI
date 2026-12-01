@@ -111,13 +111,14 @@ class HiveWorkoutExerciseAdapter extends TypeAdapter<HiveWorkoutExercise> {
       preparationUnilateral: fields[8] as bool? ?? true,
       preferredUnilateralStartSide:
           fields[9] as String? ?? 'automatic',
+      secondaryMusclesSnapshot:(fields[10] as List?)?.cast<String>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, HiveWorkoutExercise obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.exerciseId)
       ..writeByte(1)
@@ -137,7 +138,9 @@ class HiveWorkoutExerciseAdapter extends TypeAdapter<HiveWorkoutExercise> {
       ..writeByte(8)
       ..write(obj.preparationUnilateral)
       ..writeByte(9)
-      ..write(obj.preferredUnilateralStartSide);
+      ..write(obj.preferredUnilateralStartSide)
+      ..writeByte(10)
+      ..write(obj.secondaryMusclesSnapshot);
   }
 
   @override

@@ -9,7 +9,7 @@ class BodyMeasurementRepository {
 
   List<BodyMeasurement> getAllMeasurements() {
     return _box.values.map((h) => h.toDomain()).toList()
-      ..sort((a, b) => b.date.compareTo(a.date)); // descending
+      ..sort((a,b){final date=b.date.compareTo(a.date);return date==0?b.id.compareTo(a.id):date;}); // descending
   }
 
   Future<void> saveMeasurement(BodyMeasurement measurement) async {

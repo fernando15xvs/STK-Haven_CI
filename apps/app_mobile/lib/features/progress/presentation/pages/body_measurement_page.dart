@@ -16,7 +16,6 @@ import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
-import 'package:gym_tracker/features/progress/presentation/widgets/measurement_reminder_controls.dart';
 
 class BodyMeasurementPage extends ConsumerStatefulWidget {
   const BodyMeasurementPage({super.key});
@@ -29,7 +28,7 @@ class BodyMeasurementPage extends ConsumerStatefulWidget {
 class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
   MeasurementMetric _selectedMeasurement = MeasurementMetric.chest;
 
-  Future<void> _showAddMeasurementModal(BuildContext context,
+  static Future<void> _showAddMeasurementModal(BuildContext context,
       [BodyMeasurement? existing]) {
     return showModalBottomSheet<void>(
       context: context,
@@ -51,115 +50,14 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
   }
 
   Future<void> _showHistory(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: .70,
-        minChildSize: .35,
-        maxChildSize: .95,
-        builder: (context, scrollController) => Consumer(
-          builder: (context, ref, _) {
-            final records = ref.watch(bodyMeasurementProvider);
-            final weightUnit = ref.watch(settingsProvider).weightUnit;
-            return Column(children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
-                child: Row(children: [
-                  Expanded(child: Text('Historial de registros',
-                    style: Theme.of(context).textTheme.titleLarge)),
-                  IconButton(
-                    key: const Key('measurement_history_close'),
-                    tooltip: 'Cerrar historial',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ]),
-              ),
-              Expanded(child: records.isEmpty
-                ? const Center(child: Text('Todavía no hay medidas registradas.'))
-                : ListView.separated(
-                  controller: scrollController,
-                  itemCount: records.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final record = records[index];
-                    final details=[
-                      if(record.weightKg!=null) 'Peso: ${FitnessFormatter.formatWeight(record.weightKg!,weightUnit)}',
-                      if(record.heightCm!=null) 'Altura: ${record.heightCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                      if(record.chestCm!=null) 'Tórax: ${record.chestCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                      if(record.waistCm!=null) 'Cintura: ${record.waistCm!.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                    ].join(' · ');
-                    return ListTile(
-                      key: ValueKey('measurement_record_${record.id}'),
-                      leading: Icon(Icons.straighten,color:AppColors.of(context).primary),
-                      title: Text(DateFormat('dd MMM yyyy, HH:mm','es').format(record.date)),
-                      subtitle:Text(details.isEmpty?'Medidas corporales registradas':details),
-                      trailing: Row(mainAxisSize: MainAxisSize.min,children: [
-                        IconButton(
-                          tooltip: 'Editar registro',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            _showAddMeasurementModal(this.context, record);
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'Eliminar registro',
-                          icon: Icon(Icons.delete_outline,
-                            color: Theme.of(context).colorScheme.error),
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (dialogContext) => AlertDialog(
-                                title: const Text('¿Eliminar este registro?'),
-                                content: const Text(
-                                  'Esta acción eliminará solo el registro '
-                                  'seleccionado y actualizará las medidas visibles.'),
-                                actions: [
-                                  TextButton(onPressed: () =>
-                                    Navigator.pop(dialogContext, false),
-                                    child: const Text('Cancelar')),
-                                  TextButton(onPressed: () =>
-                                    Navigator.pop(dialogContext, true),
-                                    child: const Text('Eliminar')),
-                                ],
-                              ),
-                            );
-                            if (confirmed != true) return;
-                            try {
-                              final warning = await ref
-                                .read(bodyMeasurementProvider.notifier)
-                                .deleteMeasurement(record.id);
-                              if (context.mounted && warning != null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(warning)));
-                              }
-                            } catch (_) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content:
-                                    Text('No se pudo eliminar el registro.')));
-                              }
-                            }
-                          },
-                        ),
-                      ]),
-                    );
-                  },
-                )),
-            ]);
-          },
-        ),
-      ),
-    );
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder:(_)=>const MeasurementHistoryPage(),
+    ));
 
   @override
   Widget build(BuildContext context) {
-    final measurements = ref.watch(bodyMeasurementProvider);
+    final now=DateTime.now();
+    final measurements = ref.watch(bodyMeasurementProvider).where((m)=>!m.date.isAfter(now)).toList();
     final weightUnit = ref.watch(settingsProvider).weightUnit;
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -168,6 +66,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
         padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(bottom:100)),
         children: [
           BodyMeasurementSilhouette(
+            live:true,
             onAddMeasurement: () => _showAddMeasurementModal(context),
             onHistory: () => _showHistory(context),
             measurements: measurements,
@@ -179,6 +78,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
           BodyMeasurementSummary(
             measurements: measurements,
             weightUnit: weightUnit,
+            live:true,
           ),
         ],
       ),
@@ -202,6 +102,8 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
   late final Map<TextEditingController,FocusNode> _nodes;
   late final Map<TextEditingController,GlobalKey<FormFieldState<String>>> _fieldKeys;
   late final Map<TextEditingController,String> _original;
+  late DateTime _date;
+  late DateTime _originalDate;
   bool _closing=false;
   bool _allowPop=false;
 
@@ -227,6 +129,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
   void initState() {
     super.initState();
     final m = widget.existingMeasurement;
+    _date=_originalDate=m?.date??DateTime.now();
 
     // Convert weight to display unit
     _unit = ref.read(settingsProvider).weightUnit;
@@ -286,7 +189,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     _leftCalfCtrl,_rightCalfCtrl,if(widget.existingMeasurement?.calvesCm!=null)_calvesCtrl,
   ];
   List<FocusNode> get _fields=>_orderedControllers.map((ctrl)=>_nodes[ctrl]!).toList();
-  bool get _dirty=>_original.entries.any((e)=>e.key.text!=e.value);
+  bool get _dirty=>_date!=_originalDate||_original.entries.any((e)=>e.key.text!=e.value);
 
   String _fmt(double v) => v % 1 == 0 ? '${v.toInt()}' : '$v';
 
@@ -374,7 +277,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
 
     final newMeasurement = BodyMeasurement(
       id: widget.existingMeasurement?.id ?? const Uuid().v4(),
-      date: widget.existingMeasurement?.date ?? DateTime.now(),
+      date: _date,
       weightKg: canonicalWeight,
       bodyFatPercentage: _parse(_fatCtrl.text),
       heightCm: _parse(_heightCtrl.text),
@@ -467,12 +370,8 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
     );
   }
 
-  Widget _pair(BuildContext context,Widget first,Widget second){
-    if(MediaQuery.sizeOf(context).width<360||MediaQuery.textScalerOf(context).scale(16)>22){
-      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[first,second]);
-    }
-    return Row(children:[Expanded(child:first),const SizedBox(width:AppSpacing.md),Expanded(child:second)]);
-  }
+  Widget _pair(BuildContext context,Widget first,Widget second)=>
+      Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[first,second]);
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +389,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
             final header=<Widget>[
             // A persistent close action: long forms must never trap users.
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 8, 6),
+              padding: AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.xs),
               child: Row(children: [
                 Expanded(child: Text(
                   widget.existingMeasurement == null
@@ -514,6 +413,23 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                     Text('Registra únicamente las medidas que tomaste.',
                       style: AppTypography.bodySmall.copyWith(
                         color: AppColors.of(context).textSecondary)),
+                    TextButton.icon(
+                      key:const Key('measurement_record_date'),
+                      onPressed:_saving?null:()async{
+                        MobileKeyboard.dismiss();
+                        final now=DateTime.now();
+                        final selected=await showDatePicker(context:context,
+                          initialDate:_date.isAfter(now)?now:_date,
+                          firstDate:DateTime(_date.year<1900?_date.year:1900),
+                          lastDate:now);
+                        if(selected!=null&&mounted){
+                          setState(()=>_date=DateTime(selected.year,selected.month,selected.day,
+                            _date.hour,_date.minute,_date.second,_date.millisecond,_date.microsecond));
+                          if(_date.isAfter(now))setState(()=>_date=now);
+                        }
+                      },
+                      icon:const Icon(Icons.calendar_today_outlined),
+                      label:Text('Fecha: ${DateFormat('dd/MM/yyyy').format(_date)}')),
                     const SizedBox(height: AppSpacing.md),
                     _buildField(context,'Peso',_weightCtrl,unit.label),
                     _buildField(context,'Grasa corporal',_fatCtrl,'%'),
@@ -546,37 +462,19 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                     ],
                     const Text('La cinta mide contornos completos, no músculos aislados. '
                       'Repite postura y posición de la cinta.'),
-                    Divider(height:32,
-                      color:AppColors.of(context).surfaceBorder),
-                    MeasurementReminderControls(
-                      compact:true,
-                      measurements:ref.watch(bodyMeasurementProvider),
-                    ),
+
                   ],
                 );
             final accessory=KeyboardFieldNavigation(fields:_fields,keyboardVisible:keyboard);
             final actions=<Widget>[
             Divider(height:1,color:AppColors.of(context).surfaceBorder),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(children:[
-                OutlinedButton(
-                  key: const Key('measurement_modal_cancel'),
-                  onPressed: _saving ? null : _requestClose,
-                  child: const Text('Cancelar'),
-                ),
-                const SizedBox(width:12),
-                Expanded(child: FilledButton(
-                  key: const Key('measurement_modal_save'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: AppColors.of(context).primary,
-                    foregroundColor: AppColors.of(context).onPrimary,
-                  ),
-                  onPressed: _saving ? null : _save,
-                  child: Text(_saving ? 'Guardando…' : 'Guardar'),
-                )),
-              ]),
+              padding: AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),
+              child: SizedBox(width:double.infinity,child:FilledButton(
+                key: const Key('measurement_modal_save'),
+                onPressed:_saving?null:_save,
+                child:Text(_saving?'Guardando…':'Guardar'),
+              )),
             ),
             ];
             final padded=Padding(padding:AppUiTokens.of(context).pageInsets(top:14),child:content);
@@ -592,5 +490,100 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
         ),
       ),
     );
+  }
+}
+
+
+/// A real route with lazy records and a local year/type filter. The same
+/// editor and notifier handle create/edit/delete from either entry point.
+class MeasurementHistoryPage extends ConsumerStatefulWidget {
+  const MeasurementHistoryPage({super.key,this.initialMetric});
+  final MeasurementMetric? initialMetric;
+  @override
+  ConsumerState<MeasurementHistoryPage> createState()=>_MeasurementHistoryPageState();
+}
+class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>{
+  int? _year;
+  MeasurementMetric? _metric;
+  bool _deleting=false;
+  @override
+  void initState(){super.initState();_metric=widget.initialMetric;}
+
+  Future<void> _delete(BodyMeasurement record) async{
+    if(_deleting)return;
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('¿Eliminar este registro?'),
+      content:const Text('Se eliminará únicamente el registro seleccionado.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Conservar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))],
+    ));
+    if(confirmed!=true||!mounted||_deleting)return;
+    setState(()=>_deleting=true);
+    try{
+      final warning=await ref.read(bodyMeasurementProvider.notifier).deleteMeasurement(record.id);
+      if(mounted&&warning!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(warning)));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo eliminar el registro.')));
+    }finally{if(mounted)setState(()=>_deleting=false);}
+  }
+
+  @override
+  Widget build(BuildContext context){
+    final all=ref.watch(bodyMeasurementProvider).toList()..sort((a,b){
+      final order=b.date.compareTo(a.date);return order==0?b.id.compareTo(a.id):order;
+    });
+    final unit=ref.watch(settingsProvider).weightUnit;
+    final years=all.map((r)=>r.date.toLocal().year).toSet().toList()..sort((a,b)=>b.compareTo(a));
+    final year=years.contains(_year)?_year:null;
+    final records=all.where((r)=>(year==null||r.date.toLocal().year==year)&&(_metric==null||_metric!.value(r)!=null)).toList();
+    final ui=AppUiTokens.of(context);
+    String value(MeasurementMetric metric,double v)=>metric==MeasurementMetric.weight
+      ?FitnessFormatter.formatMeasuredWeight(v,unit)
+      :'${v.toStringAsFixed(1).replaceAll('.',',')} ${metric.unit}';
+    return Scaffold(appBar:AppBar(title:const Text('Historial de medidas')),
+      body:SafeArea(top:false,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Padding(padding:ui.pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),child:Column(children:[
+          DropdownButtonFormField<int?>(key:const Key('measurement_history_year'),initialValue:year,isExpanded:true,
+            decoration:const InputDecoration(labelText:'Año'),
+            items:[const DropdownMenuItem<int?>(value:null,child:Text('Todos los años')),
+              for(final y in years)DropdownMenuItem<int?>(value:y,child:Text('$y'))],
+            onChanged:(v)=>setState(()=>_year=v)),
+          SizedBox(height:ui.itemGap),
+          DropdownButtonFormField<MeasurementMetric?>(key:const Key('measurement_history_metric'),initialValue:_metric,isExpanded:true,
+            decoration:const InputDecoration(labelText:'Medida'),
+            items:[const DropdownMenuItem<MeasurementMetric?>(value:null,child:Text('Todas las medidas')),
+              for(final m in MeasurementMetric.values)DropdownMenuItem<MeasurementMetric?>(value:m,child:Text(m.label,overflow:TextOverflow.ellipsis))],
+            onChanged:(v)=>setState(()=>_metric=v)),
+        ])),
+        Expanded(child:records.isEmpty?const Center(child:Text('No hay registros con estos filtros.')):
+          ListView.builder(padding:ui.pageInsets(),itemCount:records.length,itemBuilder:(ctx,i){
+            final row=records[i];
+            final d=row.date.toLocal();
+            final prior=i==0?null:records[i-1].date.toLocal();
+            final fields=MeasurementMetric.values.where((m)=>m.value(row)!=null).toList();
+            final details=fields.map((m)=>'${m.label}: ${value(m,m.value(row)!)}').toList();
+            return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              if(prior==null||d.year!=prior.year||d.month!=prior.month)
+                Padding(padding:EdgeInsets.symmetric(vertical:ui.itemGap),
+                  child:Text(MaterialLocalizations.of(context).formatMonthYear(d),style:AppTypography.headlineSmall)),
+              ListTile(key:ValueKey('measurement_record_${row.id}'),
+                contentPadding:EdgeInsets.zero,
+                title:Text(MaterialLocalizations.of(context).formatMediumDate(d)),
+                subtitle:Text(_metric!=null?value(_metric!,_metric!.value(row)!):'${fields.length} medidas · ${details.take(2).join(' · ')}'),
+                onTap:()=>BottomActionSheet.show<void>(context:context,title:MaterialLocalizations.of(context).formatFullDate(d),
+                  children:[for(final detail in details)Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:Text(detail))]),
+                trailing:PopupMenuButton<String>(tooltip:'Opciones del registro',
+                  onSelected:(action)async{
+                    if(action=='edit')await _BodyMeasurementPageState._showAddMeasurementModal(context,row);
+                    if(action=='delete')await _delete(row);
+                  },itemBuilder:(_)=>const [
+                    PopupMenuItem(value:'edit',child:Text('Editar registro')),
+                    PopupMenuItem(value:'delete',child:Text('Eliminar registro')),
+                  ]),
+              ),
+              const Divider(height:1),
+            ]);
+          })),
+      ])));
   }
 }

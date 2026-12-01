@@ -23,6 +23,7 @@ import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/application/providers/personal_record_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -58,6 +59,15 @@ class BackupStatusPage extends ConsumerWidget {
           return ListView(
             padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
             children: [
+              ListTile(
+                key:const ValueKey('open_anatomy_audit'),
+                leading:const Icon(Icons.fact_check_outlined),
+                title:const Text('Diagnóstico de datos'),
+                subtitle:const Text('Revisión anatómica de etiquetas y referencias históricas'),
+                trailing:const Icon(Icons.chevron_right),
+                onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const AnatomyAuditPage())),
+              ),
+
               ProfileSectionCard(
                 title: 'Nube',
                 children: [

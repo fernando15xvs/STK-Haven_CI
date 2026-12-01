@@ -262,6 +262,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             exerciseId: re.exerciseId,
             exerciseNameSnapshot: ex.name,
             muscleGroupSnapshot: ex.muscleGroup,
+            secondaryMusclesSnapshot:List.unmodifiable(ex.secondaryMuscles),
             unilateral: re.unilateral,
             unilateralTarget: re.unilateralTarget,
             preparationUnilateral: re.preparationUnilateral,
@@ -698,6 +699,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       exerciseId: replacement.id,
       exerciseNameSnapshot: replacement.name,
       muscleGroupSnapshot: replacement.muscleGroup,
+            secondaryMusclesSnapshot:List.unmodifiable(replacement.secondaryMuscles),
       sets: resetSets,
       supersetGroupId: current.supersetGroupId,
     );
@@ -854,6 +856,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         exerciseId: exercise.id,
         exerciseNameSnapshot: exercise.name,
         muscleGroupSnapshot: exercise.muscleGroup,
+            secondaryMusclesSnapshot:List.unmodifiable(exercise.secondaryMuscles),
         sets: [
           WorkoutSet(
             weight: 0,

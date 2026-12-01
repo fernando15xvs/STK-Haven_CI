@@ -1,10 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:core/domain/models/body_measurement.dart';
+import 'package:core/domain/models/settings_state.dart';
+import 'package:core/core/utils/weight_converter.dart';
+import '../pages/body_measurement_page.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
 import 'package:core/features/progress/domain/body_measurement_history.dart';
-import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:core/features/progress/application/body_measurement_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -47,7 +52,7 @@ class SilhouetteMeasurementData {
 
   static SilhouetteMeasurement? latest(
       Iterable<BodyMeasurement> records, MeasurementMetric metric) =>
-    fromHistory(BodyMeasurementHistory(records),metric);
+    fromHistory(BodyMeasurementHistory(records,asOf:DateTime.now()),metric);
 
   static SilhouetteMeasurement? fromHistory(
       BodyMeasurementHistory history,MeasurementMetric metric) {
@@ -158,6 +163,7 @@ class BodyMeasurementSilhouette extends StatefulWidget {
   final ValueChanged<MeasurementMetric> onSelected;
   final VoidCallback? onAddMeasurement;
   final VoidCallback? onHistory;
+  final bool live;
 
   const BodyMeasurementSilhouette({
     super.key,
@@ -166,6 +172,7 @@ class BodyMeasurementSilhouette extends StatefulWidget {
     required this.onSelected,
     this.onAddMeasurement,
     this.onHistory,
+    this.live=false,
   });
 
   @override
@@ -183,6 +190,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
         builder: (_) => MeasurementMuscleDetailPage(
           metric: metric,
           measurements: widget.measurements,
+          live:widget.live,
         ),
       ),
     );
@@ -279,7 +287,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
               final figureLeft = (w - figureWidth) / 2;
               final figureTop = (h - figureHeight) / 2;
               final positions = _back ? _rear : _front;
-              final history=BodyMeasurementHistory(widget.measurements);
+              final history=BodyMeasurementHistory(widget.measurements,asOf:DateTime.now());
               final values={for(final c in positions) c.metric:SilhouetteMeasurementData.fromHistory(history,c.metric)};
               // Only draw leader lines for labels that really exist.
               // Every anatomical point remains interactive, even without data.
@@ -496,197 +504,116 @@ class _LeaderLines extends CustomPainter {
 
 /// Dedicated page: PNG muscle crop, exact recorded values, recent entries
 /// and a chart in the currently selected app theme/accent.
-class MeasurementMuscleDetailPage extends StatelessWidget {
+class MeasurementMuscleDetailPage extends StatefulWidget {
   final MeasurementMetric metric;
   final List<BodyMeasurement> measurements;
   const MeasurementMuscleDetailPage({
-    super.key,required this.metric,required this.measurements,
+    super.key,required this.metric,required this.measurements,this.weightUnit=WeightUnit.kg,this.live=false,
   });
 
+  final WeightUnit weightUnit;
+  final bool live;
+  @override
+  State<MeasurementMuscleDetailPage> createState()=>_MeasurementMuscleDetailPageState();
+}
+class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPage>{
+  int? _months;
   @override
   Widget build(BuildContext context) {
+    if(widget.live)return Consumer(builder:(context,ref,_)=>_build(context,ref.watch(bodyMeasurementProvider)));
+    return _build(context,widget.measurements);
+  }
+  Widget _build(BuildContext context,List<BodyMeasurement> measurements){
+    final metric=widget.metric;
+    final now=DateTime.now();
+    final monthEnd=_months==null?null:DateTime(now.year,now.month-_months!+1,0).day;
+    final from=_months==null?null:DateTime(now.year,now.month-_months!,math.min(now.day,monthEnd!));
     final value=SilhouetteMeasurementData.latest(measurements,metric);
-    final progress=MeasurementProgress(measurements,metric);
-    // History chart progresses chronologically from left to right.
-    // Recent records are listed newest-first in their own section.
-    final chartPoints = progress.points;
-    final records = chartPoints.reversed.toList();
-    return Scaffold(
-      appBar:AppBar(title:Text(metric.label)),
-      body:ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
-        _MeasurementDetailArtwork(metric: metric),
-        const SizedBox(height:12),
-        PremiumCard(
-          child: Padding(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Medida actual', style: AppTypography.headlineSmall),
-                const SizedBox(height: 6),
-                Text(
-                  SilhouetteMeasurementData.formatted(value),
-                  key: const Key('measurement_detail_value'),
-                  style: AppTypography.headlineLarge,
-                ),
-                if (value != null) ...[
-                  const SizedBox(height: 12),
-                  Text('Registrado el', style: AppTypography.labelMedium),
-                  Text(DateFormat('dd/MM/yyyy').format(value.date),
-                    style: AppTypography.bodyMedium),
-                  const SizedBox(height: 10),
-                  Text('Medida anterior', style: AppTypography.labelMedium),
-                  Text(
-                    value.previous == null
-                        ? 'Sin comparación'
-                        : '${value.previous!.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                    style: AppTypography.bodyMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Cambio vs. anterior',
-                    style: AppTypography.labelMedium),
-                  Text(
-                    value.delta == null ? 'Sin comparación'
-                      : value.delta!.abs() < .05 ? 'Sin cambio'
-                      : '${value.delta! > 0 ? '+' : ''}${value.delta!.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                    key: const Key('measurement_detail_delta'),
-                    style: AppTypography.bodyMedium,
-                  ),
-                ] else const Text('Sin registros todavía.'),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        PremiumCard(
-          child: Padding(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Historial', style: AppTypography.headlineSmall),
-                const SizedBox(height: 12),
-                if (progress.canCompare)
-                  _MeasurementHistoryChart(points: chartPoints)
-                else
-                  Text(
-                    'Registra esta medida en dos fechas distintas para ver su evolución.',
-                    style: AppTypography.bodySmall,
-                  ),
-                const SizedBox(height: 14),
-                Text('Registros recientes', style: AppTypography.labelLarge),
-                for (var i = 0; i < math.min(records.length, 12); i++)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '${records[i].value.toStringAsFixed(1).replaceAll('.', ',')} cm',
-                      style: AppTypography.bodyMedium,
-                    ),
-                    subtitle: Text(
-                      DateFormat('dd/MM/yyyy').format(records[i].date),
-                      style: AppTypography.bodySmall,
-                    ),
-                    trailing: i + 1 < records.length &&
-                            records[i].date.isAfter(records[i + 1].date)
-                        ? Text(
-                            (records[i].value-records[i + 1].value).abs() < .05
-                                ? 'Sin cambio'
-                                : '${records[i].value > records[i + 1].value ? '+' : ''}${(records[i].value-records[i + 1].value).toStringAsFixed(1).replaceAll('.', ',')} cm',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.of(context).textSecondary,
-                            ),
-                          )
-                        : null,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height:12),
-        Text(_measureInstructions(metric),style:Theme.of(context).textTheme.bodyMedium),
-         const SizedBox(height:8),
-         Text('Se muestra el perímetro que registraste, no el tamaño '
-          'individual de un músculo. Más centímetros no siempre implican '
-          'ganancia muscular.',
-          style:Theme.of(context).textTheme.bodySmall),
-      ]),
-    );
+    final progress=MeasurementProgress(measurements,metric,asOf:now,from:from);
+    final ui=AppUiTokens.of(context);
+    double display(double v)=>metric==MeasurementMetric.weight?WeightConverter.displayWeight(v,widget.weightUnit):v;
+    final unit=metric==MeasurementMetric.weight?widget.weightUnit.label:metric.unit;
+    String format(double? v)=>v==null?'Sin registro':'${display(v).toStringAsFixed(1).replaceAll('.',',')} $unit';
+    String delta(double? v)=>v==null?'Sin comparación':display(v).abs()<.05?'Sin cambio':'${v>0?'+':''}${format(v)}';
+    final chartPoints=progress.points.map((p)=>MeasurementPoint(p.date,display(p.value))).toList();
+    final records=chartPoints.reversed.toList();
+    return Scaffold(appBar:AppBar(title:Text(metric.label)),
+      body:ListView(padding:ui.pageInsets(),children:[
+        if(SilhouetteMeasurementData.metrics.contains(metric)||metric==MeasurementMetric.calves)
+          _MeasurementDetailArtwork(metric:metric),
+        SizedBox(height:ui.itemGap),
+        Text('Medida actual',style:AppTypography.labelMedium),
+        Text(format(value?.value),key:const Key('measurement_detail_value'),style:AppTypography.headlineLarge),
+        if(value!=null) ...[
+          Text('Registrado el ${DateFormat('dd/MM/yyyy').format(value.date.toLocal())}',style:AppTypography.bodySmall),
+          SizedBox(height:ui.itemGap),
+          Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Expanded(child:CompactMetricValue(label:'Medida anterior',spokenLabel:'Medida anterior',value:format(value.previous))),
+            SizedBox(width:ui.itemGap),
+            Expanded(child:CompactMetricValue(key:const Key('measurement_detail_delta'),label:'Cambio vs. anterior',spokenLabel:'Cambio vs. anterior',value:delta(value.delta))),
+          ]),
+        ]else const Text('Sin registros todavía.'),
+        SizedBox(height:ui.sectionGap),
+        Text('Evolución',style:AppTypography.headlineSmall),
+        DropdownButton<int?>(key:const Key('measurement_detail_period'),isExpanded:true,value:_months,items:const [
+          DropdownMenuItem<int?>(value:null,child:Text('Todo')),
+          DropdownMenuItem<int?>(value:1,child:Text('1 mes')),
+          DropdownMenuItem<int?>(value:3,child:Text('3 meses')),
+          DropdownMenuItem<int?>(value:12,child:Text('1 año')),
+        ],onChanged:(v)=>setState(()=>_months=v)),
+        if(progress.canCompare)_MeasurementHistoryChart(key:ValueKey(_months),points:chartPoints,unit:unit)
+        else const Text('Registra esta medida en dos fechas distintas para ver su evolución.'),
+        SizedBox(height:ui.sectionGap),
+        Text('Registros recientes',style:AppTypography.labelLarge),
+        for(final record in records.take(12))
+          ListTile(dense:true,contentPadding:EdgeInsets.zero,
+            title:Text('${record.value.toStringAsFixed(1).replaceAll('.',',')} $unit'),
+            subtitle:Text(DateFormat('dd/MM/yyyy').format(record.date.toLocal()))),
+        if(widget.live&&measurements.isNotEmpty)
+          TextButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+            builder:(_)=>MeasurementHistoryPage(initialMetric:metric))),
+            icon:const Icon(Icons.history),label:const Text('Ver historial completo')),
+        SizedBox(height:ui.itemGap),
+        Text(_measureInstructions(metric),style:AppTypography.bodyMedium),
+        if(SilhouetteMeasurementData.metrics.contains(metric))
+          Text('Un perímetro no mide un músculo aislado ni confirma ganancia muscular.',style:AppTypography.bodySmall),
+      ]));
   }
 }
 
-/// Contour-first image presentation. We preserve the approved pectoral PNG.
-/// Other legacy detail_* crops highlight unrelated muscle groups (notably
-/// waist/legs). Display an accurately focused portion of the original
-/// anatomical silhouette and a restrained circumference guide instead.
-/// The guide denotes tape placement, never muscular growth.
+/// Full original front/back plates; no crop, no separate PNG with baked
+/// colors. The guide is rendered in normalized source coordinates.
 class _MeasurementDetailArtwork extends StatelessWidget {
   final MeasurementMetric metric;
   const _MeasurementDetailArtwork({required this.metric});
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    final region = _MeasurementArtworkRegion.forMetric(metric);
-    const height = 220.0;
-    return Container(
-      key: const Key('measurement_detail_anatomy'),
-      height: height,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.surfaceHigh,
-        borderRadius: AppRadius.lg_,
-      ),
-      child: metric == MeasurementMetric.chest
-          ? Image.asset(
-              'assets/measurement_anatomy/png/detail_chest.png',
-              semanticLabel: 'Tórax: contorno de pecho',
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-            )
-          : LayoutBuilder(
-              builder: (context, bounds) {
-                // Source anatomy is ~0.4 width / height, matching the map.
-                // Crop around the contour instead of squashing the PNG.
-                final width = bounds.maxWidth;
-                final drawnHeight = width / .4;
-                final scrollableHeight = math.max(0.0, drawnHeight - height);
-                final yOnImage = region.anchor.dy * drawnHeight;
-                final cropTop = (yOnImage - height / 2)
-                    .clamp(0.0, scrollableHeight).toDouble();
-                final alignmentY = scrollableHeight <= 0
-                    ? 0.0 : 2 * cropTop / scrollableHeight - 1;
-                final focusedY = yOnImage - cropTop;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      region.back
-                          ? 'assets/measurement_anatomy/png/body_back.png'
-                          : 'assets/measurement_anatomy/png/body_front.png',
-                      fit: BoxFit.cover,
-                      alignment: Alignment(0, alignmentY),
-                      filterQuality: FilterQuality.high,
-                      semanticLabel:
-                          'Contorno de ${metric.label} sobre anatomía '
-                          '${region.back ? 'posterior' : 'frontal'}',
-                    ),
-                    IgnorePointer(
-                      child: CustomPaint(
-                        painter: _CircumferenceGuidePainter(
-                          center: Offset(
-                            width * region.anchor.dx, focusedY),
-                          rx: width * region.radiusX,
-                          ry: height * region.radiusY,
-                          color: palette.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-    );
+    final palette=AppColors.of(context);
+    final region=_MeasurementArtworkRegion.forMetric(metric);
+    Widget plate(bool back){
+      final anchor=Offset(back==region.back?region.anchor.dx:1-region.anchor.dx,region.anchor.dy);
+      return Column(children:[
+        Text(back?'Posterior':'Frontal',style:AppTypography.labelSmall),
+        AspectRatio(aspectRatio:.4,child:Stack(fit:StackFit.expand,children:[
+          Image.asset(back?'assets/measurement_anatomy/png/body_back.png':'assets/measurement_anatomy/png/body_front.png',
+            fit:BoxFit.contain,filterQuality:FilterQuality.high,
+            semanticLabel:'Anatomía ${back?'posterior':'frontal'} · ${metric.label}'),
+          IgnorePointer(child:LayoutBuilder(builder:(context,box)=>CustomPaint(
+            painter:_CircumferenceGuidePainter(center:Offset(box.maxWidth*anchor.dx,box.maxHeight*anchor.dy),
+              rx:box.maxWidth*region.radiusX,ry:box.maxHeight*region.radiusY*.35,color:palette.primary,chest:metric==MeasurementMetric.chest,back:back)))),
+        ])),
+      ]);
+    }
+    return LayoutBuilder(builder:(context,box){
+      final width=math.min(100.0,(box.maxWidth-AppSpacing.sm)/2);
+      return Row(key:const Key('measurement_detail_anatomy'),mainAxisAlignment:MainAxisAlignment.center,
+        crossAxisAlignment:CrossAxisAlignment.start,children:[
+          SizedBox(width:width,child:plate(false)),
+          const SizedBox(width:AppSpacing.sm),
+          SizedBox(width:width,child:plate(true)),
+        ]);
+    });
   }
 }
 
@@ -700,6 +627,8 @@ class _MeasurementArtworkRegion {
 
   static _MeasurementArtworkRegion forMetric(MeasurementMetric metric) =>
       switch (metric) {
+        MeasurementMetric.chest =>
+          const _MeasurementArtworkRegion(false,Offset(.50,.245),.30,.10),
         MeasurementMetric.neck =>
           const _MeasurementArtworkRegion(false, Offset(.50, .166), .14, .055),
         MeasurementMetric.shoulders =>
@@ -740,12 +669,25 @@ class _CircumferenceGuidePainter extends CustomPainter {
   final Offset center;
   final double rx, ry;
   final Color color;
+  final bool chest,back;
   const _CircumferenceGuidePainter({
     required this.center, required this.rx,
-    required this.ry, required this.color,
+    required this.ry, required this.color, this.chest=false,this.back=false,
   });
   @override
   void paint(Canvas canvas, Size size) {
+    if(chest){
+      // Approximate bilateral chest/dorsal regions at tape height, using the
+      // same coordinate space as the full original plates.
+      for(final sign in [-1.0,1.0]){
+        Offset p(double x,double y)=>Offset(size.width*(.5+sign*x),size.height*y);
+        final path=Path()..moveTo(p(.035,.209).dx,p(.035,.209).dy)
+          ..quadraticBezierTo(p(.20,.193).dx,p(.20,.193).dy,p(.245,.226).dx,p(.245,.226).dy)
+          ..quadraticBezierTo(p(.23,back ? .305 : .272).dx,p(.23,back ? .305 : .272).dy,p(.065,back ? .31 : .274).dx,p(.065,back ? .31 : .274).dy)
+          ..close();
+        canvas.drawPath(path,Paint()..color=color.withValues(alpha:.30));
+      }
+    }
     final rect = Rect.fromCenter(
       center: center, width: rx * 2, height: ry * 2);
     // A thin tape-position guide, not a filled muscle heatmap.
@@ -761,14 +703,15 @@ class _CircumferenceGuidePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CircumferenceGuidePainter old) =>
     old.center != center || old.rx != rx ||
-    old.ry != ry || old.color != color;
+    old.ry != ry || old.color != color || old.chest!=chest || old.back!=back;
 }
 
 /// Tappable, chronological measurement history; selection never changes
 /// the underlying recorded observations or their order.
 class _MeasurementHistoryChart extends StatefulWidget {
   final List<MeasurementPoint> points;
-  const _MeasurementHistoryChart({required this.points});
+  final String unit;
+  const _MeasurementHistoryChart({super.key,required this.points,required this.unit});
 
   @override
   State<_MeasurementHistoryChart> createState() =>
@@ -820,7 +763,7 @@ class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
         ),
         const SizedBox(height: 6),
         Text(
-          '${selected.value.toStringAsFixed(1).replaceAll('.', ',')} cm · ${DateFormat('dd/MM/yyyy').format(selected.date)}',
+          '${selected.value.toStringAsFixed(1).replaceAll('.', ',')} ${widget.unit} · ${DateFormat('dd/MM/yyyy').format(selected.date)}',
           key: const Key('measurement_chart_selected_record'),
           style: AppTypography.labelMedium,
           textAlign: TextAlign.end,

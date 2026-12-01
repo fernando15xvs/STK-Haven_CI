@@ -201,8 +201,13 @@ void main() {
                 ),
               ));
               await tester.pumpAndSettle();
+              await tester.scrollUntilVisible(find.text('Pecho'),120,scrollable:find.byType(Scrollable).first);
+              await tester.ensureVisible(find.text('Pecho'));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('Pecho'));
+              await tester.pumpAndSettle();
               await tester.scrollUntilVisible(
-                find.byKey(const ValueKey('muscle_week_comparison')),
+                find.byKey(const ValueKey('muscle_week_comparison_pecho')),
                 140,
                 scrollable: find.byType(Scrollable).first,
               );
@@ -215,10 +220,7 @@ void main() {
                 findsOneWidget,
               );
               final dateLabel = tester.widget<Text>(
-                find.descendant(
-                  of: find.byKey(const ValueKey('muscle_week_comparison')),
-                  matching: find.textContaining(' → '),
-                ),
+                find.byKey(const ValueKey('muscle_week_comparison_pecho')),
               );
               expect(dateLabel.style?.fontFamily, isNull, reason: 'Widget text inherits font from Material theme');
               expect(dateLabel.style?.color, colors.textSecondary);

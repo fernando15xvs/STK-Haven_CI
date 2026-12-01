@@ -1,5 +1,5 @@
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
-import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:core/features/progress/application/muscle_balance_calculator.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
@@ -79,74 +79,16 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
             'sin asignarlas a un músculo específico ni alterar tus registros.',
           ),
         ],
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: Text('Distribución muscular',
-            style: AppTypography.headlineMedium)),
-          TextButton.icon(
-            key: const ValueKey('open_anatomy_audit'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AnatomyAuditPage())),
-            icon: const Icon(Icons.fact_check_outlined, size: 17),
-            label: const Text('Revisar'),
-          ),
-        ]),
-        Text('Ordenado por series directas; barra relativa al grupo '
-          'más trabajado.', style: AppTypography.bodySmall.copyWith(
-            color: colors.textSecondary)),
-        const SizedBox(height: 12),
-        PremiumCard(
-          padding: EdgeInsets.zero,
-          child: SwitchListTile.adaptive(
-            key: const ValueKey('muscle_indirect_toggle'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            title: const Text('Mostrar trabajo indirecto'),
-            subtitle: const Text(
-              'Estimación del catálogo actual: 0,5 por serie, separada del trabajo directo.'),
-            value: _showIndirect,
-            activeThumbColor: colors.primary,
-            onChanged: (value) => setState(() => _showIndirect = value),
-          ),
+        SizedBox(height:AppUiTokens.of(context).itemGap),
+        SwitchListTile.adaptive(
+          key:const ValueKey('muscle_indirect_toggle'),
+          contentPadding:EdgeInsets.zero,
+          title:const Text('Mostrar trabajo indirecto'),
+          value:_showIndirect,onChanged:(value)=>setState(()=>_showIndirect=value),
+          secondary:Tooltip(message:'Estimación: 0,5 por serie secundaria. Los registros antiguos sin clasificación secundaria usan el catálogo actual. No se suma al trabajo directo.',child:Icon(Icons.info_outline,color:colors.textSecondary)),
         ),
-        const SizedBox(height: 12),
-        PremiumCard(
-          key: const ValueKey('muscle_week_comparison'),
-          padding: AppUiTokens.of(context).compactCardInsets,
-          child: Row(children: [
-            Icon(Icons.calendar_today_outlined, size: 18, color: colors.primary),
-            const SizedBox(width: 9),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Semanas completas',
-                  style: AppTypography.bodyMedium),
-                Text('Independiente del período',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: colors.textSecondary)),
-              ],
-            )),
-            Flexible(
-              child: Semantics(
-                label: 'Semana anterior desde el '
-                  '${DateFormat('dd/MM/yyyy').format(report.previousWeekStart)}. '
-                  'Semana reciente desde el '
-                  '${DateFormat('dd/MM/yyyy').format(report.recentWeekStart)}.',
-                child: ExcludeSemantics(
-                  child: Text(
-                    '${DateFormat('dd/MM').format(report.previousWeekStart)}'
-                    ' → ${DateFormat('dd/MM').format(report.recentWeekStart)}',
-                    textAlign: TextAlign.end,
-                    softWrap: true,
-                    style: AppTypography.labelMedium.copyWith(
-                      color: colors.textSecondary),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 16),
+        Text('Barras relativas al grupo más trabajado; no son objetivos.',style:AppTypography.bodySmall),
+        SizedBox(height:AppUiTokens.of(context).itemGap),
         Row(children: [
           Expanded(child: Text('Grupos trabajados',
             style: AppTypography.headlineMedium)),
@@ -175,7 +117,8 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
                 key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
                 muscle: muscle,
                 maxSets: maxSets,
-                showIndirect: _showIndirect)),
+                showIndirect: _showIndirect,
+                recentWeekStart:report.recentWeekStart,previousWeekStart:report.previousWeekStart)),
           if (inactiveGroups.isNotEmpty) ...[
             OutlinedButton.icon(
               key: const ValueKey('muscle_inactive_toggle'),
@@ -195,7 +138,8 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
                     key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
                     muscle: muscle,
                     maxSets: maxSets,
-                    showIndirect: _showIndirect)),
+                    showIndirect: _showIndirect,
+                    recentWeekStart:report.recentWeekStart,previousWeekStart:report.previousWeekStart)),
             ],
           ],
         ],
@@ -238,7 +182,7 @@ class _SummaryCard extends StatelessWidget {
         final width=horizontal?(constraints.maxWidth-gap*2)/3-0.1:constraints.maxWidth;
         return Wrap(spacing:gap,runSpacing:AppSpacing.sm,children:[
           SizedBox(key:const ValueKey('muscle_summary_direct'),width:width,
-            child:_Metric(label:'Series directas',value:'$total',prominent:true)),
+            child:_Metric(label:'Series directas',value:'$total')),
           SizedBox(key:const ValueKey('muscle_summary_active'),width:width,
             child:_Metric(label:'Trabajados',value:'$active')),
           SizedBox(key:const ValueKey('muscle_summary_inactive'),width:width,
@@ -251,52 +195,24 @@ class _SummaryCard extends StatelessWidget {
 
 class _Metric extends StatelessWidget {
   const _Metric({required this.label, required this.value,
-    this.prominent = false});
+});
   final String label;
   final String value;
-  final bool prominent;
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Semantics(
-      container: true,
-      label: '$label: $value',
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                softWrap: true,
-                style: AppTypography.headlineLarge.copyWith(
-                  color: prominent ? colors.primary : colors.textPrimary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(label,
-                softWrap: true,
-                style: AppTypography.bodySmall.copyWith(
-                  color: colors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return CompactMetricValue(label:label,spokenLabel:label,value:value);
   }
 }
 
 class _MuscleCard extends StatelessWidget {
   const _MuscleCard({
     super.key, required this.muscle, required this.maxSets,
-    required this.showIndirect,
+    required this.showIndirect,required this.recentWeekStart,required this.previousWeekStart,
   });
   final MuscleBalanceItem muscle;
   final int maxSets;
   final bool showIndirect;
+  final DateTime recentWeekStart,previousWeekStart;
 
   String _date(DateTime? value) => value == null
       ? 'Sin registros'
@@ -312,6 +228,7 @@ class _MuscleCard extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: ExpansionTile(
         key: ValueKey('muscle_details_${muscle.name.toLowerCase()}'),
+        shape:const Border(),collapsedShape:const Border(),
         tilePadding: AppUiTokens.of(context).compactCardInsets,
         childrenPadding: AppUiTokens.of(context).pageInsets(top:0,
           bottom:AppUiTokens.of(context).cardPadding).copyWith(
@@ -372,6 +289,12 @@ class _MuscleCard extends StatelessWidget {
             label: 'Último trabajo',
             value: _date(muscle.lastTrainedAt)),
           const SizedBox(height: 9),
+          Semantics(
+            label:'Semana anterior desde el ${DateFormat('dd/MM/yyyy').format(previousWeekStart)}. Semana reciente desde el ${DateFormat('dd/MM/yyyy').format(recentWeekStart)}.',
+            child:ExcludeSemantics(child:Text('${DateFormat('dd/MM').format(previousWeekStart)} → ${DateFormat('dd/MM').format(recentWeekStart)}',
+              key:ValueKey('muscle_week_comparison_${muscle.name.toLowerCase()}'),
+              style:AppTypography.labelMedium.copyWith(color:colors.textSecondary),softWrap:true)),
+          ),
           _MuscleDetailRow(
             label: 'Semanas completas',
             value: '${muscle.previousFullWeekSets}'

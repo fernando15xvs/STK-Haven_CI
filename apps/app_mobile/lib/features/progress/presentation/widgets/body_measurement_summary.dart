@@ -1,4 +1,7 @@
 import 'package:gym_tracker/core/theme/app_palette.dart';
+import 'package:intl/intl.dart';
+import 'package:core/features/progress/domain/measurement_progress.dart';
+import 'body_measurement_silhouette.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/domain/body_measurement_history.dart';
@@ -50,22 +53,26 @@ class MeasurementSummaryData {
 class BodyMeasurementSummary extends StatelessWidget {
   final List<BodyMeasurement> measurements;
   final WeightUnit weightUnit;
+  final bool live;
   const BodyMeasurementSummary({
     super.key,
     required this.measurements,
     required this.weightUnit,
+    this.live=false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final history=BodyMeasurementHistory(measurements);
+    final history=BodyMeasurementHistory(measurements,asOf:DateTime.now());
     final weight=MeasurementSummaryData.fromHistory(history,(m)=>m.weightKg);
     final fat=MeasurementSummaryData.fromHistory(history,(m)=>m.bodyFatPercentage,
       valid:BodyMeasurementHistory.bodyFat);
     final ratio=MeasurementSummaryData.fromHistory(history,BodyMeasurementHistory.waistHipRatio);
     final height=MeasurementSummaryData.fromHistory(history,(m)=>m.heightCm);
 
+    void open(MeasurementMetric metric)=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>MeasurementMuscleDetailPage(metric:metric,measurements:measurements,weightUnit:weightUnit,live:live)));
+    String date(SummaryObservation? v)=>v==null?'Sin registro':DateFormat('dd/MM/yyyy').format(v.date.toLocal());
     String weightValue(SummaryObservation? v) => v == null
         ? '—'
         : FitnessFormatter.formatMeasuredWeight(v.value,weightUnit,includeUnit:false);
@@ -83,7 +90,7 @@ class BodyMeasurementSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Expanded(child: Text('Resumen de medidas',
+              Expanded(child: Text('Datos corporales',
                 style: AppTypography.headlineSmall.copyWith(
                   color: colors.textPrimary, fontWeight: FontWeight.w700))),
               Icon(Icons.insights_outlined, size: 20, color: colors.primary),
@@ -96,6 +103,7 @@ class BodyMeasurementSummary extends StatelessWidget {
               final tiles = <Widget>[
                   _SummaryTile(
                     testKey: 'summary_weight',
+                    onTap:()=>open(MeasurementMetric.weight),
                     icon: Icons.monitor_weight_outlined,
                     title: 'Peso',
                     value: weightValue(weight),
@@ -105,10 +113,13 @@ class BodyMeasurementSummary extends StatelessWidget {
                       : weight.difference == null
                           ? 'Sin comparación'
                           : FitnessFormatter.formatWeightChange(weight.difference!,weightUnit),
+                    dateLabel:date(weight),
                     colors: colors,
                   ),
                   _SummaryTile(
                     testKey: 'summary_fat',
+                    dateLabel:date(fat),
+                    onTap:()=>open(MeasurementMetric.bodyFat),
                     icon: Icons.percent_rounded,
                     title: 'Grasa corporal',
                     value: fat == null ? '—' : fat.value.toStringAsFixed(1).replaceAll('.', ','),
@@ -121,16 +132,19 @@ class BodyMeasurementSummary extends StatelessWidget {
                   ),
                   _SummaryTile(
                     testKey: 'summary_waist_hip',
+                    dateLabel:date(ratio),
                     icon: Icons.accessibility_new_rounded,
-                    title: 'Cintura / cadera',
+                    title: 'Relación cintura/cadera',
                     value: ratio == null ? '—' : ratio.value.toStringAsFixed(2).replaceAll('.', ','),
                     suffix: '',
                     supporting: ratio == null
-                        ? 'Registra ambas juntas' : 'Misma fecha',
+                        ? 'Registra ambas juntas' : 'Índice sin unidad · misma fecha',
                     colors: colors,
                   ),
                   _SummaryTile(
                     testKey: 'summary_height',
+                    dateLabel:date(height),
+                    onTap:()=>open(MeasurementMetric.height),
                     icon: Icons.height_rounded,
                     title: 'Altura',
                     value: height == null ? '—' : height.value.toStringAsFixed(1).replaceAll('.', ','),
@@ -157,8 +171,7 @@ class BodyMeasurementSummary extends StatelessWidget {
             }),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Datos reales de tus registros. La relación cintura/cadera '
-              'solo aparece cuando ambas medidas se guardaron juntas.',
+              'Relación cintura/cadera = cintura ÷ cadera, sin unidad. Solo se calcula con ambas medidas del mismo registro.',
               style: AppTypography.bodySmall.copyWith(
                 color: colors.textSecondary),
             ),
@@ -175,6 +188,8 @@ class _SummaryTile extends StatelessWidget {
   final String value;
   final String suffix;
   final String supporting;
+  final String dateLabel;
+  final VoidCallback? onTap;
   final AppColors colors;
   const _SummaryTile({
     required this.testKey,
@@ -183,6 +198,8 @@ class _SummaryTile extends StatelessWidget {
     required this.value,
     required this.suffix,
     required this.supporting,
+    required this.dateLabel,
+    this.onTap,
     required this.colors,
   });
 
@@ -193,10 +210,10 @@ class _SummaryTile extends StatelessWidget {
         ? 'Sin registro'
         : '$value${suffix.isEmpty ? '' : ' $suffix'}';
     return Semantics(
-      container: true,
-      label: '$title. $spokenValue. $supporting',
+      container: true,button:onTap!=null,onTap:onTap,
+      label: '$title. $spokenValue. $supporting. $dateLabel',
       child: ExcludeSemantics(
-        child: Container(
+        child: InkWell(onTap:onTap,child:Container(
           key: Key(testKey),
           padding: EdgeInsets.all(AppUiTokens.of(context).compactPadding.clamp(8.0,12.0).toDouble()),
           decoration: BoxDecoration(
@@ -224,12 +241,13 @@ class _SummaryTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
+          Text(dateLabel,style:AppTypography.labelSmall),
           Text(supporting,style:AppTypography.labelSmall.copyWith(
             color:colors.textSecondary)),
 
         ],
       ),
-    ),
+    )),
     ),
     );
   }

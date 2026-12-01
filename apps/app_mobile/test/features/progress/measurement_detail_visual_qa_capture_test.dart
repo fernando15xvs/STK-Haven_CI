@@ -72,7 +72,6 @@ void main() {
         for (final filename in [
           'body_front.png',
           'body_back.png',
-          'detail_chest.png',
         ]) {
           await precacheImage(
             AssetImage('assets/measurement_anatomy/png/$filename'),
@@ -96,6 +95,7 @@ void main() {
           home: RepaintBoundary(
             key: const Key('detail_qa_capture'),
             child: MeasurementMuscleDetailPage(
+              key:ValueKey(metric),
               metric: metric,
               measurements: [_older, _newer],
             ),
@@ -104,6 +104,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('measurement_detail_anatomy')),
             findsOneWidget, reason: metric.name);
+        final artwork=find.byKey(const Key('measurement_detail_anatomy'));
+        final images=tester.widgetList<Image>(find.descendant(of:artwork,matching:find.byType(Image))).toList();
+        expect(images.length,2);
+        expect(images.every((i)=>i.fit==BoxFit.contain),isTrue);
+        expect(images.map((i)=>(i.image as AssetImage).assetName),containsAll([
+          'assets/measurement_anatomy/png/body_front.png','assets/measurement_anatomy/png/body_back.png']));
         expect(find.byKey(const Key('measurement_detail_value')),
             findsOneWidget, reason: metric.name);
         expect(find.byKey(const Key('measurement_detail_chart')),

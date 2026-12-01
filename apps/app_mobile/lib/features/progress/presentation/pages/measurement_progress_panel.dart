@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import '../widgets/progress_timeline.dart';
 import '../widgets/progress_chart_style.dart';
 import 'package:flutter/material.dart';
@@ -93,7 +94,7 @@ class _MeasurementProgressPanelState
   Widget build(BuildContext context) {
     final settings = _settings;
     final due = settings?.dueDate(widget.measurements);
-    final progress = MeasurementProgress(widget.measurements, _metric);
+    final progress = MeasurementProgress(widget.measurements, _metric,asOf:DateTime.now());
     final weightUnit = ref.watch(settingsProvider).weightUnit;
     final unit = _metric == MeasurementMetric.weight
         ? weightUnit.label
@@ -105,9 +106,9 @@ class _MeasurementProgressPanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
+        PremiumCard(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -171,9 +172,9 @@ class _MeasurementProgressPanelState
             ),
           ),
         ),
-        Card(
+        PremiumCard(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

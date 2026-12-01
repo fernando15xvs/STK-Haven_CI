@@ -5,8 +5,8 @@ import 'package:core/domain/models/workout_session.dart';
 import 'progress_metrics_service.dart' show isRecordedWorkingSet, hasRecordedTrainingActivity;
 
 /// Read-only training distribution based exclusively on completed working sets.
-/// Indirect exposure is a *separate estimate* based on the CURRENT exercise
-/// catalogue; it is never merged into direct working sets or saved to history.
+/// Indirect exposure is a *separate estimate* based on the stored classification
+/// when available, otherwise the current catalogue (legacy records only); it is never merged into direct working sets or saved to history.
 class MuscleBalanceReport {
   final List<MuscleBalanceItem> groups;
   final DateTime recentWeekStart;
@@ -149,9 +149,7 @@ class MuscleBalanceCalculator {
           (s) => s.setType == WorkoutSetType.working))) comparableSessions++;
 
       for (final exercise in session.exercises) {
-        final rawPrimary = exercise.muscleGroupSnapshot.trim().isNotEmpty
-            ? exercise.muscleGroupSnapshot.trim()
-            : (exerciseMap[exercise.exerciseId]?.muscleGroup ?? '').trim();
+        final rawPrimary = exercise.muscleGroupSnapshot.trim();
         final primary = rawPrimary.isEmpty ? 'Sin clasificación' : rawPrimary;
         final slots = exercise.sets.where((set) =>
             set.setType == WorkoutSetType.working).length;
@@ -183,7 +181,7 @@ class MuscleBalanceCalculator {
           // keep this outside direct counts. Deduplicate each secondary.
           final secondaryKeys = <String>{};
           final primaryKey = CanonicalMuscleProjector.resolve(primary)?.key;
-          for (final secondary in exerciseMap[exercise.exerciseId]
+          for (final secondary in exercise.secondaryMusclesSnapshot ?? exerciseMap[exercise.exerciseId]
                   ?.secondaryMuscles ?? const <String>[]) {
             final projected = CanonicalMuscleProjector.resolve(secondary);
             if (projected == null || projected.key == primaryKey ||

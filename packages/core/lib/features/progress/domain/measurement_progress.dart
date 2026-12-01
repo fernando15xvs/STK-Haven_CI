@@ -3,6 +3,7 @@ import 'body_measurement_history.dart';
 
 enum MeasurementMetric {
   weight('Peso', 'kg'),
+  height('Altura','cm'),
   bodyFat('Grasa corporal', '%'),
   shoulders('Contorno de hombros', 'cm'),
   chest('Tórax', 'cm'),
@@ -24,6 +25,7 @@ enum MeasurementMetric {
   const MeasurementMetric(this.label, this.unit);
   double? value(BodyMeasurement m) => switch (this) {
     weight => m.weightKg,
+    height => m.heightCm,
     bodyFat => m.bodyFatPercentage,
     shoulders => m.shouldersCm,
     chest => m.chestCm,
@@ -52,10 +54,13 @@ class MeasurementProgress {
   final List<MeasurementPoint> points;
   MeasurementProgress(
     Iterable<BodyMeasurement> measurements,
-    MeasurementMetric metric,
-  ) : points = List.unmodifiable(
-        BodyMeasurementHistory(measurements).observations(metric.value,
+    MeasurementMetric metric, {
+    DateTime? asOf,
+    DateTime? from,
+  }) : points = List.unmodifiable(
+        BodyMeasurementHistory(measurements,asOf:asOf).observations(metric.value,
           valid: metric == MeasurementMetric.bodyFat ? BodyMeasurementHistory.bodyFat : null)
+        .where((value)=>from==null||!value.date.isBefore(from))
         .map((value) => MeasurementPoint(value.date,value.value)),
       );
   bool get canCompare =>

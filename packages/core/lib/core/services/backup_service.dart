@@ -556,6 +556,7 @@ class BackupService {
                 'notes': exercise.notes,
                 'exerciseNameSnapshot': exercise.exerciseNameSnapshot,
                 'muscleGroupSnapshot': exercise.muscleGroupSnapshot,
+                'secondaryMusclesSnapshot':exercise.secondaryMusclesSnapshot,
                 'unilateral': exercise.unilateral,
                 'unilateralTarget': exercise.unilateralTarget,
                 'preparationUnilateral': exercise.preparationUnilateral,
@@ -745,6 +746,7 @@ class BackupService {
                             exercise['exerciseNameSnapshot'] ?? '',
                         muscleGroupSnapshot:
                             exercise['muscleGroupSnapshot'] ?? '',
+                        secondaryMusclesSnapshot:(exercise['secondaryMusclesSnapshot'] as List?)?.whereType<String>().toList(),
                         unilateral: exercise['unilateral'] ?? false,
                         unilateralTarget:
                             exercise['unilateralTarget'] ?? 'other',

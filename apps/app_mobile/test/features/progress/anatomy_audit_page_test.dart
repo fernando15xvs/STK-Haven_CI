@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/muscle_heatmap_grid.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/anatomy_audit_page.dart';
 
 class _Catalog extends ExerciseListNotifier {
   @override
@@ -82,8 +83,9 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('open_anatomy_audit')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('open_anatomy_audit')));
+    expect(find.byKey(const ValueKey('open_anatomy_audit')), findsNothing);
+    final context=tester.element(find.byType(MuscleHeatmapGrid));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const AnatomyAuditPage()));
     await tester.pumpAndSettle();
     expect(find.text('Revisión anatómica'), findsOneWidget);
     expect(find.text('Diagnóstico de este dispositivo'), findsOneWidget);

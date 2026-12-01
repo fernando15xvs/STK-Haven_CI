@@ -67,6 +67,7 @@ class WorkoutRepository {
               exerciseId: e.exerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
               muscleGroupSnapshot: e.muscleGroupSnapshot,
+              secondaryMusclesSnapshot:e.secondaryMusclesSnapshot,
               notes: e.notes,
               unilateral: e.unilateral,
               unilateralTarget: e.unilateralTarget.name,
@@ -119,6 +120,7 @@ class WorkoutRepository {
               exerciseId: e.exerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
               muscleGroupSnapshot: e.muscleGroupSnapshot,
+              secondaryMusclesSnapshot:e.secondaryMusclesSnapshot,
               notes: e.notes,
               unilateral: e.unilateral,
               unilateralTarget: UnilateralTarget.values.firstWhere(

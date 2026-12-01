@@ -19,7 +19,19 @@ final bodyMeasurementProvider =
     );
 
 class BodyMeasurementNotifier extends Notifier<List<BodyMeasurement>> {
-  late final BodyMeasurementRepository _repository;
+  late BodyMeasurementRepository _repository;
+  Future<void>? _pending;
+
+  Future<T> _serialize<T>(Future<T> Function() operation) async {
+    final previous=_pending;
+    final result=previous==null?operation():previous.then((_)=>operation());
+    final tail=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    _pending=tail;
+    try {return await result;} finally {
+      await tail;
+      if(identical(_pending,tail))_pending=null;
+    }
+  }
 
   @override
   List<BodyMeasurement> build() {
@@ -27,7 +39,8 @@ class BodyMeasurementNotifier extends Notifier<List<BodyMeasurement>> {
     return _repository.getAllMeasurements();
   }
 
-  Future<String?> saveMeasurement(BodyMeasurement measurement) async {
+  Future<String?> saveMeasurement(BodyMeasurement measurement) => _serialize(() async {
+    if(measurement.date.isAfter(DateTime.now()))throw ArgumentError('Fecha futura');
     await _repository.saveMeasurement(measurement);
     state = _repository.getAllMeasurements();
     try {
@@ -36,9 +49,9 @@ class BodyMeasurementNotifier extends Notifier<List<BodyMeasurement>> {
     } catch (_) {
       return 'Las medidas se guardaron, pero no se pudo actualizar el recordatorio. Revísalo en Perfil → Notificaciones.';
     }
-  }
+  });
 
-  Future<String?> deleteMeasurement(String id) async {
+  Future<String?> deleteMeasurement(String id) => _serialize(() async {
     await _repository.deleteMeasurement(id);
     state = _repository.getAllMeasurements();
     try {
@@ -47,5 +60,5 @@ class BodyMeasurementNotifier extends Notifier<List<BodyMeasurement>> {
     } catch (_) {
       return 'Las medidas se guardaron, pero no se pudo actualizar el recordatorio. Revísalo en Perfil → Notificaciones.';
     }
-  }
+  });
 }

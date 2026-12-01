@@ -257,6 +257,8 @@ class WorkoutExercise {
   final String exerciseId;
   final String exerciseNameSnapshot;
   final String muscleGroupSnapshot;
+  /// Null denotes a legacy record without captured secondary classification.
+  final List<String>? secondaryMusclesSnapshot;
   final List<WorkoutSet> sets;
   final String notes;
   final bool unilateral;
@@ -273,6 +275,7 @@ class WorkoutExercise {
     required this.exerciseId,
     required this.exerciseNameSnapshot,
     required this.muscleGroupSnapshot,
+    this.secondaryMusclesSnapshot,
     required this.sets,
     this.notes = '',
     this.unilateral = false,
@@ -299,6 +302,7 @@ class WorkoutExercise {
     String? exerciseId,
     String? exerciseNameSnapshot,
     String? muscleGroupSnapshot,
+    List<String>? secondaryMusclesSnapshot,
     List<WorkoutSet>? sets,
     String? notes,
     bool? unilateral,

@@ -83,6 +83,8 @@ class HiveWorkoutExercise {
   bool preparationUnilateral;
   @HiveField(9)
   String preferredUnilateralStartSide;
+  @HiveField(10)
+  List<String>? secondaryMusclesSnapshot;
 
   HiveWorkoutExercise({
     required this.exerciseId,
@@ -95,6 +97,7 @@ class HiveWorkoutExercise {
     this.supersetGroupId,
     this.preparationUnilateral = true,
     this.preferredUnilateralStartSide = 'automatic',
+    this.secondaryMusclesSnapshot,
   });
 }
 

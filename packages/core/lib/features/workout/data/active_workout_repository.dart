@@ -73,6 +73,7 @@ class ActiveWorkoutRepository {
                 'exerciseId': exercise.exerciseId,
                 'exerciseNameSnapshot': exercise.exerciseNameSnapshot,
                 'muscleGroupSnapshot': exercise.muscleGroupSnapshot,
+                'secondaryMusclesSnapshot':exercise.secondaryMusclesSnapshot,
                 'notes': exercise.notes,
                 'unilateral': exercise.unilateral,
                 'unilateralTarget': exercise.unilateralTarget.name,
@@ -149,6 +150,7 @@ class ActiveWorkoutRepository {
             exercise['exerciseNameSnapshot'] as String? ?? '',
         muscleGroupSnapshot:
             exercise['muscleGroupSnapshot'] as String? ?? '',
+        secondaryMusclesSnapshot:(exercise['secondaryMusclesSnapshot'] as List?)?.whereType<String>().toList(),
         notes: exercise['notes'] as String? ?? '',
         unilateral: exercise['unilateral'] as bool? ?? false,
         unilateralTarget: UnilateralTarget.values.firstWhere(

@@ -73,7 +73,7 @@ void main() {
     );
   }
 
-  testWidgets('new measurement modal has fixed close, cancel, save, and reminder',
+  testWidgets('new measurement modal has one close, fixed save, date and vertical fields',
     (tester) async {
       tester.view.physicalSize=const Size(390,850);
       tester.view.devicePixelRatio=1;
@@ -84,7 +84,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nueva medida'),findsWidgets);
       expect(find.byKey(const Key('measurement_modal_close')),findsOneWidget);
-      expect(find.byKey(const Key('measurement_modal_cancel')),findsOneWidget);
+      expect(find.byKey(const Key('measurement_modal_cancel')),findsNothing);
+      expect(find.byKey(const Key('measurement_record_date')),findsOneWidget);
+      expect(find.text('Recordar nuevas medidas'),findsNothing);
+      final weight=find.widgetWithText(TextFormField,'Peso');
+      final fat=find.widgetWithText(TextFormField,'Grasa corporal');
+      expect(tester.getTopLeft(fat).dy,greaterThan(tester.getTopLeft(weight).dy));
       expect(find.byKey(const Key('measurement_modal_save')),findsOneWidget);
       expect(find.text('Guardar'),findsOneWidget);
       expect(find.byKey(const Key('measurement_modal_scroll')),findsOneWidget);
@@ -94,7 +99,7 @@ void main() {
       expect(find.byKey(const Key('measurement_modal_close')),findsNothing);
       await tester.tap(find.byKey(const Key('measurement_add_button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('measurement_modal_cancel')));
+      await tester.tap(find.byKey(const Key('measurement_modal_close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('measurement_modal_close')),findsNothing);
       expect(tester.takeException(),isNull);
@@ -221,13 +226,22 @@ void main() {
       await tester.tap(find.byKey(const Key('measurement_history_button')));
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
-      expect(find.text('Historial de registros'),findsOneWidget);
+      expect(find.text('Historial de medidas'),findsOneWidget);
       expect(find.byKey(const ValueKey('measurement_record_2026-10-28')),findsOneWidget);
-      expect(find.byTooltip('Editar registro'),findsOneWidget);
-      expect(find.byTooltip('Eliminar registro'),findsOneWidget);
-      await tester.tap(find.byKey(const Key('measurement_history_close')));
+      expect(find.byKey(const Key('measurement_history_year')),findsOneWidget);
+      expect(find.byKey(const Key('measurement_history_metric')),findsOneWidget);
+      await tester.tap(find.byTooltip('Opciones del registro'));
       await tester.pumpAndSettle();
-      expect(find.text('Historial de registros'),findsNothing);
+      expect(find.text('Editar registro'),findsOneWidget);
+      expect(find.text('Eliminar registro'),findsOneWidget);
+      await tester.tap(find.text('Editar registro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar medida'),findsOneWidget);
+      await tester.tap(find.byKey(const Key('measurement_modal_close')));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Historial de medidas'),findsNothing);
       expect(tester.takeException(),isNull);
     },
   );

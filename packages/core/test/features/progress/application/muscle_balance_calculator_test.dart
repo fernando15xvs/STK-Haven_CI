@@ -240,4 +240,17 @@ void main() {
     expect(muscle(report, 'Pecho').directSets, 5);
     expect(report.groups.where((g) => g.name == 'Tríceps'), isEmpty);
   });
+
+  test('captured secondary groups survive catalog changes and known empty is not legacy',(){
+    WorkoutSession saved(List<String>? groups)=>WorkoutSession(id:'captured',
+      routineNameSnapshot:'Upper',startedAt:now.subtract(const Duration(hours:1)),finishedAt:now,durationSeconds:3600,
+      exercises:[WorkoutExercise(exerciseId:'press',exerciseNameSnapshot:'Press',
+        muscleGroupSnapshot:'Pecho',secondaryMusclesSnapshot:groups,sets:[work])]);
+    final report=calculate(sessions:[saved(['Tríceps','TRÍCEPS','Pecho'])],exerciseList:[inactive]);
+    expect(muscle(report,'Tríceps').estimatedSecondarySets,.5);
+    expect(report.totalDirectSets,1);
+    final empty=calculate(sessions:[saved([])]);
+    expect(muscle(empty,'Tríceps').estimatedSecondarySets,0);
+    expect(muscle(calculate(sessions:[saved(null)]),'Tríceps').estimatedSecondarySets,.5);
+  });
 }
