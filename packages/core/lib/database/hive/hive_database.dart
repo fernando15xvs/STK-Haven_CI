@@ -1,3 +1,4 @@
+import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:hive/hive.dart';
 import '../../core/services/backup_service.dart';
 import 'hive_adapters.dart';
@@ -52,5 +53,6 @@ class HiveDatabase {
     // If recovery fails, do not silently discard the journal or boot into
     // damaged data. The exception can be handled by startup recovery UX.
     await BackupService.recoverInterruptedRestore();
+    await ProgramDraftJournal.recoverOnStartup();
   }
 }

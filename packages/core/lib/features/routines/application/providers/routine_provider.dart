@@ -1,3 +1,5 @@
+import 'package:uuid/uuid.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -32,50 +34,38 @@ class RoutineListNotifier extends Notifier<List<Routine>> {
     state = ref.read(routineRepositoryProvider).getAllRoutines();
   }
 
-  void updateRoutineNotes(String routineId, String notes) async {
-    Routine? routine;
-    for (final item in state) {
-      if (item.id == routineId) {
-        routine = item;
-        break;
-      }
-    }
-    if (routine == null) return;
-
-    await ref.read(routineRepositoryProvider).updateRoutine(
-          routine.copyWith(notes: notes),
-          preserveExistingNotes: false,
-        );
-    state = ref.read(routineRepositoryProvider).getAllRoutines();
+  Future<void> updateRoutineNotes(String routineId,String notes) async {
+    final repo=ref.read(routineRepositoryProvider);
+    final changed=await repo.updateFields(routineId,(r)=>r.copyWith(notes:notes));
+    if(!changed)throw StateError('La rutina ya no existe.');
+    state=repo.getAllRoutines();
   }
 
-  Future<bool> moveRoutineToDay({
-    required String routineId,
-    required int fromDay,
-    required int toDay,
-  }) async {
-    Routine? routine;
-    for (final item in state) {
-      if (item.id == routineId) {
-        routine = item;
-        break;
-      }
-    }
-    if (routine == null) return false;
+  Future<Routine> duplicateRoutine(String id) async {
+    final repo=ref.read(routineRepositoryProvider);
+    final source=repo.getById(id);
+    if(source==null)throw StateError('La rutina ya no existe.');
+    final copy=Routine(id:const Uuid().v4(),name:'${source.name} (copia)',
+      scheduledDays:List<int>.from(source.scheduledDays),
+      exercises:source.exercises.map((e)=>e.copyWith()).toList(),
+      createdAt:DateTime.now(),notes:source.notes);
+    await addRoutine(copy);
+    return copy;
+  }
 
-    final updated = RoutineScheduleCoordinator.moveToDay(
-      routine: routine,
-      fromDay: fromDay,
-      toDay: toDay,
-    );
-    if (identical(updated, routine)) return false;
-
-    await ref.read(routineRepositoryProvider).updateRoutine(updated);
-    state = ref.read(routineRepositoryProvider).getAllRoutines();
-    return true;
+  Future<bool> moveRoutineToDay({required String routineId,
+    required int fromDay,required int toDay}) async {
+    final repo=ref.read(routineRepositoryProvider);
+    final changed=await repo.updateFields(routineId,(r)=>RoutineScheduleCoordinator.moveToDay(
+      routine:r,fromDay:fromDay,toDay:toDay));
+    state=repo.getAllRoutines();
+    return changed;
   }
 
   Future<void> deleteRoutine(String id) async {
+    if(Hive.isBoxOpen(HiveBoxes.activeWorkout) && ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout)).getDraft()?.routineId==id){
+      throw StateError('Finaliza o descarta el entrenamiento de esta rutina.');
+    }
     final linked = ref.read(trainingProgramRepositoryProvider).getAll()
         .where((program) => ProgramRoutineOrderPolicy.referencesRoutine(program,id));
     if (linked.isNotEmpty) {

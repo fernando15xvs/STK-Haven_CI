@@ -44,6 +44,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   AdvancedExerciseFilterSelection _advanced = const AdvancedExerciseFilterSelection();
   ExerciseLibrarySort _sort = ExerciseLibrarySort.relevance;
   final _selected = <String, Exercise>{};
+  bool _selectionSheetOpen=false;
 
   @override
   void dispose() {
@@ -62,6 +63,9 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   ];
 
   Future<void> _chooseAdvancedFilters(List<String> equipmentOptions) async {
+    if(_selectionSheetOpen)return;
+    _selectionSheetOpen=true;
+    try{
     final result = await BottomActionSheet.open<AdvancedExerciseFilterSelection>(context: context, showClose: true, confirmDiscard: true, builder: (_) => FractionallySizedBox(
         heightFactor: 0.9,
         child: AdvancedExerciseFilterSheet(
@@ -76,6 +80,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
         _selectedMuscle = ExerciseLibraryFilter.allOption;
       }
     });
+    }finally{_selectionSheetOpen=false;}
   }
 
   void _select(Exercise exercise) {
@@ -98,6 +103,9 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   }
 
   Future<void> _previewAndSelect(Exercise exercise) async {
+    if(_selectionSheetOpen)return;
+    _selectionSheetOpen=true;
+    try{
     final history = ref.read(workoutHistoryIndexProvider);
     final settings = ref.read(settingsProvider);
     final memory = ExercisePerformanceMemory.latestForExerciseInIndex(history, exercise.id);
@@ -170,6 +178,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     );
     if (!mounted || confirmed != true) return;
     _select(exercise);
+    }finally{_selectionSheetOpen=false;}
   }
 
   Future<void> _openCustomEditor([Exercise? exercise]) async {

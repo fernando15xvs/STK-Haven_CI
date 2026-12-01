@@ -15,7 +15,9 @@ void main() {
       'existing.normalizedNextRotationIndex\\n'
       '                .clamp(0, routineIds.length - 1)',
     )));
-    expect(source, contains('ReorderableDragStartListener'));
+    final shared=File('lib/core/theme/components/app_reorderable_row.dart').readAsStringSync();
+    expect(source, contains('AppReorderableRow'));
+    expect(shared, contains('ReorderableDragStartListener'));
     expect(source, contains('Arrastra el asa para cambiar el orden'));
     expect(source, isNot(contains('Icons.arrow_upward_rounded')));
     expect(source, isNot(contains('Icons.arrow_downward_rounded')));

@@ -1,3 +1,6 @@
+import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/programs/application/program_copy_policy.dart';
+import 'package:core/core/services/backup_service.dart';
 import 'package:core/domain/models/active_program_state.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/routine.dart';
@@ -66,32 +69,37 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// Writes only selected newly authored routines. A failed program write
   /// removes only this operation's unreferenced routines, never existing data.
   Future<T> withDraftRoutines<T>(Iterable<Routine> drafts, Future<T> Function() commit) async {
-    if (_committingDraft) throw StateError('Ya se está guardando un programa.');
+    if (_committingDraft || BackupService.isRestoreInProgress) {
+      throw StateError('Hay otra operación de datos en curso.');
+    }
     _committingDraft = true;
-    final routineNotifier = ref.read(routineListProvider.notifier);
-    final items = drafts.toList(growable:false);
-    final inserted = <String>[];
+    final items=drafts.toList(growable:false);
+    ProgramDraftJournal? journal;
     try {
-      final existing = ref.read(routineListProvider).map((r)=>r.id).toSet();
-      for (final routine in items) {
-        if (!existing.add(routine.id) || routine.name.trim().isEmpty || routine.exercises.isEmpty) {
+      final existing=ref.read(routineListProvider).map((r)=>r.id).toSet();
+      for(final r in items){
+        if(!existing.add(r.id)||r.name.trim().isEmpty||r.exercises.isEmpty){
           throw ArgumentError('Rutina del borrador inválida o duplicada.');
         }
       }
-      for (final routine in items) {
-        inserted.add(routine.id);
-        await routineNotifier.addRoutine(routine);
-      }
-      return await commit();
+      if(items.isEmpty)return await commit();
+      journal=await ProgramDraftJournal.begin(items.map((r)=>r.id));
+      final notifier=ref.read(routineListProvider.notifier);
+      for(final r in items)await notifier.addRoutine(r);
+      await ProgramDraftJournal.flushRoutines();
+      final saved=await commit();
+      await journal.finish();
+      return saved;
     } catch (_) {
-      for (final id in inserted.reversed) {
-        if (!_repository.getAll().any((p)=>ProgramRoutineOrderPolicy.referencesRoutine(p,id))) {
-          await routineNotifier.deleteRoutine(id);
-        }
+      if(journal!=null){
+        await journal.recover();
+        ref.read(routineListProvider.notifier).refresh();
+        refresh();
       }
       rethrow;
     } finally {
-      _committingDraft = false;
+      _committingDraft=false;
+      journal?.release();
     }
   }
 
@@ -148,6 +156,8 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   }
 
   Future<void> save(TrainingProgram program) async {
+    final stored=_repository.getById(program.id);
+    if(stored?.isActive==true&&ProgramRoutineOrderPolicy.scheduleChanged(stored!,program))_guardNoDraft();
     final updated = await _repository.update(program.id, (existing) =>
       ProgramRoutineOrderPolicy.applyScheduleEdit(
         existing: ProgramRotationCoordinator.reconcile(existing, ref.read(workoutHistoryProvider)),
@@ -262,7 +272,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   }
 
   Future<void> delete(String programId) async {
+    if (_committingDraft || BackupService.isRestoreInProgress) throw StateError('Hay otra operación de datos en curso.');
     final removed = _repository.getById(programId);
+    if(removed?.isActive==true)_guardNoDraft();
     await _repository.delete(programId);
     if (removed != null) {
       final settings = ref.read(settingsProvider);
@@ -278,43 +290,26 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     refresh();
   }
 
-  Future<TrainingProgram?> duplicate(String programId) async {
-    final source = _repository.getById(programId);
-    if (source == null) return null;
-    final copy = source.duplicate(
-      newId: const Uuid().v4(),
-      newName: '${source.name} copia',
-      now: DateTime.now(),
-    );
-    await _repository.save(copy);
-    refresh();
-    return copy;
-  }
+  Future<TrainingProgram?> duplicate(String programId) =>
+      _copyProgram(programId, kind: ProgramCopyKind.duplicate);
 
-  Future<TrainingProgram?> saveAsTemplate(String programId) async {
-    final source = _repository.getById(programId);
-    if (source == null) return null;
-    final template = source.toTemplate(
-      newId: const Uuid().v4(),
-      newName: '${source.name} · plantilla',
-      now: DateTime.now(),
-    );
-    await _repository.save(template);
-    refresh();
-    return template;
-  }
+  Future<TrainingProgram?> saveAsTemplate(String programId) =>
+      _copyProgram(programId, kind: ProgramCopyKind.template);
 
-  Future<TrainingProgram?> createFromTemplate(String templateId) async {
-    final source = _repository.getById(templateId);
-    if (source == null || !source.isTemplate) return null;
-    final program = source.instantiateTemplate(
-      newId: const Uuid().v4(),
-      newName: source.name.replaceFirst(' · plantilla', ''),
-      now: DateTime.now(),
-    );
-    await _repository.save(program);
-    refresh();
-    return program;
+  Future<TrainingProgram?> createFromTemplate(String templateId) =>
+      _copyProgram(templateId, kind: ProgramCopyKind.instantiate);
+
+  Future<TrainingProgram?> _copyProgram(String id,{required ProgramCopyKind kind}) async {
+    final source=_repository.getById(id);
+    if(source==null || (kind==ProgramCopyKind.instantiate&&!source.isTemplate))return null;
+    final copy=ProgramCopyPolicy.build(source:source,
+      routines:ref.read(routineListProvider),kind:kind,now:DateTime.now(),
+      nextId:const Uuid().v4);
+    return withDraftRoutines(copy.routines,() async {
+      await _repository.save(copy.program);
+      refresh();
+      return copy.program;
+    });
   }
 
   Future<void> pause(String programId) async {

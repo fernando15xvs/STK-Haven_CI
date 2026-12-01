@@ -692,7 +692,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                                     ),
                                   ),
                                 );
-                            if (selected != null && context.mounted) {
+                            if (selected != null && context.mounted && ref.read(activeWorkoutProvider).session?.id==session.id) {
                               ref
                                   .read(activeWorkoutProvider.notifier)
                                   .addExercise(selected);
@@ -857,6 +857,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   }
 
   Future<void> _configureUnilateral() async {
+    final originalSession=ref.read(activeWorkoutProvider).session?.id;
+    final originalExercise=widget.workoutExercise.instanceId;
     bool unilateral = widget.workoutExercise.unilateral;
     UnilateralTarget target = widget.workoutExercise.unilateralTarget;
     bool preparationUnilateral = widget.workoutExercise.preparationUnilateral;
@@ -990,10 +992,14 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
           ),
         );
     if (result == null || !mounted) return;
+    final latest=ref.read(activeWorkoutProvider).session;
+    if(latest==null||latest.id!=originalSession)return;
+    final index=latest.exercises.indexWhere((e)=>e.instanceId==originalExercise);
+    if(index<0)return;
     ref
         .read(activeWorkoutProvider.notifier)
         .configureExerciseUnilateral(
-          widget.exIndex,
+          index,
           unilateral: result.$1,
           target: result.$2,
           preparationUnilateral: result.$3,
@@ -1004,6 +1010,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   }
 
   Future<void> _editNotes() async {
+    final originalSession=ref.read(activeWorkoutProvider).session?.id;
+    final originalExercise=widget.workoutExercise.instanceId;
     final controller = TextEditingController(
       text: widget.workoutExercise.notes,
     );
@@ -1049,9 +1057,11 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
       ),
     );
     if (saved == true && mounted) {
-      ref
-          .read(activeWorkoutProvider.notifier)
-          .updateExerciseNotes(widget.exIndex, controller.text);
+      final latest=ref.read(activeWorkoutProvider).session;
+      if(latest!=null&&latest.id==originalSession){
+        final index=latest.exercises.indexWhere((e)=>e.instanceId==originalExercise);
+        if(index>=0)ref.read(activeWorkoutProvider.notifier).updateExerciseNotes(index,controller.text);
+      }
     }
     controller.dispose();
   }

@@ -41,6 +41,7 @@ class RoutinesPage extends ConsumerStatefulWidget {
 
 class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBindingObserver {
   Timer? _clockTimer;
+  bool _routineActionBusy=false;
 
   @override
   void initState() {
@@ -362,34 +363,31 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     }
   }
 
-  Future<void> _editRoutineNotes(
-    BuildContext context,
-    WidgetRef ref,
-    Routine routine,
-  ) async {
-    final result = await BottomActionSheet.open<String>(context: context, showClose: true, confirmDiscard: true, builder: (sheetContext) => _RoutineNoteEditor(routine: routine),
-    );
-    if (result == null || !context.mounted) return;
-    ref
-        .read(routineListProvider.notifier)
-        .updateRoutine(routine.copyWith(notes: result));
+  Future<void> _editRoutineNotes(BuildContext context,WidgetRef ref,Routine routine) async {
+    if(_routineActionBusy)return;
+    _routineActionBusy=true;
+    try{
+      final latest=ref.read(routineListProvider).where((r)=>r.id==routine.id).firstOrNull;
+      if(latest==null)return;
+      final result=await BottomActionSheet.open<String>(context:context,showClose:true,confirmDiscard:true,
+        builder:(_)=>_RoutineNoteEditor(routine:latest));
+      if(result==null||!context.mounted)return;
+      await ref.read(routineListProvider.notifier).updateRoutineNotes(routine.id,result);
+      if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Nota guardada.')));
+    }catch(_){
+      if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar la nota.')));
+    }finally{_routineActionBusy=false;}
   }
 
-  void _duplicateRoutine(BuildContext context, WidgetRef ref, Routine routine) {
-    final copy = Routine(
-      id: 'routine_${DateTime.now().microsecondsSinceEpoch}',
-      name: '${routine.name} (copia)',
-      scheduledDays: List<int>.from(routine.scheduledDays),
-      exercises: routine.exercises
-          .map((exercise) => exercise.copyWith())
-          .toList(growable: false),
-      createdAt: DateTime.now(),
-      notes: routine.notes,
-    );
-    ref.read(routineListProvider.notifier).addRoutine(copy);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Se creó “${copy.name}”.')));
+  Future<void> _duplicateRoutine(BuildContext context,WidgetRef ref,Routine routine) async {
+    if(_routineActionBusy)return;
+    _routineActionBusy=true;
+    try{
+      final copy=await ref.read(routineListProvider.notifier).duplicateRoutine(routine.id);
+      if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Se creó “${copy.name}”.')));
+    }catch(_){
+      if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo duplicar la rutina.')));
+    }finally{_routineActionBusy=false;}
   }
 
   Future<void> _confirmDelete(
@@ -397,6 +395,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     WidgetRef ref,
     Routine routine,
   ) async {
+    if(_routineActionBusy)return;
+    _routineActionBusy=true;
+    try{
     final linked = ref.read(trainingProgramListProvider)
         .where((program) => ProgramRoutineOrderPolicy.referencesRoutine(program,routine.id)).toList();
     if (linked.isNotEmpty) {
@@ -437,6 +438,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo eliminar. Comprueba los programas vinculados.')));
       }
     }
+    }finally{_routineActionBusy=false;}
   }
 
   Future<void> _showWeeklyPlan(

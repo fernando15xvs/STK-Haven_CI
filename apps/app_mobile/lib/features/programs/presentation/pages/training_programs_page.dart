@@ -62,6 +62,15 @@ class TrainingProgramsPage extends ConsumerStatefulWidget {
 
 class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
   bool _reconcileScheduled = false;
+  bool _mutationBusy=false;
+
+  Future<void> _mutate(Future<void> Function() action) async {
+    if(_mutationBusy)return;
+    setState(()=>_mutationBusy=true);
+    try{await action();}
+    catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo completar la operación. Inténtalo de nuevo.')));}
+    finally{if(mounted)setState(()=>_mutationBusy=false);}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +108,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
             IconButton(
               key: const ValueKey('create_training_plan'),
               tooltip: 'Nuevo plan',
-              onPressed: () => _showEditor(context, ref, routines, null),
+              onPressed: _mutationBusy?null:()=>_mutate(()=>_showEditor(context,ref,routines,null)),
               icon: const Icon(Icons.add_rounded),
             ),
         ],
@@ -183,30 +192,31 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     program: program,
                     routineById: routineById,
                     insights: insights,
-                    onActivate: () => _activateProgram(context, ref, program),
+                    onActivate: () => _mutate(()=>_activateProgram(context,ref,program)),
                     onPlanning: program.isActive && !program.isTemplate
                         ? () => _openPlanning(context, ref) : null,
-                    onEdit: () =>
-                        _showEditor(context, ref, routines, program),
-                    onDuplicate: () => ref
-                        .read(trainingProgramListProvider.notifier)
-                        .duplicate(program.id),
+                    onEdit: () => _mutate(()=>_showEditor(context,ref,routines,program)),
+                    onDuplicate: () => _mutate(() async {
+                      final copy=await ref.read(trainingProgramListProvider.notifier).duplicate(program.id);
+                      if(copy!=null&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Programa duplicado con rutinas independientes.')));
+                    }),
                     onSaveTemplate: program.isTemplate
                         ? null
-                        : () => ref
-                            .read(trainingProgramListProvider.notifier)
-                            .saveAsTemplate(program.id),
+                        : () => _mutate(() async {
+                          final template=await ref.read(trainingProgramListProvider.notifier).saveAsTemplate(program.id);
+                          if(template!=null&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Plantilla guardada.')));
+                        }),
                     onUseTemplate: program.isTemplate
-                        ? () => _useTemplate(context, ref, program)
+                        ? () => _mutate(()=>_useTemplate(context,ref,program))
                         : null,
                     onPause: program.isActive && !program.isTemplate && insights.weekPlan?.isPaused != true
-                        ? () => _changeProgramPause(context, ref, program.id, true) : null,
+                        ? () => _mutate(()=>_changeProgramPause(context,ref,program.id,true)) : null,
                     onResume: !program.isTemplate && (!program.isActive || insights.weekPlan?.isPaused == true)
                         ? () => program.isActive
-                            ? _changeProgramPause(context, ref, program.id, false)
-                            : _activateProgram(context, ref, program)
+                            ? _mutate(()=>_changeProgramPause(context,ref,program.id,false))
+                            : _mutate(()=>_activateProgram(context,ref,program))
                         : null,
-                    onDelete: () => _confirmDelete(context, ref, program),
+                    onDelete: () => _mutate(()=>_confirmDelete(context,ref,program)),
                   ),
                 );
               },
@@ -1031,7 +1041,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
         ],
       ),
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted) {
       await ref
           .read(trainingProgramListProvider.notifier)
           .delete(program.id);

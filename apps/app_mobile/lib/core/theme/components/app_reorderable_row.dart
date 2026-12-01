@@ -14,10 +14,24 @@ class AppReorderableRow extends StatelessWidget {
     return Padding(padding:EdgeInsets.only(bottom:ui.itemGap),
       child:PremiumCard(padding:ui.compactCardInsets,child:ListTile(
         contentPadding:EdgeInsets.zero,
-        leading:ReorderableDragStartListener(index:index,child:const Tooltip(
-          message:'Arrastrar para reordenar',child:SizedBox(width:48,height:48,
-            child:Icon(Icons.drag_indicator_rounded)))),
+        leading:AppReorderHandle(index:index),
         title:title,subtitle:subtitle,trailing:trailing,
       )));
+  }
+}
+
+class AppReorderHandle extends StatelessWidget {
+  const AppReorderHandle({super.key,required this.index,this.grouped=false});
+  final int index;
+  final bool grouped;
+  @override
+  Widget build(BuildContext context){
+    final colors=AppColors.of(context);
+    return ReorderableDragStartListener(index:index,child:Tooltip(
+      message:'Arrastrar para reordenar',child:Container(width:48,height:48,
+        alignment:Alignment.center,
+        decoration:BoxDecoration(color:grouped?colors.primaryFaded:colors.surfaceHigh,borderRadius:AppRadius.sm_),
+        child:Icon(grouped?Icons.link:Icons.drag_indicator_rounded,
+          color:grouped?colors.primary:colors.textSecondary))));
   }
 }

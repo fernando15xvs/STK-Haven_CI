@@ -1,3 +1,4 @@
+import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'dart:convert';
 import 'package:core/features/habits/application/habit_integrity_policy.dart';
 
@@ -49,8 +50,10 @@ class BackupService {
   // All BackupService instances (local + cloud) share one writer and one
   // recovery lock. The on-disk journal below protects against process death.
   static bool _restoreInProgress = false;
+  static bool get isRestoreInProgress => _restoreInProgress;
 
   String createBackup() {
+    ProgramDraftJournal.requireIdle();
     final metaBox = Hive.box(HiveBoxes.metadata);
     final exercisesBox = Hive.box<HiveExercise>(HiveBoxes.exercises);
     final routinesBox = Hive.box<HiveRoutine>(HiveBoxes.routines);

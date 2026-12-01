@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
@@ -840,6 +841,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
   }
 
   bool _saving = false;
+  bool _confirmingExit=false;
 
   Future<void> _saveRoutine() async {
     if (_saving) return;
@@ -892,18 +894,22 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
   @override
   Widget build(BuildContext context) {
     final allExercises = ref.watch(exerciseListProvider);
+    final exerciseById={for(final exercise in allExercises)exercise.id:exercise};
     final supersetCount = RoutineSupersetCoordinator.groups(
       _selectedExercises,
     ).length;
 
     return PopScope(canPop: _allowExit, onPopInvokedWithResult: (didPop, _) async {
-      if(didPop || _saving) return;
+      if(didPop || _saving || _confirmingExit) return;
+      _confirmingExit=true;
+      try{
       final discard = !_isDirty || await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
         title:const Text('Descartar cambios'),content:const Text('Los cambios sin guardar se perderán.'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
       )) == true;
       if(discard && mounted){ _allowExit=true; Navigator.pop(context); }
+      }finally{_confirmingExit=false;}
     }, child: Scaffold(
       appBar: AppBar(
         title: Text(
@@ -1051,11 +1057,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
               ),
               itemBuilder: (context, index) {
                 final item = _selectedExercises[index];
-                final exercise = allExercises.firstWhere(
-                  (candidate) => candidate.id == item.exerciseId,
-                  orElse: () =>
-                      Exercise(id: '', name: 'Desconocido', muscleGroup: ''),
-                );
+                final exercise=exerciseById[item.exerciseId]??Exercise(id:'',name:'Desconocido',muscleGroup:'');
                 final extras = <String>[
                   if (item.phase != RoutineExercisePhase.main)
                     item.phase.shortLabel,
@@ -1069,33 +1071,12 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   key: ValueKey(
                     '${item.exerciseId}-${item.order}-${item.supersetGroupId ?? 'solo'}',
                   ),
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: EdgeInsets.only(bottom:AppUiTokens.of(context).itemGap),
                   child: PremiumCard(
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       onTap: () => _editExercise(index, exercise),
-                      leading: ReorderableDragStartListener(
-                        index: index,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: item.isInSuperset
-                                ? AppColors.of(context).primaryFaded
-                                : AppColors.of(context).surfaceHigh,
-                            borderRadius: AppRadius.sm_,
-                          ),
-                          child: Icon(
-                            item.isInSuperset
-                                ? Icons.link
-                                : Icons.drag_indicator,
-                            color: item.isInSuperset
-                                ? AppColors.of(context).primary
-                                : AppColors.of(context).textSecondary,
-                          ),
-                        ),
-                      ),
+                      leading: AppReorderHandle(index:index,grouped:item.isInSuperset),
                       title: Text(
                         exercise.name,
                         style: AppTypography.headlineMedium,

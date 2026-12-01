@@ -51,7 +51,7 @@ class ProgramCatalog {
     if(active!=null) return [
       for(final id in active.routineIds.toSet()) if(byId.containsKey(id))byId[id]!,
     ];
-    final assigned=programs.where((p)=>!p.isTemplate).expand((p)=>p.routineIds).toSet();
+    final assigned=programs.expand((p)=>p.routineIds).toSet();
     return routines.where((r)=>!assigned.contains(r.id)).toList();
   }
 

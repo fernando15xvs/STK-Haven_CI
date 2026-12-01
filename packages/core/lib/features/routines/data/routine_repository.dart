@@ -7,27 +7,43 @@ class RoutineRepository {
   final Box<HiveRoutine> _box;
   RoutineRepository(this._box);
 
-  Future<void> addRoutine(Routine routine) async {
-    await _box.put(routine.id, _toHive(routine));
+  static final _queues=Expando<Future<void>>('routine writes');
+  Future<T> _enqueue<T>(Future<T> Function() action){
+    final previous=_queues[_box]??Future<void>.value();
+    final next=previous.then((_)=>action());
+    _queues[_box]=next.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return next;
   }
 
-  Future<void> updateRoutine(
-    Routine routine, {
-    bool preserveExistingNotes = true,
-  }) async {
-    var value = routine;
-    if (preserveExistingNotes && !routine.notesWereProvided) {
-      final existing = _box.get(routine.id);
-      if (existing != null) {
-        value = routine.copyWith(notes: existing.notes);
+  Routine? getById(String id){
+    final value=_box.get(id);
+    return value==null?null:_fromHive(value);
+  }
+
+  Future<void> addRoutine(Routine routine) => _enqueue(()=>_box.put(routine.id,_toHive(routine)));
+
+  Future<void> updateRoutine(Routine routine,{bool preserveExistingNotes=true}) =>
+    _enqueue(() async {
+      final existing=_box.get(routine.id);
+      var value=routine;
+      if(preserveExistingNotes&&!routine.notesWereProvided&&existing!=null){
+        value=routine.copyWith(notes:existing.notes);
       }
-    }
-    await _box.put(value.id, _toHive(value));
-  }
+      await _box.put(value.id,_toHive(value));
+    });
 
-  Future<void> deleteRoutine(String id) async {
-    await _box.delete(id);
-  }
+  /// Field-level mutations read the latest row inside the same write lease.
+  Future<bool> updateFields(String id,Routine Function(Routine) change)=>_enqueue(() async {
+    final current=getById(id);
+    if(current==null)return false;
+    final next=change(current);
+    if(next.id!=id)throw ArgumentError('Identificador de rutina incorrecto.');
+    if(identical(next,current))return false;
+    await _box.put(id,_toHive(next));
+    return true;
+  });
+
+  Future<void> deleteRoutine(String id)=>_enqueue(()=>_box.delete(id));
 
   List<Routine> getAllRoutines() {
     return _box.values.map(_fromHive).toList();
