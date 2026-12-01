@@ -53,8 +53,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first.title), findsOneWidget);
     expect(find.text(other.title), findsOneWidget);
+    await tester.tap(find.text(first.title));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(ValueKey('dismiss_${first.id}')));
     await tester.tap(find.byKey(ValueKey('dismiss_${first.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Descartar'));
     await tester.pumpAndSettle();
     expect(find.text(first.title), findsNothing);
     expect(find.text(other.title), findsOneWidget);
@@ -84,7 +88,8 @@ void main() {
     await tester.tap(find.text(first.title));
     await tester.pumpAndSettle();
     expect(find.text(first.explanation),findsOneWidget);
-    expect(find.text('Evidencia: ${first.evidence}'),findsOneWidget);
+    expect(find.text(first.evidence),findsOneWidget);
+    expect(find.text(first.periodLabel),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
 

@@ -80,4 +80,26 @@ void main() {
       );
     });
   });
+
+  test('annual history counts distinct days, multiple sessions, leap days and future dates',(){
+    final history=ActivityHistory.fromSessions([
+      session('leap',DateTime(2024,2,29,12)),
+      session('a',DateTime(2026,11,30,8)),
+      session('b',DateTime(2026,11,30,10)),
+      session('b',DateTime(2026,11,30,10)),
+      session('future',DateTime(2026,11,30,20)),
+    ],now:DateTime(2026,11,30,12));
+    expect(history.years.map((y)=>y.year),[2026,2024]);
+    expect(history.activeDays,2);
+    expect(history.totalWorkouts,3);
+    expect(history.sessionsOn(DateTime(2026,11,30)).map((s)=>s.id),['b','a']);
+    final current=activityMonths(history.years.first.snapshot,fullYear:true);
+    expect(current.length,12);
+    expect(current.last.days.every((d)=>!d.isInPeriod),isTrue);
+    expect(current[10].totalWorkouts,2);
+    final old=activityMonths(history.years.last.snapshot,fullYear:true);
+    expect(old[1].days.length,29);
+    expect(old[1].days.last.isActive,isTrue);
+    expect(history.monthSnapshot(DateTime(2024,2)).activeDays,1);
+  });
 }

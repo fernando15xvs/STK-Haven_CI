@@ -53,14 +53,18 @@ class ProgressAnalyticsCache {
 
   final WorkoutHistoryIndex _index;
   final Map<ExerciseAnalyticsRequest, ExerciseProgressTrend> _cache = {};
+  static const maxEntries = 256;
 
   ExerciseProgressTrend trend(ExerciseAnalyticsRequest request) {
-    return _cache.putIfAbsent(request, () {
+    final cached = _cache.remove(request);
+    if (cached != null) {
+      _cache[request] = cached;
+      return cached;
+    }
+    final result = _cache.putIfAbsent(request, () {
       final sessions = _uniqueSessions(
         _index.exerciseOccurrences(
           request.exerciseId,
-          from: request.period.from,
-          to: request.period.to,
         ),
       );
       return ExerciseProgressCalculator.calculateTrend(
@@ -71,6 +75,8 @@ class ProgressAnalyticsCache {
         maxChartPoints: request.period.maxChartPoints,
       );
     });
+    if (_cache.length > maxEntries) _cache.remove(_cache.keys.first);
+    return result;
   }
 
   int get cachedEntryCount => _cache.length;
@@ -93,7 +99,7 @@ final progressAnalyticsCacheProvider = Provider<ProgressAnalyticsCache>((ref) {
 });
 
 final exerciseProgressTrendProvider =
-    Provider.family<ExerciseProgressTrend, ExerciseAnalyticsRequest>((ref, request) {
+    Provider.autoDispose.family<ExerciseProgressTrend, ExerciseAnalyticsRequest>((ref, request) {
   final cache = ref.watch(progressAnalyticsCacheProvider);
   return cache.trend(request);
 });

@@ -152,4 +152,13 @@ void main() {
     expect(summary.totalDurationSeconds, 0);
     expect(summary.averageMinutes, 0);
   });
+
+  test('invalid durations do not bias valid averages or mutate history', () {
+    final invalid=at('invalid',-2);
+    final missing=at('missing',0);
+    final summary=summarizeRecordedDurations([invalid,missing,at('valid',60)]);
+    expect(summary.sessionCount,1);
+    expect(summary.averageMinutes,60);
+    expect(invalid.durationSeconds,-120);
+  });
 }

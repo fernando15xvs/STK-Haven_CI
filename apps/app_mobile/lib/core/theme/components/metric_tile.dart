@@ -42,3 +42,59 @@ class MetricTile extends StatelessWidget {
     );
   }
 }
+
+/// Compact statistical value for use inside a shared card, without nesting a
+/// second elevated card. Reusable by all feature screens.
+class CompactMetricValue extends StatelessWidget {
+  const CompactMetricValue({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.spokenLabel,
+    this.spokenValue,
+  });
+
+  final String label;
+  final String value;
+  final String spokenLabel;
+  final String? spokenValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Semantics(
+      container: true,
+      label: '$spokenLabel: ${spokenValue ?? value}',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: colors.surfaceHigh,
+            borderRadius: AppRadius.sm_,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                softWrap: true,
+                style: AppTypography.headlineMedium.copyWith(
+                  color: colors.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                label,
+                softWrap: true,
+                style: AppTypography.labelSmall.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -92,4 +92,21 @@ void main() {
       );
     }
   }
+
+  testWidgets('long rolling calendar uses actual intersecting months, no horizontal scroll',(tester)async{
+    final data=CalendarHeatmapSnapshot.fromSessions(const [],
+      startDate:DateTime(2026,9,2),endDate:DateTime(2026,11,30));
+    final picked=<DateTime>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(
+      child:CalendarHeatmapCard(snapshot:data,periodLabel:'3M',onOpenMonth:picked.add),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActivityMonthGrid),findsOneWidget);
+    expect(find.text('sep 2026'),findsOneWidget);
+    expect(find.text('nov 2026'),findsOneWidget);
+    expect(find.byType(SingleChildScrollView),findsOneWidget);
+    await tester.tap(find.text('sep 2026'));
+    expect(picked,[DateTime(2026,9)]);
+    expect(tester.takeException(),isNull);
+  });
 }

@@ -105,3 +105,87 @@ class CalendarHeatmapSnapshot {
     return DateTime(value.year, value.month, value.day);
   }
 }
+
+/// A month always retains its actual calendar geometry. Outside-window days
+/// remain unobserved rather than being incorrectly counted as rest.
+class CalendarActivityMonth {
+  const CalendarActivityMonth(this.month, this.days);
+  final DateTime month;
+  final List<CalendarHeatmapDay> days;
+  int get activeDays => days.where((d) => d.isActive).length;
+  int get totalWorkouts => days.fold(0, (n,d) => n+d.workoutCount);
+  int get leadingDays => month.weekday - DateTime.monday;
+}
+
+/// Shared month representation for rolling and annual calendars.
+List<CalendarActivityMonth> activityMonths(CalendarHeatmapSnapshot snapshot, {bool fullYear=false}) {
+  final byDate = {for (final day in snapshot.days) day.date: day};
+  final result = <CalendarActivityMonth>[];
+  for (var month = DateTime(snapshot.startDate.year,snapshot.startDate.month);
+      !month.isAfter(fullYear ? DateTime(snapshot.startDate.year,12,31) : snapshot.endDate);
+      month = DateTime(month.year,month.month+1)) {
+    final count = DateTime(month.year,month.month+1,0).day;
+    result.add(CalendarActivityMonth(month,List.unmodifiable([
+      for(var d=1;d<=count;d++)
+        byDate[DateTime(month.year,month.month,d)] ??
+          CalendarHeatmapDay(date:DateTime(month.year,month.month,d),workoutCount:0,isInPeriod:false),
+    ])));
+  }
+  return List.unmodifiable(result);
+}
+
+class ActivityYear {
+  const ActivityYear(this.year,this.snapshot);
+  final int year;
+  final CalendarHeatmapSnapshot snapshot;
+}
+
+/// Indexed once per observation, not once per painted day. The view lazily
+/// builds year sections, and the original sessions remain available by ID.
+class ActivityHistory {
+  const ActivityHistory._(this.years,this._byDay,this.asOf);
+  final List<ActivityYear> years;
+  final Map<DateTime,List<WorkoutSession>> _byDay;
+  final DateTime asOf;
+
+  factory ActivityHistory.fromSessions(Iterable<WorkoutSession> eligible,{required DateTime now}) {
+    final today=CalendarHeatmapSnapshot._dateOnly(now.toLocal());
+    final byYear=<int,List<WorkoutSession>>{};
+    final byDay=<DateTime,List<WorkoutSession>>{};
+    final seen=<String>{};
+    for(final s in eligible) {
+      if(s.finishedAt.isAfter(now)||!seen.add(s.id))continue;
+      final date=CalendarHeatmapSnapshot._dateOnly(s.finishedAt.toLocal());
+      byYear.putIfAbsent(date.year,()=>[]).add(s);
+      byDay.putIfAbsent(date,()=>[]).add(s);
+    }
+    final keys=byYear.keys.toList()..sort((a,b)=>b.compareTo(a));
+    return ActivityHistory._(List.unmodifiable([
+      for(final year in keys)
+        ActivityYear(year,CalendarHeatmapSnapshot.fromSessions(byYear[year]!,
+          startDate:DateTime(year,1,1),
+          endDate:year==today.year?today:DateTime(year,12,31))),
+    ]),Map.unmodifiable(byDay.map((date,sessions)=>MapEntry(date,
+      List<WorkoutSession>.unmodifiable(sessions..sort((a,b){
+        final order=b.finishedAt.compareTo(a.finishedAt);
+        return order==0?a.id.compareTo(b.id):order;
+      }))))),today);
+  }
+
+  int get activeDays => _byDay.length;
+  int get totalWorkouts => _byDay.values.fold(0,(n,s)=>n+s.length);
+  int get maxActiveDays => years.fold(0,(n,y)=>y.snapshot.activeDays>n?y.snapshot.activeDays:n);
+  List<WorkoutSession> sessionsOn(DateTime date) =>
+      _byDay[CalendarHeatmapSnapshot._dateOnly(date.toLocal())]??const [];
+
+  CalendarHeatmapSnapshot monthSnapshot(DateTime month) {
+    final start=DateTime(month.year,month.month);
+    final end=DateTime(month.year,month.month+1,0);
+    if (start.isAfter(asOf)) throw ArgumentError('Future month');
+    final observedEnd=end.isAfter(asOf)?asOf:end;
+    return CalendarHeatmapSnapshot.fromSessions([
+      for(var day=start;!day.isAfter(observedEnd);day=DateTime(day.year,day.month,day.day+1))
+        ...sessionsOn(day),
+    ],startDate:start,endDate:observedEnd);
+  }
+}

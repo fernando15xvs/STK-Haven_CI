@@ -59,6 +59,8 @@ RecordedDurationSummary summarizeRecordedDurations(
   var count = 0;
   var seconds = 0;
   for (final session in recordedSessions) {
+    // A missing/invalid duration does not erase the activity itself.
+    if (session.durationSeconds <= 0 || session.finishedAt.isBefore(session.startedAt)) continue;
     count++;
     seconds += session.durationSeconds;
   }
@@ -101,6 +103,8 @@ extension TimeFilterExtension on TimeFilter {
   }
 
   DateTime get startDate => startDateAt(DateTime.now());
+
+  String get description => 'Últimos $calendarDays días';
 
   String get label {
     switch (this) {
@@ -205,6 +209,7 @@ class DashboardMetrics {
   final int activeDays;
   final double workoutsPerWeek;
   final double averageSessionMinutes;
+  final int? recordedDurationCount;
   final double? workoutFrequencyPercentChange;
   final CalendarHeatmapSnapshot calendarHeatmap;
 
@@ -219,6 +224,7 @@ class DashboardMetrics {
     required this.activeDays,
     required this.workoutsPerWeek,
     required this.averageSessionMinutes,
+    this.recordedDurationCount,
     required this.workoutFrequencyPercentChange,
     required this.calendarHeatmap,
   });
@@ -300,7 +306,8 @@ DashboardMetrics calculateDashboardMetrics(
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
           totalSets++;
-          sessionVolume += set.performedVolume;
+          final volume = set.performedVolume;
+          if (volume.isFinite && volume >= 0) sessionVolume += volume;
         }
       }
     }
@@ -322,7 +329,8 @@ DashboardMetrics calculateDashboardMetrics(
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
-          previousTotalVolume += set.performedVolume;
+          final volume = set.performedVolume;
+          if (volume.isFinite && volume >= 0) previousTotalVolume += volume;
         }
       }
     }
@@ -363,7 +371,19 @@ DashboardMetrics calculateDashboardMetrics(
     activeDays: activeDayKeys.length,
     workoutsPerWeek: workoutsPerWeek,
     averageSessionMinutes: averageSessionMinutes,
+    recordedDurationCount: recordedDuration.sessionCount,
     workoutFrequencyPercentChange: workoutFrequencyPercentChange,
     calendarHeatmap: calendarHeatmap,
   );
 }
+
+/// Calendar history shares the exact eligibility gate with Resumen. It is
+/// independent of the rolling analysis filter and never persists new data.
+final activityHistoryProvider = Provider<ActivityHistory>((ref) {
+  final history = ref.watch(workoutHistoryProvider);
+  final now = ref.watch(progressObservationClockProvider);
+  return ActivityHistory.fromSessions(
+    history.where((session) => isRecordedTrainingActivityAsOf(session, now)),
+    now: now,
+  );
+});

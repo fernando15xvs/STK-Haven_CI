@@ -4,6 +4,7 @@ import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 import 'package:core/features/progress/application/muscle_balance_calculator.dart';
+import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedWorkingSet, hasRecordedTrainingActivity;
 
 /// Observaciones basadas en reglas transparentes, no en IA generativa ni en
 /// diagnósticos. Ninguna recomendación prescribe series, cargas o recuperación.
@@ -41,10 +42,7 @@ class ProgressInsightCalculator {
   static String _keyDate(DateTime d) =>
       '${d.year}-${d.month}-${d.day}';
 
-  static bool _hasWorkingSet(WorkoutSession session) =>
-      session.exercises.any((exercise) =>
-          exercise.sets.any((set) =>
-              set.completed && set.setType == WorkoutSetType.working));
+  static bool _hasWorkingSet(WorkoutSession session) => hasRecordedTrainingActivity(session);
 
   /// Calcula hasta tres hallazgos en un orden fijo: frecuencia, ejercicio y
   /// músculo. Los ID dependen de la evidencia y del filtro (no del reloj al
@@ -65,9 +63,9 @@ class ProgressInsightCalculator {
 
     final observations = <ProgressInsight>[];
     final today = _day(now);
-    final thisMonday = today.subtract(Duration(days: today.weekday - 1));
-    final lastMonday = thisMonday.subtract(const Duration(days: 7));
-    final priorMonday = lastMonday.subtract(const Duration(days: 7));
+    final thisMonday = DateTime(today.year, today.month, today.day - today.weekday + 1);
+    final lastMonday = DateTime(thisMonday.year, thisMonday.month, thisMonday.day - 7);
+    final priorMonday = DateTime(lastMonday.year, lastMonday.month, lastMonday.day - 7);
     // Both Monday–Sunday ranges must fall inside the selected filter.
     final completeWeeksCovered = !from.isAfter(priorMonday);
     Set<String> daysForWeek(DateTime start, DateTime end) =>
@@ -109,8 +107,7 @@ class ProgressInsightCalculator {
     final ids = <String, Set<String>>{};
     for (final session in eligible) {
       for (final exercise in session.exercises) {
-        if (!exercise.sets.any((s) =>
-            s.completed && s.setType == WorkoutSetType.working)) continue;
+        if (!exercise.sets.any(isRecordedWorkingSet)) continue;
         ids.putIfAbsent(exercise.exerciseId, () => <String>{}).add(session.id);
       }
     }
@@ -216,7 +213,7 @@ class ProgressInsightCalculator {
           title: 'Cambió el reparto de trabajo de ${selected.name}',
           explanation: 'En ${selected.name} se registraron menos series '
               'directas en la última semana completa. Puede deberse a la '
-              'rotación de tu rutina u otros cambios planificados.',
+              'rotación de tu rutina, una descarga, una pausa u otros cambios planificados. No indica que debas aumentar las series.',
           evidence: '$before → $after series efectivas directas. '
               'No incluye trabajo secundario estimado.',
           periodLabel: 'Semanas completas · $comparisonWindow',

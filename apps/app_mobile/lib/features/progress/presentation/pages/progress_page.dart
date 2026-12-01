@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/progress/presentation/pages/progress_intell
 import 'package:gym_tracker/features/progress/presentation/widgets/muscle_heatmap_grid.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/volume_chart.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/calendar_heatmap_card.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/activity_history_page.dart';
 import 'package:gym_tracker/features/exercises/presentation/pages/exercise_detail_page.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/focused_exercise_progress_page.dart';
 import 'package:gym_tracker/features/exercises/presentation/pages/exercise_history_page.dart';
@@ -146,7 +147,7 @@ class ProgressSummaryTab extends ConsumerWidget {
           'VOLUMEN TOTAL',
           style: AppTypography.labelMedium.copyWith(letterSpacing: 1.2),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         ProgressVolumeHeadline(
           volumeKg: metrics.totalVolume,
           weightUnit: settings.weightUnit,
@@ -170,6 +171,8 @@ class ProgressSummaryTab extends ConsumerWidget {
             data: metrics.volumeChartData,
             weightUnit: settings.weightUnit,
             period: filter,
+            windowStart:filter.startDateAt(now),
+            windowEnd:now.toLocal(),
           ),
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
@@ -178,6 +181,9 @@ class ProgressSummaryTab extends ConsumerWidget {
         CalendarHeatmapCard(
           snapshot: metrics.calendarHeatmap,
           periodLabel: filter.label,
+          onOpenHistory:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const ActivityHistoryPage())),
+          onOpenMonth:(month)=>ActivityHistoryPage.openMonth(context,month),
+          onDaySelected:(day)=>ActivityHistoryPage.openDay(context,day,ref.read(activityHistoryProvider),settings.weightUnit),
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
         ProgressInsightsPanel(insights: insights),
@@ -242,6 +248,7 @@ class _ConsistencyCard extends StatelessWidget {
           ProgressConsistencyMetrics(
             workoutsPerWeek: metrics.workoutsPerWeek,
             averageSessionMinutes: metrics.averageSessionMinutes,
+            hasRecordedDuration: metrics.recordedDurationCount == null || metrics.recordedDurationCount! > 0,
           ),
         ],
       ),

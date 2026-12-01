@@ -1,7 +1,9 @@
-import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
 
 /// Opens only the selected recent session; does not render all historical sets.
 class RecentWorkoutDetails {
@@ -12,26 +14,13 @@ class RecentWorkoutDetails {
     WorkoutSession session,
     WeightUnit unit,
   ) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: 0.82,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-            children: [
+    return BottomActionSheet.show<void>(
+      context:context,
+      title:session.routineNameSnapshot.isEmpty?'Entrenamiento libre':session.routineNameSnapshot,
+      children:[
               Text(
-                session.routineNameSnapshot.isEmpty
-                    ? 'Entrenamiento libre'
-                    : session.routineNameSnapshot,
-                style: Theme.of(sheetContext).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                MaterialLocalizations.of(sheetContext)
-                    .formatMediumDate(session.startedAt),
+                MaterialLocalizations.of(context)
+                    .formatMediumDate(session.finishedAt.toLocal()),
               ),
               Text('Duración: ${session.durationSeconds ~/ 60} min'),
               if (session.notes.trim().isNotEmpty) ...[
@@ -40,7 +29,7 @@ class RecentWorkoutDetails {
               ],
               const SizedBox(height: 16),
               for (final exercise in session.exercises)
-                Card(
+                PremiumCard(
                   child: ExpansionTile(
                     initiallyExpanded: session.exercises.length <= 2,
                     title: Text(exercise.exerciseNameSnapshot),
@@ -56,9 +45,7 @@ class RecentWorkoutDetails {
                             '${exercise.sets[index].setType.label} ${index + 1}',
                           ),
                           subtitle: Text(
-                            '${WeightConverter.formatWeight(exercise.sets[index].performanceWeight, unit)}'
-                            ' · ${exercise.sets[index].performanceReps} reps'
-                            '${exercise.sets[index].performanceRir == null ? '' : ' · RIR ${exercise.sets[index].performanceRir}'}'
+                            '${FitnessFormatter.formatRecordedSet(exercise.sets[index],unit)}'
                             '${exercise.sets[index].completed ? '' : ' · sin completar'}',
                           ),
                         ),
@@ -70,10 +57,7 @@ class RecentWorkoutDetails {
                     ],
                   ),
                 ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

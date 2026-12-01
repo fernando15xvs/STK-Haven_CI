@@ -1,5 +1,6 @@
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
+import 'package:core/features/progress/application/progress_analytics_cache.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
 import 'package:test/test.dart';
 
@@ -49,6 +50,18 @@ void main() {
       print('PROGRESS_5K_MS=${progressWatch.elapsedMilliseconds}');
     });
   });
+  test('analytics cache caps old windows and reuses recent request',(){
+    final cache=ProgressAnalyticsCache(WorkoutHistoryIndex.build(const []));
+    const recent=ExerciseAnalyticsRequest('recent');
+    final value=cache.trend(recent);
+    for(var i=0;i<ProgressAnalyticsCache.maxEntries+4;i++){
+      cache.trend(ExerciseAnalyticsRequest('missing-$i'));
+      cache.trend(recent);
+    }
+    expect(cache.cachedEntryCount,ProgressAnalyticsCache.maxEntries);
+    expect(identical(cache.trend(recent),value),isTrue);
+  });
+
 }
 
 List<WorkoutSession> _history(int count) {

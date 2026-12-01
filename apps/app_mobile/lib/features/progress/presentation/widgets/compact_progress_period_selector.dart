@@ -24,12 +24,12 @@ class CompactProgressPeriodSelector extends ConsumerWidget {
         for (final option in TimeFilter.values)
           PopupMenuItem<TimeFilter>(
             value: option,
-            child: Text(option.label),
+            child: Text('${option.label} · ${option.description}'),
           ),
       ],
       child: Semantics(
         button: true,
-        label: 'Período de análisis: ${selected.label}. Cambiar período',
+        label: 'Período de análisis: ${selected.label}. ${selected.description}. Cambiar período',
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(

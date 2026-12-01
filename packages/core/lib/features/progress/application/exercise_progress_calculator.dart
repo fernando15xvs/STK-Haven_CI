@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:core/core/utils/fitness_math.dart';
 import 'package:core/domain/models/workout_session.dart';
+import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedWorkingSet;
 
 class ExerciseProgressPoint {
   final DateTime date;
@@ -184,8 +185,8 @@ class ExerciseProgressCalculator {
     var bestSetVolume = 0.0;
 
     for (final session in history) {
-      if (from != null && session.startedAt.isBefore(from)) continue;
-      if (to != null && !session.startedAt.isBefore(to)) continue;
+      if (from != null && session.finishedAt.isBefore(from)) continue;
+      if (to != null && !session.finishedAt.isBefore(to)) continue;
 
       var max1RmInSession = 0.0;
       var bestWeightInSession = 0.0;
@@ -205,11 +206,12 @@ class ExerciseProgressCalculator {
         (item) => item.exerciseId == exerciseId,
       )) {
         for (final set in exercise.sets) {
-          if (!set.completed || set.setType != WorkoutSetType.working) continue;
+          if (!isRecordedWorkingSet(set)) continue;
 
           sessionCompletedSets++;
           completedWorkSets++;
-          final setVolume = set.performedVolume;
+          final rawVolume = set.performedVolume;
+          final setVolume = rawVolume.isFinite && rawVolume >= 0 ? rawVolume : 0.0;
           sessionVolume += setVolume;
           totalVolume += setVolume;
 
@@ -269,7 +271,7 @@ class ExerciseProgressCalculator {
       performances.add(
         ExerciseSessionPerformance(
           sessionId: session.id,
-          date: session.startedAt,
+          date: session.finishedAt,
           routineId: session.routineId,
           routineName: session.routineNameSnapshot,
           bestWeight: bestWeightInSession,
@@ -286,7 +288,10 @@ class ExerciseProgressCalculator {
       );
     }
 
-    performances.sort((a, b) => a.date.compareTo(b.date));
+    performances.sort((a,b) {
+      final order=a.date.compareTo(b.date);
+      return order==0?a.sessionId.compareTo(b.sessionId):order;
+    });
     if (performances.isEmpty) {
       return ExerciseProgressTrend(
         current1RM: 0,

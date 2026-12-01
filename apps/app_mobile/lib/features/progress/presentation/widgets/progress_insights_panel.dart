@@ -20,6 +20,7 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
   SharedPreferences? _prefs;
   Set<String> _dismissed = {};
   bool _loading = true;
+  static Future<void> _writes = Future<void>.value();
 
   @override
   void initState() {
@@ -29,6 +30,7 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
 
   Future<void> _load() async {
     try {
+      await _writes;
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
@@ -42,19 +44,35 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
     }
   }
 
-  Future<void> _dismiss(String id) async {
-    setState(() => _dismissed = {..._dismissed, id});
-    // Cap storage growth; keep only recent dismissed evidence identities.
-    final current = _dismissed.toList();
-    if (current.length > 80) {
-      _dismissed = current.skip(current.length - 80).toSet();
+  // Serialize writes even across route recreation. Keep immediate UI feedback
+  // and show a recoverable message if persistent storage is unavailable.
+  Future<void> _persist(Set<String> snapshot) async {
+    final prefs=_prefs;
+    if(prefs==null)return;
+    final result=_writes.then((_) async {
+      final ok=snapshot.isEmpty
+        ? await prefs.remove(_dismissedKey)
+        : await prefs.setStringList(_dismissedKey,snapshot.toList());
+      if(!ok)throw StateError('No se pudo guardar');
+    });
+    _writes=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    try { await result; }
+    catch (_) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('No se pudo guardar la preferencia.')));
     }
-    await _prefs?.setStringList(_dismissedKey, _dismissed.toList());
+  }
+
+  Future<void> _dismiss(String id) async {
+    final current=[..._dismissed,id];
+    final snapshot=current.skip(current.length>80?current.length-80:0).toSet();
+    setState(()=>_dismissed=snapshot);
+    await _persist(snapshot);
   }
 
   Future<void> _restore() async {
-    setState(() => _dismissed = {});
-    await _prefs?.remove(_dismissedKey);
+    setState(()=>_dismissed={});
+    await _persist({});
   }
 
   @override
@@ -66,13 +84,12 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('OBSERVACIONES DEL ENTRENAMIENTO',
+        Text('Observaciones del entrenamiento',
             style: theme.textTheme.titleSmall),
-        const SizedBox(height: 5),
-        Text('Lecturas automáticas de tus registros. No son diagnósticos '
-            'ni recomendaciones obligatorias.',
+        const SizedBox(height: AppSpacing.xs),
+        Text('Basadas en tus registros; no son diagnósticos.',
             style: theme.textTheme.bodySmall),
-        const SizedBox(height: 12),
+        SizedBox(height: AppUiTokens.of(context).itemGap),
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(14),
@@ -95,11 +112,13 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
           for (final insight in visible)
             Padding(
               key: ValueKey('insight_${insight.id}'),
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
               child: PremiumCard(
                 padding: EdgeInsets.zero,
                 child: ExpansionTile(
                   key: ValueKey('expand_${insight.id}'),
+                  shape: const Border(),
+                  collapsedShape: const Border(),
                   tilePadding: AppUiTokens.of(context).compactCardInsets,
                   childrenPadding: EdgeInsets.fromLTRB(
                     AppUiTokens.of(context).cardPadding,0,
@@ -109,19 +128,17 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
                     ProgressInsightType.exercise => Icons.show_chart_outlined,
                     ProgressInsightType.muscle => Icons.layers_outlined,
                   },color:theme.colorScheme.primary),
-                  title: Text(insight.title,style:AppTypography.headlineSmall),
-                  subtitle: Text(insight.periodLabel,style:AppTypography.bodySmall),
-                  trailing: Row(mainAxisSize:MainAxisSize.min,children:[
-                    IconButton(key:ValueKey('dismiss_${insight.id}'),
-                      tooltip:'Descartar',onPressed:()=>_dismiss(insight.id),
-                      icon:const Icon(Icons.close,size:18)),
-                    const Icon(Icons.expand_more),
-                  ]),
+                  title: Text(insight.title,style:AppTypography.bodyLarge.copyWith(fontWeight:FontWeight.w600)),
+                  subtitle: Text(insight.evidence,style:AppTypography.bodySmall),
                   children:[
+                    Align(alignment:Alignment.centerLeft,child:Text(insight.periodLabel,style:theme.textTheme.bodySmall)),
+                    const SizedBox(height:AppSpacing.sm),
                     Align(alignment:Alignment.centerLeft,child:Text(insight.explanation)),
-                    const SizedBox(height:8),
-                    Align(alignment:Alignment.centerLeft,child:Text('Evidencia: ${insight.evidence}',
-                      style:theme.textTheme.bodySmall)),
+                    Align(alignment:Alignment.centerRight,child:PopupMenuButton<String>(
+                      key:ValueKey('dismiss_${insight.id}'),tooltip:'Opciones de observación',
+                      onSelected:(_)=>_dismiss(insight.id),
+                      itemBuilder:(_)=>const [PopupMenuItem(value:'dismiss',child:Text('Descartar'))],
+                    )),
                   ],
                 ),
               ),

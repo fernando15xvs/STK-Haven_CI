@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 
 /// Resumen: frequency and duration only. Active days live in the calendar.
 class ProgressConsistencyMetrics extends StatelessWidget {
@@ -7,10 +8,12 @@ class ProgressConsistencyMetrics extends StatelessWidget {
     super.key,
     required this.workoutsPerWeek,
     required this.averageSessionMinutes,
+    this.hasRecordedDuration = true,
   });
 
   final double workoutsPerWeek;
   final double averageSessionMinutes;
+  final bool hasRecordedDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +37,7 @@ class ProgressConsistencyMetrics extends StatelessWidget {
             SizedBox(
               key: const ValueKey('consistency_weekly_tile'),
               width: tileWidth,
-              child: _ConsistencyValue(
+              child: CompactMetricValue(
                 label: 'ENTRENOS / SEM',
                 spokenLabel: 'Entrenamientos por semana',
                 value: workoutsPerWeek.toStringAsFixed(1).replaceAll('.', ','),
@@ -46,11 +49,11 @@ class ProgressConsistencyMetrics extends StatelessWidget {
               child: Tooltip(
                 message: 'Promedio de duración registrada, incluidas pausas y '
                     'tiempo de una sesión abierta. No equivale a esfuerzo activo.',
-                child: _ConsistencyValue(
+                child: CompactMetricValue(
                   label: 'MEDIA REGISTRADA',
                   spokenLabel: 'Duración media registrada',
-                  spokenValue: '${averageSessionMinutes.round()} minutos',
-                  value: '${averageSessionMinutes.round()} min',
+                  spokenValue: hasRecordedDuration ? '${averageSessionMinutes.round()} minutos' : 'Sin duración registrada',
+                  value: hasRecordedDuration ? '${averageSessionMinutes.round()} min' : '—',
                 ),
               ),
             ),
@@ -61,55 +64,3 @@ class ProgressConsistencyMetrics extends StatelessWidget {
   }
 }
 
-class _ConsistencyValue extends StatelessWidget {
-  const _ConsistencyValue({
-    required this.label,
-    required this.value,
-    required this.spokenLabel,
-    this.spokenValue,
-  });
-
-  final String label;
-  final String value;
-  final String spokenLabel;
-  final String? spokenValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Semantics(
-      container: true,
-      label: '$spokenLabel: ${spokenValue ?? value}',
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: colors.surfaceHigh,
-            borderRadius: AppRadius.sm_,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                softWrap: true,
-                style: AppTypography.headlineMedium.copyWith(
-                  color: colors.textPrimary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                label,
-                softWrap: true,
-                style: AppTypography.labelSmall.copyWith(
-                  color: colors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

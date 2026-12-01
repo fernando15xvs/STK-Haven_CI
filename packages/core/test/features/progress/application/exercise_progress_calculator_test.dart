@@ -70,7 +70,7 @@ void main() {
       expect(dashboard.maxWeight, 65);
       expect(dashboard.bestSetVolume, 500);
       expect(dashboard.lastSessionVolume, 890);
-      expect(dashboard.lastPerformedAt, DateTime(2026, 9, 1, 18));
+      expect(dashboard.lastPerformedAt, DateTime(2026, 9, 1, 18,45));
       expect(dashboard.current1RM, greaterThan(0));
       expect(dashboard.history1RM, hasLength(2));
       expect(dashboard.hasRecordedWork, true);
@@ -128,7 +128,7 @@ void main() {
       ], 'bench');
       expect(trend.current1RM, greaterThan(0));
       expect(trend.bestRecorded1RM, greaterThan(trend.current1RM));
-      expect(trend.bestRecorded1RMAt, oldPeakDate);
+      expect(trend.bestRecorded1RMAt, oldPeakDate.add(const Duration(minutes:45)));
       expect(trend.latestSession!.sessionId, 'latest');
       expect(trend.history1RM, hasLength(2));
     });
@@ -175,5 +175,17 @@ void main() {
       expect(dashboard.lastPerformedAt, isNull);
       expect(dashboard.hasRecordedWork, false);
     });
+  });
+
+  test('exercise analytics use finish date and reject zero-rep working rows',(){
+    final crossed=session(id:'crossed',startedAt:DateTime(2026,11,1,23,50),sets:const [
+      WorkoutSet(weight:60,reps:8,completed:true),
+      WorkoutSet(weight:70,reps:0,completed:true),
+    ]);
+    final trend=ExerciseProgressCalculator.calculateTrend([crossed],'bench',
+      from:DateTime(2026,11,2),to:DateTime(2026,11,3));
+    expect(trend.sessionCount,1);
+    expect(trend.completedWorkSets,1);
+    expect(trend.lastPerformedAt,DateTime(2026,11,2,0,35));
   });
 }

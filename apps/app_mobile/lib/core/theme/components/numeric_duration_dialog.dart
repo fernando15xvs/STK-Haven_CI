@@ -15,7 +15,7 @@ class NumericDurationDialog extends StatefulWidget {
 
   static Future<int?> show(BuildContext context,{required String title,required String label,
     required String helper,required int maxSeconds,required String actionLabel,int? initialSeconds,String unitLabel='segundos',int minValue=1}) =>
-    showDialog<int>(context:context,builder:(_)=>NumericDurationDialog(
+    showDialog<int>(context:context,barrierDismissible:false,builder:(_)=>NumericDurationDialog(
       title:title,label:label,helper:helper,maxSeconds:maxSeconds,actionLabel:actionLabel,
       initialSeconds:initialSeconds,unitLabel:unitLabel,minValue:minValue));
 
@@ -37,10 +37,23 @@ class _NumericDurationDialogState extends State<NumericDurationDialog> {
     Navigator.pop(context,value);
   }
 
+  Future<void> _close() async {
+    if(_controller.text != (widget.initialSeconds?.toString()??'')) {
+      final discard=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Descartar cambios'),content:const Text('El valor no se guardará.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))],
+      ));
+      if(discard!=true)return;
+    }
+    if(mounted)Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context)=>AlertDialog(
+  Widget build(BuildContext context)=>PopScope<int>(canPop:false,
+    onPopInvokedWithResult:(didPop,_) {if(!didPop)_close();},child:AlertDialog(
     scrollable:true,
-    title:Text(widget.title),
+    title:Row(children:[Expanded(child:Text(widget.title)),IconButton(tooltip:'Cerrar',onPressed:_close,icon:const Icon(Icons.close))]),
     content:Form(key:_formKey,child:Column(mainAxisSize:MainAxisSize.min,children:[
       TextFormField(controller:_controller,focusNode:_focus,autofocus:true,
         keyboardType:TextInputType.number,textInputAction:TextInputAction.done,
@@ -53,8 +66,7 @@ class _NumericDurationDialogState extends State<NumericDurationDialog> {
       KeyboardFieldNavigation(fields:[_focus],keyboardVisible:MobileKeyboard.isVisible(context)),
     ])),
     actions:[
-      TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancelar')),
-      FilledButton(onPressed:_apply,child:Text(widget.actionLabel)),
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:_apply,child:Text(widget.actionLabel))),
     ],
-  );
+  ));
 }

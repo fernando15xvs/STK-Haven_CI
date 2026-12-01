@@ -14,15 +14,27 @@ class VolumeChart extends StatelessWidget {
   /// Identifies whether dots represent days, 7-day buckets or calendar months.
   /// Null preserves day-level labels for callers outside the shared dashboard.
   final TimeFilter? period;
+  final DateTime? windowStart;
+  final DateTime? windowEnd;
 
   const VolumeChart({
     super.key,
     required this.data,
     required this.weightUnit,
     this.period,
+    this.windowStart,
+    this.windowEnd,
   });
 
   String _dateLabel(DateTime date, {bool detailed = false}) {
+    if(detailed && (period==TimeFilter.year||period==TimeFilter.threeMonths) &&
+        windowStart!=null && windowEnd!=null) {
+      final start=date.isBefore(windowStart!)?windowStart!:date;
+      final naturalEnd=period==TimeFilter.year
+          ?DateTime(date.year,date.month+1,0):DateTime(date.year,date.month,date.day+6);
+      final end=naturalEnd.isAfter(windowEnd!)?windowEnd!:naturalEnd;
+      return '${ProgressChartStyle.detailedDate(start)} – ${ProgressChartStyle.detailedDate(end)}';
+    }
     if (period == TimeFilter.year) {
       final month = ProgressChartStyle.calendarMonth(date);
       return detailed ? 'Mes de $month' : month;

@@ -200,4 +200,34 @@ void main(){
       semantics.dispose();
     }
   });
+
+  testWidgets('shared modal has one explicit close, protected draft and fixed action',(tester)async{
+    var closeAllowed=false;
+    var closeRequests=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>BottomActionSheet.show<void>(context:context,title:'Editar',
+        confirmClose:()async{closeRequests++;return closeAllowed;},
+        children:[for(var i=0;i<18;i++)SizedBox(height:48,child:Text('Dato $i'))],
+        footer:FilledButton(onPressed:()=>Navigator.of(context).pop(),child:const Text('Guardar')),
+      ),child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Cerrar'),findsOneWidget);
+    expect(find.text('Cancelar'),findsNothing);
+    expect(find.text('Guardar'),findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(closeRequests,1);
+    expect(find.text('Editar'),findsOneWidget);
+    await tester.drag(find.byType(SingleChildScrollView).last,const Offset(0,-400));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Cerrar'),findsOneWidget);
+    expect(find.text('Guardar'),findsOneWidget);
+    closeAllowed=true;
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(closeRequests,2);
+    expect(find.text('Editar'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 }

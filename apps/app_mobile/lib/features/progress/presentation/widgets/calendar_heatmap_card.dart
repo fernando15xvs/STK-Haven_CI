@@ -2,15 +2,22 @@ import 'package:core/features/progress/application/calendar_heatmap_calculator.d
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 
 class CalendarHeatmapCard extends StatelessWidget {
   final CalendarHeatmapSnapshot snapshot;
   final String periodLabel;
+  final VoidCallback? onOpenHistory;
+  final ValueChanged<DateTime>? onOpenMonth;
+  final ValueChanged<DateTime>? onDaySelected;
 
   const CalendarHeatmapCard({
     super.key,
     required this.snapshot,
     required this.periodLabel,
+    this.onOpenHistory,
+    this.onOpenMonth,
+    this.onDaySelected,
   });
 
   static const _weekdayLabels = <({String short, String spoken})>[
@@ -90,17 +97,17 @@ class CalendarHeatmapCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              _SummaryValue(
+              Expanded(child: CompactMetricValue(
                 key: const ValueKey('calendar_active_days'),
                 value: '${snapshot.activeDays}',
-                label: 'DÍAS CON SESIÓN',
-              ),
+                label: 'DÍAS CON SESIÓN', spokenLabel: 'Días con sesión',
+              )),
               const SizedBox(width: AppSpacing.sm),
-              _SummaryValue(
+              Expanded(child: CompactMetricValue(
                 key: const ValueKey('calendar_total_sessions'),
                 value: '${snapshot.totalWorkouts}',
-                label: snapshot.totalWorkouts == 1 ? 'SESIÓN' : 'SESIONES',
-              ),
+                label: snapshot.totalWorkouts == 1 ? 'SESIÓN' : 'SESIONES', spokenLabel: 'Sesiones',
+              )),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
@@ -126,34 +133,7 @@ class CalendarHeatmapCard extends StatelessWidget {
               ]);
             })
           else
-            SizedBox(
-              height: cellExtent * 7 + MediaQuery.textScalerOf(context).scale(12) * 1.5,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Column(children: [
-                  SizedBox(height: MediaQuery.textScalerOf(context).scale(12) * 1.5),
-                  for (final weekday in _weekdayLabels)
-                    Semantics(label: weekday.spoken, child: ExcludeSemantics(
-                      child: SizedBox(width: cellExtent, height: cellExtent,
-                        child: Align(alignment: Alignment.centerLeft,
-                          child: Text(weekday.short, style: AppTypography.labelSmall.copyWith(
-                            color: AppColors.of(context).textSecondary)))))),
-                ]),
-                Expanded(child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    for (var i=0;i<weeks.length;i++)
-                      Column(children: [
-                        SizedBox(width:cellExtent,height:MediaQuery.textScalerOf(context).scale(12) * 1.5,child: Center(
-                          child: Text(i==0 || weeks[i].first.date.month!=weeks[i-1].first.date.month
-                            ? _months[weeks[i].first.date.month-1] : '',
-                            style: AppTypography.labelSmall,
-                            maxLines:1,overflow:TextOverflow.clip))),
-                        for(final day in weeks[i]) _buildDayCell(context,day,cellExtent),
-                      ]),
-                  ]),
-                )),
-              ]),
-            ),
+            ActivityMonthGrid(months: activityMonths(snapshot), onOpenMonth:onOpenMonth),
           const SizedBox(height: AppSpacing.sm),
           // A two-item legend is descriptive text, not a fixed-width
           // toolbar. Allow it to wrap at 320px and large text scales.
@@ -187,6 +167,10 @@ class CalendarHeatmapCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
+          if(onOpenHistory!=null) ...[
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            TextButton(onPressed:onOpenHistory,child:const Text('Ver historial de actividad')),
+          ],
         ],
       ),
     );
@@ -208,10 +192,13 @@ class CalendarHeatmapCard extends StatelessWidget {
       height: cellHeight,
       child: Semantics(
         label: label,
+        button: onDaySelected!=null,
+        onTap: onDaySelected==null?null:()=>onDaySelected!(day.date),
         excludeSemantics: true,
         child: Tooltip(
           message: label,
-          child: Center(
+          child: InkWell(onTap:onDaySelected==null?null:()=>onDaySelected!(day.date),
+            excludeFromSemantics:true, child:Center(
             child: Container(
               width: showDate ? cellExtent - 6 : 14,
               height: showDate ? cellHeight - 4 : 14,
@@ -233,7 +220,7 @@ class CalendarHeatmapCard extends StatelessWidget {
                   style: AppTypography.bodySmall.copyWith(
                     color: day.isActive ? AppColors.of(context).onPrimary : AppColors.of(context).textPrimary))) : null,
             ),
-          ),
+          )),
         ),
       ),
     );
@@ -241,37 +228,6 @@ class CalendarHeatmapCard extends StatelessWidget {
 
   static String _formatDate(DateTime date) {
     return '${date.day} ${_months[date.month - 1]} ${date.year}';
-  }
-}
-
-class _SummaryValue extends StatelessWidget {
-  final String value;
-  final String label;
-
-  const _SummaryValue({super.key, required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.of(context).surfaceHigh,
-          borderRadius: AppRadius.sm_,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value, style: AppTypography.headlineMedium),
-            const SizedBox(height: 2),
-            Text(label, style: AppTypography.labelSmall),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -297,5 +253,61 @@ class _LegendDot extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// One compact month renderer for the rolling overview and multi-year history.
+class ActivityMonthGrid extends StatelessWidget {
+  const ActivityMonthGrid({super.key,required this.months,this.onOpenMonth,this.asOf});
+  final List<CalendarActivityMonth> months;
+  final ValueChanged<DateTime>? onOpenMonth;
+  final DateTime? asOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    return LayoutBuilder(builder:(context,constraints){
+      final columns=constraints.maxWidth>=360?4:
+          constraints.maxWidth>=230 && MediaQuery.textScalerOf(context).scale(12)<=18?3:2;
+      final width=(constraints.maxWidth-ui.itemGap*(columns-1))/columns;
+      return Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
+        for(final month in months)
+          SizedBox(width:width,child:Builder(builder:(context){
+            final name='${CalendarHeatmapCard._months[month.month.month-1]} ${month.month.year}';
+            final future=asOf!=null&&month.month.isAfter(asOf!);
+            final action=onOpenMonth==null||future?null:()=>onOpenMonth!(month.month);
+            return Semantics(
+              label:'$name · ${future?'Mes futuro':'${month.activeDays} días activos, ${month.totalWorkouts} sesiones'}',
+              button:action!=null,onTap:action,excludeSemantics:true,
+              child:InkWell(onTap:action,excludeFromSemantics:true,borderRadius:AppRadius.sm_,
+                child:Padding(padding:const EdgeInsets.symmetric(vertical:AppSpacing.xs),
+                  child:Column(children:[
+                    Text(name,style:AppTypography.labelSmall,textAlign:TextAlign.center,maxLines:2),
+                    const SizedBox(height:AppSpacing.xs),
+                    for(var week=0;week<6;week++)
+                      Row(children:[
+                        for(var weekday=0;weekday<7;weekday++)
+                          Expanded(child:AspectRatio(aspectRatio:1,child:Builder(builder:(context){
+                            final index=week*7+weekday-month.leadingDays;
+                            if(index<0||index>=month.days.length)return const SizedBox();
+                            final day=month.days[index];
+                            return Padding(padding:const EdgeInsets.all(1),
+                              child:DecoratedBox(decoration:BoxDecoration(
+                                borderRadius:BorderRadius.circular(2),
+                                color:day.isActive?colors.primary:day.isInPeriod?colors.surfaceHigh:Colors.transparent,
+                                border:day.isInPeriod?Border.all(color:day.isActive?colors.primary:colors.surfaceBorder):null,
+                              )));
+                          }))),
+                      ]),
+                    Text(future?'—':'${month.activeDays} d',style:AppTypography.labelSmall),
+                  ]),
+                ),
+              ),
+            );
+          })),
+      ]);
+    });
   }
 }
