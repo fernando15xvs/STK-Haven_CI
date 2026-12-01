@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -886,7 +887,7 @@ class _MotivationPageState extends State<MotivationPage> {
                         children: [
                           Tooltip(message: 'Solo se reproduce cuando tú lo eliges.',
                             child: Icon(Icons.play_arrow_rounded, color: colors.primary)),
-                          PopupMenuButton<String>(
+                          AppContextMenu<String>(
                             key: const ValueKey('motivation_resume_options'),
                             tooltip: 'Opciones de la última pista',
                             onSelected: (action) =>
@@ -962,7 +963,7 @@ class _MotivationPageState extends State<MotivationPage> {
                         onPressed: _showAllPlaylists,
                         child: const Text('Ver todas'),
                       ),
-                    PopupMenuButton<String>(
+                    AppContextMenu<String>(
                       key: const ValueKey('motivation_playlist_actions'),
                       tooltip: 'Opciones de listas',
                       icon: const Icon(Icons.more_horiz_rounded),
@@ -1061,7 +1062,7 @@ class _MotivationPageState extends State<MotivationPage> {
                         onSelected: (_) => setState(
                           () => mediaFilter = choice),
                       ),
-                    PopupMenuButton<String>(
+                    AppContextMenu<String>(
                     key: const ValueKey('motivation_secondary_filters'),
                     tooltip: 'Filtrar por favoritos, modo o lista',
                     onSelected: (chosen) => setState(
@@ -1163,7 +1164,7 @@ class _MotivationPageState extends State<MotivationPage> {
                         style: AppTypography.bodySmall.copyWith(
                           color: colors.textSecondary)),
                       onTap: () => unawaited(_playTrack(track, tracks)),
-                      trailing: PopupMenuButton<String>(
+                      trailing: AppContextMenu<String>(
                         tooltip: 'Opciones de archivo',
                         onSelected: (action) => unawaited(
                           _edit(track, action)),
@@ -1730,7 +1731,7 @@ class _MotivationNowPlayingPageState extends State<MotivationNowPlayingPage> {
                 onPressed:()=>unawaited(library.toggleFavorite(track.id)),
                 icon:Icon(track.favorite?Icons.favorite:Icons.favorite_border,
                   color:track.favorite?colors.primary:null)),
-              PopupMenuButton<String>(
+              AppContextMenu<String>(
                 tooltip:'Editar archivo',
                 onSelected:(value){
                   if(value=='rename')unawaited(_rename(track));
@@ -1887,7 +1888,7 @@ class _MotivationNowPlayingPageState extends State<MotivationNowPlayingPage> {
                           onPressed:player.canSkipNext
                             ?()=>unawaited(player.next()):null,
                           icon:const Icon(Icons.skip_next_rounded,size:34)),
-                        PopupMenuButton<MotivationRepeat>(
+                        AppContextMenu<MotivationRepeat>(
                           key:const ValueKey('motivation_repeat_picker'),
                           tooltip:'Reproducción: ${player.repeat.label}',
                           onSelected:(repeat)=>unawaited(player.setRepeat(repeat)),

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/coach_program_assignment.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -213,7 +214,7 @@ class _CoachProgramAssignmentsPageState
                   subtitle: Text(_dateLabel(startsOn)),
                   trailing: const Icon(Icons.edit_calendar_outlined),
                   onTap: () async {
-                    final selected = await showDatePicker(
+                    final selected = await AppDatePicker.show(
                       context: context,
                       firstDate: DateTime.now()
                           .subtract(const Duration(days: 1)),

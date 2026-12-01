@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/services/personal_motivational_reminder_service.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -234,7 +235,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
 
   Future<void> _pickTime(bool start)async{
     final value=start?_startMinute:_endMinute;
-    final selected=await showTimePicker(context:context,initialTime:TimeOfDay(hour:(value~/60)%24,minute:value%60));
+    final selected=await AppTimePicker.show(context:context,initialTime:TimeOfDay(hour:(value~/60)%24,minute:value%60));
     if(selected==null||!mounted)return;
     final minutes=selected.hour*60+selected.minute;
     final candidate=!start&&minutes==0?1440:minutes;

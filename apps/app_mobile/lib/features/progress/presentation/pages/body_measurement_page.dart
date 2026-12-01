@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -418,7 +421,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                       onPressed:_saving?null:()async{
                         MobileKeyboard.dismiss();
                         final now=DateTime.now();
-                        final selected=await showDatePicker(context:context,
+                        final selected=await AppDatePicker.show(context:context,
                           initialDate:_date.isAfter(now)?now:_date,
                           firstDate:DateTime(_date.year<1900?_date.year:1900),
                           lastDate:now);
@@ -572,13 +575,14 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
                 subtitle:Text(_metric!=null?value(_metric!,_metric!.value(row)!):'${fields.length} medidas · ${details.take(2).join(' · ')}'),
                 onTap:()=>BottomActionSheet.show<void>(context:context,title:MaterialLocalizations.of(context).formatFullDate(d),
                   children:[for(final detail in details)Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:Text(detail))]),
-                trailing:PopupMenuButton<String>(tooltip:'Opciones del registro',
+                trailing:AppContextMenu<String>(tooltip:'Opciones del registro',
                   onSelected:(action)async{
                     if(action=='edit')await _BodyMeasurementPageState._showAddMeasurementModal(context,row);
                     if(action=='delete')await _delete(row);
                   },itemBuilder:(_)=>const [
-                    PopupMenuItem(value:'edit',child:Text('Editar registro')),
-                    PopupMenuItem(value:'delete',child:Text('Eliminar registro')),
+                    PopupMenuItem(value:'edit',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Editar registro')),
+                    PopupMenuDivider(height:1),
+                    PopupMenuItem(value:'delete',child:AppMenuLabel(icon:Icons.delete_outline,label:'Eliminar registro',destructive:true)),
                   ]),
               ),
               const Divider(height:1),

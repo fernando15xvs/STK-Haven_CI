@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/nutrition/presentation/pages/nutrition_intelligence_page_mobile.dart';
@@ -160,7 +161,7 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy?null:()=>_run(() async {
-                    final selected = await showTimePicker(
+                    final selected = await AppTimePicker.show(
                       context: context,
                       initialTime: TimeOfDay(
                         hour: settings.workoutReminderHour,

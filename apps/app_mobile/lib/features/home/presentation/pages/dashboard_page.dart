@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -171,19 +172,19 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             AppUiTokens.of(context).pageHorizontalPadding,
-            AppSpacing.xl,
+            AppUiTokens.of(context).itemGap,
             AppUiTokens.of(context).pageHorizontalPadding,
-            AppSpacing.xl,
+            AppUiTokens.of(context).sectionGap,
           ),
           children: [
             _GreetingHeader(now: _observedAt),
             if (faithEnabled && settings.showDailyVerse) ...[
-              const SizedBox(height: AppSpacing.sm),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               const _DailyMessageCard(),
             ],
             // The dock owns Entrenar navigation; resume only active drafts.
             if (activeWorkout.isActive) ...[
-              const SizedBox(height: AppSpacing.md),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               _CompactActiveWorkoutAccess(
                 name: activeWorkout.routineDisplayName,
                 startedAt: activeWorkout.session!.startedAt,
@@ -195,11 +196,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
             SizedBox(height: AppUiTokens.of(context).sectionGap),
             Row(
               children: [
-                Expanded(child:Text(
-                  'RECUPERACIÓN',
-                  style:AppTypography.labelLarge.copyWith(
-                    color:AppColors.of(context).textSecondary),
-                )),
+                const Expanded(child:SectionHeading(title:'Recuperación')),
                 TextButton.icon(
                   key:const ValueKey('home_open_nutrition_plan'),
                   style: TextButton.styleFrom(
@@ -232,7 +229,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
               HomeSleepCard(now: _observedAt),
             ],
             SizedBox(height: AppUiTokens.of(context).sectionGap),
-            Text('AGUA Y PASOS',style:AppTypography.labelLarge.copyWith(color:AppColors.of(context).textSecondary)),
+            const SectionHeading(title:'Agua y pasos'),
             SizedBox(height:AppUiTokens.of(context).itemGap),
             HomeWellnessLayout(
               hydration: HydrationWidget(
@@ -250,12 +247,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
             ],
             if (recentWorkout != null || recentPR != null) ...[
               SizedBox(height: AppUiTokens.of(context).sectionGap),
-              Text(
-                'NOVEDADES',
-                style: AppTypography.labelLarge.copyWith(
-                  color: AppColors.of(context).textSecondary,
-                ),
-              ),
+              const SectionHeading(title:'Novedades'),
               const SizedBox(height: AppSpacing.xs),
               _RecentGrid(
                 lastWorkout: recentWorkout,
@@ -316,7 +308,7 @@ class _DailyMessageCard extends ConsumerWidget {
         label: canRetry ? 'Reintentar la reflexión de hoy' : null,
         child: PremiumCard(
           key: const ValueKey('home_daily_reflection_status'),
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: AppUiTokens.of(context).compactCardInsets,
           backgroundColor: colors.primaryFaded,
           borderColor: colors.primary.withValues(alpha: 0.20),
           onTap: canRetry ? () {

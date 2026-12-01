@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_rating_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/features/recovery/application/recovery_history.dart';
@@ -365,9 +366,7 @@ class _TrendChip extends StatelessWidget {
 /// persisted only with the recovery record; legacy standalone ratings can
 /// prefill the field but are not written back to the sleep diary.
 Future<void> showRecoveryCheckInSheet(BuildContext context,DateTime date,{RecoveryCheckIn? current}) async {
-  await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
-    isDismissible:false,enableDrag:false,backgroundColor:AppColors.of(context).surfaceHigh,
-    shape:RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(AppUiTokens.of(context).cardRadius+4))),
+  await BottomActionSheet.open<void>(context:context,
     builder:(_)=>_CheckInEditor(date:date,current:current));
 }
 class _CheckInEditor extends ConsumerStatefulWidget {
@@ -380,7 +379,7 @@ class _CheckInEditor extends ConsumerStatefulWidget {
 class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
   late final Object? storage;
   late int? energy,sleep,stress,soreness;
-  late bool pain;
+  bool? pain;
   late Set<String> areas;
   bool busy=false,dirty=false,closing=false;
   String? error;
@@ -391,7 +390,7 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
     final current=widget.current;
     energy=current?.energy;stress=current?.stress;soreness=current?.soreness;
     sleep=current?.sleep??ref.read(sleepDiaryProvider).qualityFor(widget.date);
-    pain=current?.painReported??false;areas={...?current?.fatiguedAreas};
+    pain=current?.painReported;areas={...?current?.fatiguedAreas};
   }
   void change(VoidCallback update){if(!busy)setState((){update();dirty=true;});}
   Future<void> close()async{
@@ -405,12 +404,12 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
     if(mounted&&discard)Navigator.pop(context);
   }
   Future<void> save()async{
-    if(busy||closing||[energy,sleep,stress,soreness].contains(null))return;
+    if(busy||closing||pain==null||[energy,sleep,stress,soreness].contains(null))return;
     setState((){busy=true;error=null;});
     try{
       await ref.read(recoveryProvider.notifier).save(date:widget.date,expectedStorage:storage,
         energy:energy!,sleep:sleep!,stress:stress!,soreness:soreness!,
-        fatiguedAreas:soreness!>=2?areas.toList():const [],painReported:pain);
+        fatiguedAreas:soreness!>=2?areas.toList():const [],painReported:pain!);
       if(mounted)Navigator.pop(context);
     }catch(_){if(mounted)setState((){busy=false;error='No se pudo guardar. Comprueba tu sesión e inténtalo otra vez.';});}
   }
@@ -419,113 +418,36 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
     final ui=AppUiTokens.of(context);
     final completed=[energy,sleep,stress,soreness].whereType<int>().length;
     return PopScope(canPop:!busy&&!dirty,onPopInvokedWithResult:(didPop,_) {if(!didPop)close();},
-      child:BottomActionSheet.adapt(context,child:FractionallySizedBox(heightFactor:.92,child:Column(children:[
-        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:0),child:Row(children:[
-          Expanded(child:Text('Check-in diario',style:AppTypography.headlineLarge)),
-          IconButton(tooltip:'Cerrar check-in',onPressed:busy?null:close,icon:const Icon(Icons.close)),
-        ])),
-        Expanded(child:SingleChildScrollView(key:const ValueKey('recovery_check_in_body'),
-          padding:ui.pageInsets(top:ui.itemGap),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      child:AppSheetFrame(title:'Check-in diario',onClose:busy?null:close,closeTooltip:'Cerrar check-in',
+        scrollKey:const ValueKey('recovery_check_in_body'),
+        content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('¿Cómo te sientes? · ${widget.date.day}/${widget.date.month}',style:AppTypography.bodySmall),
-          SizedBox(height:ui.sectionGap),
-          _RatingRow(icon:Icons.bolt_outlined,label:'Energía',hint:'Muy baja|Excelente',value:energy,onChanged:(v)=>change(()=>energy=v)),
           SizedBox(height:ui.itemGap),
-          _RatingRow(icon:Icons.bedtime_outlined,label:'Calidad del sueño',hint:'Poco reparador|Muy reparador',value:sleep,onChanged:(v)=>change(()=>sleep=v)),
+          AppRatingSelector(icon:Icons.bolt_outlined,label:'Energía',low:'Muy baja',high:'Excelente',value:energy,enabled:!busy,onChanged:(v)=>change(()=>energy=v)),
           SizedBox(height:ui.itemGap),
-          _RatingRow(icon:Icons.psychology_alt_outlined,label:'Estrés',hint:'Bajo|Muy alto',value:stress,onChanged:(v)=>change(()=>stress=v)),
+          AppRatingSelector(icon:Icons.bedtime_outlined,label:'Calidad del sueño',low:'Poco reparador',high:'Muy reparador',value:sleep,enabled:!busy,onChanged:(v)=>change(()=>sleep=v)),
           SizedBox(height:ui.itemGap),
-          _RatingRow(icon:Icons.accessibility_new_outlined,label:'Fatiga muscular',hint:'Mínima|Muy alta',value:soreness,onChanged:(v)=>change(()=>soreness=v)),
+          AppRatingSelector(icon:Icons.psychology_alt_outlined,label:'Estrés',low:'Bajo',high:'Muy alto',reverse:true,value:stress,enabled:!busy,onChanged:(v)=>change(()=>stress=v)),
+          SizedBox(height:ui.itemGap),
+          AppRatingSelector(icon:Icons.accessibility_new_outlined,label:'Fatiga muscular',low:'Mínima',high:'Muy alta',reverse:true,value:soreness,enabled:!busy,onChanged:(v)=>change(()=>soreness=v)),
           if((soreness??0)>=2)ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Zonas fatigadas (opcional)'),
             children:[Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
               for(final area in AdaptiveRecovery.areas)FilterChip(label:Text(area),selected:areas.contains(area),
                 onSelected:busy?null:(v)=>change((){if(v){areas.add(area);}else{areas.remove(area);}})),
             ])]),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('¿Tienes dolor o alguna lesión?'),
-            subtitle:const Text('Distinto de la fatiga habitual.'),value:pain,onChanged:busy?null:(v)=>change(()=>pain=v)),
-          if(pain)const Text('Evita los movimientos que provoquen dolor y busca valoración profesional si es intenso o persistente.'),
           if(error!=null)Text(error!,style:TextStyle(color:AppColors.of(context).error)),
-        ]))),
-        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('$completed de 4 respuestas',textAlign:TextAlign.center,style:AppTypography.bodySmall),
+        ]),
+        footer:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('¿Tienes dolor o alguna lesión?',style:AppTypography.bodyMedium),
+          Wrap(spacing:ui.itemGap,children:[
+            ChoiceChip(label:const Text('No'),selected:pain==false,onSelected:busy?null:(_)=>change(()=>pain=false)),
+            ChoiceChip(label:const Text('Sí'),selected:pain==true,onSelected:busy?null:(_)=>change(()=>pain=true)),
+          ]),
+          if(pain==true)Text('Evita movimientos que provoquen dolor. Busca valoración profesional si es intenso o persistente.',style:AppTypography.bodySmall),
+          if(completed!=4)Text('$completed de 4 respuestas',textAlign:TextAlign.center,style:AppTypography.bodySmall),
           SizedBox(height:ui.itemGap),
-          FilledButton(onPressed:busy||completed!=4?null:save,child:Text(busy?'Guardando…':widget.current==null?'Guardar check-in':'Actualizar check-in')),
-        ])),
-      ]))));
-  }
-}
-class _RatingRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String hint;
-  final int? value;
-  final ValueChanged<int> onChanged;
-
-  const _RatingRow({
-    required this.icon,
-    required this.label,
-    required this.hint,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 20, color: AppColors.of(context).primary),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(child: Text(label, style: AppTypography.headlineSmall)),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          children: List.generate(5, (index) {
-            final rating = index + 1;
-            final selected = rating == value;
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: index == 4 ? 0 : AppSpacing.xs),
-                child: Semantics(button:true,selected:selected,label:'$label $rating de 5',child: InkWell(
-                  key: ValueKey('recovery_rating_${label}_$rating'),
-                  onTap: () => onChanged(rating),
-                  borderRadius: AppRadius.sm_,
-                  child: AnimatedContainer(
-                    duration: AppMotion.fast,
-                    curve: AppMotion.curve,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? AppColors.of(context).primary
-                          : AppColors.of(context).surface,
-                      borderRadius: AppRadius.sm_,
-                      border: Border.all(
-                        color: selected
-                            ? AppColors.of(context).primary
-                            : AppColors.of(context).surfaceBorder,
-                      ),
-                    ),
-                    child: Text(
-                      '$rating',
-                      style: AppTypography.labelLarge.copyWith(
-                        color: selected
-                            ? AppColors.of(context).onPrimary
-                            : AppColors.of(context).textSecondary,
-                      ),
-                    ),
-                  ),
-                )),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height:AppSpacing.xs),
-        Row(children:[Expanded(child:Text(hint.split('|').first,style:AppTypography.bodySmall)),
-          Expanded(child:Text(hint.split('|').last,textAlign:TextAlign.end,style:AppTypography.bodySmall))]),
-      ],
-    );
+          FilledButton(onPressed:busy||completed!=4||pain==null?null:save,child:Text(busy?'Guardando…':widget.current==null?'Guardar check-in':'Actualizar check-in')),
+        ]),
+      ));
   }
 }

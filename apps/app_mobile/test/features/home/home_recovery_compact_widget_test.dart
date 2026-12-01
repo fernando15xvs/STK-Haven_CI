@@ -188,6 +188,8 @@ void main() {
       expect(question.hitTestable(),findsOneWidget);
     }
     expect(find.text('Guardar check-in').hitTestable(), findsOneWidget);
+    expect(find.text('¿Tienes dolor o alguna lesión?').hitTestable(),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar check-in')).onPressed,isNull);
     expect(find.text('Sueño'),findsNothing);
     expect(find.byTooltip('Cerrar check-in'),findsOneWidget);
     final rating=find.byKey(const ValueKey('recovery_rating_Calidad del sueño_4'));

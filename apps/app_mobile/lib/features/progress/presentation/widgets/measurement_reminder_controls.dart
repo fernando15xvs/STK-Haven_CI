@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/services/measurement_reminder_service.dart';
 import 'package:flutter/material.dart';
@@ -119,7 +120,7 @@ class _MeasurementReminderControlsState
                 hour: settings.hour, minute: settings.minute,
               ).format(context)),
               onTap: _saving ? null : () async {
-                final time = await showTimePicker(
+                final time = await AppTimePicker.show(
                   context: context,
                   initialTime: TimeOfDay(
                     hour: settings.hour, minute: settings.minute),

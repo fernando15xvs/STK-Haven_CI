@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/domain/models/appearance_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +42,7 @@ void main() {
             StatefulBuilder(builder:(context,setState)=>AppSectionSelector(
               labels:const ['Hábitos','Lectura','Enfoque'],selected:selected,
               onChanged:(value)=>setState(()=>selected=value))),
-            PopupMenuButton<String>(itemBuilder:(_)=>const [
+            AppContextMenu<String>(itemBuilder:(_)=>const [
               PopupMenuItem(value:'discard',child:AppMenuLabel(icon:Icons.delete_outline,
                 label:'Descartar entrenamiento',destructive:true)),
             ]),

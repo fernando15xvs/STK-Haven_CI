@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -566,7 +567,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           icon: const Icon(Icons.cake_outlined),
           onPressed: () async {
             final today = DateTime.now();
-            final picked = await showDatePicker(
+            final picked = await AppDatePicker.show(
               context: context,
               helpText: 'Selecciona tu fecha de nacimiento real',
               initialDate: dob ?? DateTime(
@@ -906,7 +907,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 ' · ${age ?? '?'} años'),
           onPressed: !_demographicConsent?null:() async {
             final now = DateTime.now();
-            final picked = await showDatePicker(
+            final picked = await AppDatePicker.show(
               context: context,
               initialDate: dob ?? DateTime(now.year - 18, now.month, now.day),
               firstDate: DateTime(1900),

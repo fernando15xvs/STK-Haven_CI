@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import '../widgets/progress_timeline.dart';
@@ -219,7 +220,7 @@ class _MeasurementProgressPanelState
                     onPressed: _saving
                         ? null
                         : () async {
-                            final time = await showTimePicker(
+                            final time = await AppTimePicker.show(
                               context: context,
                               initialTime: TimeOfDay(
                                 hour: settings.hour,

@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:uuid/uuid.dart';
 import 'package:core/features/nutrition/application/nutrition_food_diary.dart';
@@ -1179,7 +1182,7 @@ abstract class _NutritionPageStateBase
     final selectedDay=onDay??_diaryDay;
     final day=DateTime(selectedDay.year,selectedDay.month,selectedDay.day);
     final currentDay=day==DateTime(now.year,now.month,now.day);
-    final time=await showTimePicker(context:context,initialTime:currentDay?TimeOfDay.fromDateTime(now):const TimeOfDay(hour:12,minute:0));
+    final time=await AppTimePicker.show(context:context,initialTime:currentDay?TimeOfDay.fromDateTime(now):const TimeOfDay(hour:12,minute:0));
     if(time==null||!mounted)return null;
     final selected=DateTime(day.year,day.month,day.day,time.hour,time.minute);
     if(selected.isAfter(DateTime.now())){
@@ -1195,7 +1198,7 @@ abstract class _NutritionPageStateBase
     if(original==null||!_sameMutationSession(token)||
         (entry.estimate.numericNutritionAvailable&&!_hasAdultNumericAccess))return;
     final now=DateTime.now();
-    final date=await showDatePicker(context:context,initialDate:original.toLocal(),firstDate:DateTime(2000),lastDate:now);
+    final date=await AppDatePicker.show(context:context,initialDate:original.toLocal(),firstDate:DateTime(2000),lastDate:now);
     if(!mounted||date==null||!_sameMutationSession(token))return;
     final consumed=await _chooseMealDate(onDay:date);
     if(!mounted||consumed==null||!_sameMutationSession(token))return;

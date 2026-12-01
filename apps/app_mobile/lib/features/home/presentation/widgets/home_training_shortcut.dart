@@ -32,7 +32,7 @@ class HomeTrainingShortcut extends StatelessWidget {
         onTap: onContinue,
         borderRadius: AppRadius.md_,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          padding: EdgeInsets.symmetric(vertical: AppUiTokens.of(context).compactPadding, horizontal: AppSpacing.xs),
           child: Row(
             children: [
               Icon(

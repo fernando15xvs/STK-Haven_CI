@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:core/domain/models/habit_task.dart';
 import 'package:core/features/habits/application/habit_schedule_service.dart';
 import 'package:core/features/habits/application/habit_integrity_policy.dart';
@@ -36,15 +37,15 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
     final colors=AppColors.of(context);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
-        Expanded(child:Text('MIS HÁBITOS',style:AppTypography.labelLarge.copyWith(color:colors.textSecondary))),
+        const Expanded(child:SectionHeading(title:'Mis hábitos')),
         if(rows.isNotEmpty)Text('$count/${rows.length}',style:AppTypography.labelMedium.copyWith(color:colors.primary)),
         IconButton(tooltip:'Gestionar hábitos',onPressed:_open,
           icon:Icon(Icons.chevron_right,color:colors.primary)),
       ]),
-      const SizedBox(height:AppSpacing.xs),
+      SizedBox(height:AppUiTokens.of(context).itemGap),
       PremiumCard(key:const ValueKey('home_habits_card'),
         padding:EdgeInsets.symmetric(horizontal:AppUiTokens.of(context).cardPadding,
-          vertical:AppSpacing.xxs),
+          vertical:AppUiTokens.of(context).itemGap/3),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           if(rows.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:12),
             child:Text('Sin hábitos previstos para hoy. Puedes crear los tuyos.')),

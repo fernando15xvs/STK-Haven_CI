@@ -13,16 +13,11 @@ class AppMenuLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final color = !enabled ? colors.textDisabled : destructive ? colors.error : colors.textPrimary;
-    return SizedBox(
-      width: 208,
-      child: Row(children: [
+    return Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 20, color: !enabled ? colors.textDisabled :
           destructive ? colors.error : active ? colors.primary : colors.textSecondary),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text(label, semanticsLabel: label, maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: AppTypography.bodyMedium.copyWith(color: color))),
-      ]),
-    );
+        SizedBox(width: AppUiTokens.of(context).itemGap),
+        Flexible(child: Text(label, semanticsLabel: label, style: AppTypography.bodyMedium.copyWith(color: color))),
+      ]);
   }
 }

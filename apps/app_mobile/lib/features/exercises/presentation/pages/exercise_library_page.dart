@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
@@ -375,7 +376,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                   '${filtered.length} ejercicios',
                   style: AppTypography.labelMedium.copyWith(color: colors.textSecondary),
                 )),
-                PopupMenuButton<ExerciseLibrarySort>(
+                AppContextMenu<ExerciseLibrarySort>(
                   key: const Key('library_sort'),
                   tooltip: 'Ordenar: ${_sortLabel(_sort)}',
                   initialValue: _sort,

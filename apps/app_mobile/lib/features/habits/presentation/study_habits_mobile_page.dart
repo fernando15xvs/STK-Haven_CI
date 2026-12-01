@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
@@ -168,7 +170,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
             DropdownMenuItem(value:'flex',child:Text('Objetivo semanal flexible')),DropdownMenuItem(value:'once',child:Text('Una sola vez')),
           ],onChanged:(v)=>change(()=>mode=v??mode)),
           if(mode=='once')TextButton.icon(icon:const Icon(Icons.calendar_today),label:Text('${onceDate.day}/${onceDate.month}/${onceDate.year}'),onPressed:()async{
-            final now=DateTime.now();final selected=await showDatePicker(context:ctx,initialDate:onceDate.isBefore(now)?now:onceDate,firstDate:DateTime(now.year,now.month,now.day),lastDate:DateTime(now.year+2));
+            final now=DateTime.now();final selected=await AppDatePicker.show(context:ctx,initialDate:onceDate.isBefore(now)?now:onceDate,firstDate:DateTime(now.year,now.month,now.day),lastDate:DateTime(now.year+2));
             if(selected!=null)change(()=>onceDate=selected);
           }),
           if(mode=='weekly')Wrap(spacing:6,children:[for(final (i,label) in ['L','M','X','J','V','S','D'].indexed)
@@ -209,7 +211,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       if(mode==null||!mounted)return;
       if(mode=='off'){await notifier.setReminder(taskId:task.id,enabled:false);return;}
     }
-    final time=await showTimePicker(context:context,initialTime:task.scheduledAt==null?const TimeOfDay(hour:20,minute:30):TimeOfDay.fromDateTime(task.scheduledAt!.toLocal()));
+    final time=await AppTimePicker.show(context:context,initialTime:task.scheduledAt==null?const TimeOfDay(hour:20,minute:30):TimeOfDay.fromDateTime(task.scheduledAt!.toLocal()));
     if(time==null||!mounted)return;
     final now=DateTime.now();
     final start=task.scheduledAt?.toLocal()??now;
@@ -225,7 +227,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       if(action=='resume'){await notifier.updateTask(HabitIntegrityPolicy.resume(task,DateTime.now()));}
       if(action=='pause'){
         final now=DateTime.now();
-        final until=await showDatePicker(context:context,initialDate:DateTime(now.year,now.month,now.day+1),
+        final until=await AppDatePicker.show(context:context,initialDate:DateTime(now.year,now.month,now.day+1),
           firstDate:DateTime(now.year,now.month,now.day+1),lastDate:DateTime(now.year+1,now.month,now.day),
           helpText:'Fecha para reanudar');
         if(until!=null&&mounted)await notifier.updateTask(HabitIntegrityPolicy.pause(task,now,until));
@@ -313,7 +315,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
       title:Text(task.title),subtitle:Text(subtitle),
       onTap:pending?()=>_run(task):null,
       trailing:task.source==HabitTaskSource.coach?IconButton(tooltip:'Abrir Coach',icon:const Icon(Icons.chevron_right),onPressed:()=>_route(const CoachHubPage())):
-        PopupMenuButton<String>(onSelected:(v)=>_taskMenu(task,v),itemBuilder:(_)=>[
+        AppContextMenu<String>(onSelected:(v)=>_taskMenu(task,v),itemBuilder:(_)=>[
           const PopupMenuItem(value:'edit',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Editar')),
           const PopupMenuItem(value:'reminder',child:AppMenuLabel(icon:Icons.notifications_none,label:'Recordatorio')),
           if(pending)const PopupMenuItem(value:'skip',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:'Omitir hoy')),
@@ -389,7 +391,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
     ListTile(contentPadding:EdgeInsets.zero,leading:SizedBox(width:48,height:64,child:FutureBuilder<Uint8List?>(future:_cover(doc),builder:(ctx,snapshot)=>snapshot.data==null?
       Icon(doc.physical?Icons.menu_book_outlined:Icons.picture_as_pdf_outlined,size:32,color:Theme.of(ctx).colorScheme.primary):Image.memory(snapshot.data!,fit:BoxFit.contain))),
       title:Text(doc.title,maxLines:2,overflow:TextOverflow.ellipsis,semanticsLabel:doc.title,style:AppTypography.bodyLarge),subtitle:Text([if(doc.author.isNotEmpty)doc.author,doc.finished?'Terminado':doc.totalPages==0?'Sin abrir':'Página ${doc.currentPage} de ${doc.totalPages}'].join(' · ')),
-      onTap:()=>_openBook(doc),trailing:PopupMenuButton<String>(onSelected:(v)=>_bookMenu(doc,v),itemBuilder:(_)=>[
+      onTap:()=>_openBook(doc),trailing:AppContextMenu<String>(onSelected:(v)=>_bookMenu(doc,v),itemBuilder:(_)=>[
         const PopupMenuItem(value:'edit',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Editar y objetivo')),
         PopupMenuItem(value:'favorite',child:AppMenuLabel(icon:Icons.favorite_border,label:doc.favorite?'Quitar favorito':'Añadir a favoritos')),
         PopupMenuItem(value:'finish',child:AppMenuLabel(icon:Icons.check_circle_outline,label:doc.finished?'Volver a lectura':'Marcar terminado')),
@@ -412,7 +414,7 @@ class _StudyHabitsMobilePageState extends ConsumerState<StudyHabitsMobilePage> w
         Expanded(child:Column(children:[Text('${seconds~/60} min',style:Theme.of(context).textTheme.titleLarge),const Text('Lectura · 7 días')])),
         Expanded(child:Column(children:[Text('${_documents.where((d)=>d.finished).length}',style:Theme.of(context).textTheme.titleLarge),const Text('Terminados')])),
       ])),_gap(),
-      _heading('Mi biblioteca',action:PopupMenuButton<String>(tooltip:'Añadir libro',icon:const Icon(Icons.add_circle_outline),
+      _heading('Mi biblioteca',action:AppContextMenu<String>(tooltip:'Añadir libro',icon:const Icon(Icons.add_circle_outline),
         onSelected:(v){if(v=='pdf'){unawaited(_import());}else{unawaited(_editBook());}},
         itemBuilder:(_)=>const [PopupMenuItem(value:'pdf',child:AppMenuLabel(icon:Icons.picture_as_pdf_outlined,label:'Importar PDF')),PopupMenuItem(value:'physical',child:AppMenuLabel(icon:Icons.menu_book_outlined,label:'Libro físico'))])),
       AppSearchField(controller:_search,hint:'Buscar título o autor',onChanged:(_)=>setState((){})),

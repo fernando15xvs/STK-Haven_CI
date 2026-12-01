@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'hydration_record_action.dart';
 import 'package:core/core/services/hydration_reminder_service.dart';
@@ -219,14 +220,14 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
                   onPressed: _addingWater ? null : () => _addWater(preferences.bottleMl),
                   child: Text('+${preferences.bottleMl} ml'),
                 ),
-                PopupMenuButton<int>(
+                AppContextMenu<int>(
                   tooltip: 'Más cantidades y acciones de agua',
                   icon: Icon(Icons.more_horiz, color: colors.textSecondary),
                   enabled: !_addingWater,
                   onSelected: (value){if(value==0){if(hydration.canUndoLast)_undo(hydration.dateString,hydration.lastRegistrationId!,hydration.lastRegistrationMl,hydration.lastRegistrationDuringWorkout);}else{_addWater(value);}},
                   itemBuilder: (_) => [
-                    for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'Añadir $amount ml')),
-                    if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer último registro')),
+                    for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'+$amount ml')),
+                    if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer registro')),
                   ],
                 ),
               ],

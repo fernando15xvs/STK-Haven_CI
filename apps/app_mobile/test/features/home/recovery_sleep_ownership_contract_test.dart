@@ -14,7 +14,7 @@ void main(){
     expect(quick,isNot(contains('Calidad percibida')));
     expect(quick,isNot(contains('saveQuality(')));
     expect(quick,contains('saveNight(date,value,expectedStorage:storage)'));
-    expect(quick,contains('BottomActionSheet.adapt('));
+    expect(quick,contains('AppSheetFrame('));
     expect(sleep,contains('class SleepSettingsPage'));
     expect(sleep,contains('class SleepHistoryPage'));
     expect(sleep,contains('SleepHistorySnapshot.from('));

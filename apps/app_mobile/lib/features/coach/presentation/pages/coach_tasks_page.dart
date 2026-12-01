@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
@@ -400,7 +401,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                     label: 'Inicio',
                     value: startsOn,
                     onTap: () async {
-                      final selected = await showDatePicker(
+                      final selected = await AppDatePicker.show(
                         context: context,
                         firstDate:
                             DateTime.now().subtract(const Duration(days: 1)),
@@ -418,7 +419,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                       label: 'Fecha límite',
                       value: dueAt,
                       onTap: () async {
-                        final selected = await showDatePicker(
+                        final selected = await AppDatePicker.show(
                           context: context,
                           firstDate: startsOn,
                           lastDate:
@@ -442,7 +443,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                       label: 'Fin opcional',
                       value: endsOn,
                       onTap: () async {
-                        final selected = await showDatePicker(
+                        final selected = await AppDatePicker.show(
                           context: context,
                           firstDate: startsOn,
                           lastDate:

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
 import 'package:core/features/recovery/application/recovery_history_range.dart';
@@ -22,9 +23,7 @@ Future<void> showSleepHistoryPage(BuildContext context) =>
   Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>const SleepHistoryPage()));
 
 Future<bool?> _showDurationSheet(BuildContext context,DateTime date,{bool allowManage=false,bool goal=false}) =>
-  showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,
-    isDismissible:false,enableDrag:false,backgroundColor:AppColors.of(context).surfaceHigh,
-    shape:RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(AppUiTokens.of(context).cardRadius+4))),
+  BottomActionSheet.open<bool>(context:context,
     builder:(_)=>_DurationEditor(date:date,allowManage:allowManage,goal:goal));
 
 String _duration(int minutes) => '${minutes ~/ 60} h ${minutes % 60} min';
@@ -93,14 +92,22 @@ class _DurationEditorState extends ConsumerState<_DurationEditor>{
   @override
   void dispose(){hours.dispose();minutes.dispose();for(final n in nodes){n.dispose();}super.dispose();}
   int? get total{
-    final h=int.tryParse(hours.text),m=int.tryParse(minutes.text);
+    if(hours.text.isEmpty && minutes.text.isEmpty)return null;
+    final h=hours.text.isEmpty?0:int.tryParse(hours.text);
+    final m=minutes.text.isEmpty?0:int.tryParse(minutes.text);
     if(h==null||m==null||h<0||h>24||m<0||m>59||h*60+m>1440)return null;
     if(widget.goal&&h*60+m==0)return null;
     return h*60+m;
   }
   void step(int delta){
     if(busy)return;
-    final old=total??0;
+    final h = hours.text.isEmpty ? 0 : int.tryParse(hours.text);
+    final m = minutes.text.isEmpty ? 0 : int.tryParse(minutes.text);
+    if (h == null || m == null || h < 0 || h > 24 || m < 0 || m > 59 || h * 60 + m > 1440) {
+      setState(() => error = 'Corrige la duración antes de ajustarla.');
+      return;
+    }
+    final old = h * 60 + m;
     final value=(old+delta).clamp(0,1440).toInt();
     setState((){hours.text='${value~/60}';minutes.text='${value%60}';dirty=true;error=null;});
   }
@@ -125,7 +132,7 @@ class _DurationEditorState extends ConsumerState<_DurationEditor>{
     if(!mounted)return;
     if(!allowed){closing=false;return;}
     final now=DateTime.now();
-    final chosen=await showDatePicker(context:context,initialDate:date,
+    final chosen=await AppDatePicker.show(context:context,initialDate:date,
       firstDate:date.isBefore(DateTime(2000))?date:DateTime(2000),lastDate:DateTime(now.year,now.month,now.day));
     closing=false;
     if(mounted&&chosen!=null)setState((){date=chosen;dirty=false;error=null;_load();});
@@ -147,12 +154,12 @@ class _DurationEditorState extends ConsumerState<_DurationEditor>{
       Text(label,style:AppTypography.bodySmall),
       Row(children:[
         IconButton(tooltip:'Restar $label',onPressed:busy?null:()=>step(-delta),icon:const Icon(Icons.remove_circle_outline)),
-        Expanded(child:TextField(controller:controller,focusNode:nodes[index],enabled:!busy,
+        Expanded(child:Semantics(label:label,child:TextField(controller:controller,focusNode:nodes[index],enabled:!busy,
           keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],
           textInputAction:index==0?TextInputAction.next:TextInputAction.done,textAlign:TextAlign.center,
-          decoration:InputDecoration(isDense:true,hintText:'—',labelText:label),
+          decoration:const InputDecoration(isDense:true,hintText:'—',contentPadding:EdgeInsets.symmetric(horizontal:4,vertical:12)),
           onChanged:(_)=>setState((){dirty=true;error=null;}),
-          onSubmitted:(_)=>KeyboardFieldNavigation.next(nodes[index],nodes))),
+          onSubmitted:(_)=>KeyboardFieldNavigation.next(nodes[index],nodes)))),
         IconButton(tooltip:'Añadir $label',onPressed:busy?null:()=>step(delta),icon:const Icon(Icons.add_circle_outline)),
       ]),
     ]);
@@ -163,41 +170,53 @@ class _DurationEditorState extends ConsumerState<_DurationEditor>{
     final diary=ref.watch(sleepDiaryProvider);
     final value=total,goal=diary.goalMinutes;
     return PopScope(canPop:!dirty&&!busy,onPopInvokedWithResult:(popped,_){if(!popped)close();},
-      child:BottomActionSheet.adapt(context,child:FractionallySizedBox(heightFactor:.92,child:Column(children:[
-        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:0),child:Row(children:[
-          Expanded(child:Text(widget.goal?'Meta personal':'Sueño y descanso',style:AppTypography.headlineLarge)),
-          IconButton(tooltip:'Cerrar',onPressed:busy?null:close,icon:const Icon(Icons.close)),
-        ])),
-        Expanded(child:ListView(keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-          padding:ui.pageInsets(top:ui.itemGap),children:[
-          Text(widget.goal?'Duración de referencia por noche':'Fecha de despertar · ${DateFormat('dd/MM/yyyy').format(date)}',style:AppTypography.bodySmall),
-          SizedBox(height:ui.itemGap),
-          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(value==null?'Sin duración':_duration(value),textAlign:TextAlign.center,style:AppTypography.headlineLarge),
-            SizedBox(height:ui.itemGap),
-            KeyboardFieldGroup(fields:nodes,child:LayoutBuilder(builder:(context,constraints){
-              final h=field('Horas',hours,0,60),m=field('Minutos',minutes,1,5);
-              return constraints.maxWidth>=340&&MediaQuery.textScalerOf(context).scale(14)<24
-                ? Row(children:[Expanded(child:h),SizedBox(width:ui.itemGap),Expanded(child:m)])
-                : Column(children:[h,SizedBox(height:ui.itemGap),m]);
-            })),
-            if(!widget.goal&&goal!=null)...[
-              const Divider(),Text('Meta personal · ${_duration(goal)}',style:AppTypography.bodySmall),
-              if(value!=null)LinearProgressIndicator(value:(value/goal).clamp(0.0,1.0).toDouble(),semanticsLabel:'Duración frente a la meta'),
-            ],
-          ])),
+      child:AppSheetFrame(
+        title: widget.goal ? 'Meta personal' : 'Sueño y descanso',
+        onClose: busy ? null : close,
+        content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (!widget.goal)
+            ListTile(contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.calendar_today_outlined,color:AppColors.of(context).primary),
+              title: Text(MaterialLocalizations.of(context).formatFullDate(date)),
+              subtitle: const Text('Fecha de despertar'),
+              trailing: const Icon(Icons.chevron_right), onTap: busy ? null : selectDate)
+          else
+            Text('Duración de referencia por noche',style:AppTypography.bodySmall),
+          SizedBox(height: ui.itemGap),
+          PremiumCard(backgroundColor: AppColors.of(context).primaryFaded,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,children:[
+              Text('Duración del sueño',textAlign:TextAlign.center,style:AppTypography.bodySmall),
+              Text(value==null?'Sin duración':_duration(value),textAlign:TextAlign.center,
+                style:AppTypography.headlineLarge.copyWith(color:AppColors.of(context).primary)),
+              SizedBox(height:ui.itemGap),
+              KeyboardFieldGroup(fields:nodes,child:LayoutBuilder(builder:(context,constraints){
+                final h=field('Horas',hours,0,60),m=field('Minutos',minutes,1,5);
+                return constraints.maxWidth>=304&&MediaQuery.textScalerOf(context).scale(14)<=16.8
+                  ? Row(children:[Expanded(child:h),SizedBox(width:ui.itemGap),Expanded(child:m)])
+                  : Column(children:[h,SizedBox(height:ui.itemGap),m]);
+              })),
+              if(!widget.goal&&goal!=null)...[
+                SizedBox(height:ui.itemGap),
+                Text('Meta personal · ${_duration(goal)}',style:AppTypography.bodySmall),
+                SizedBox(height:ui.itemGap),
+                LinearProgressIndicator(value:value==null?0:(value/goal).clamp(0.0,1.0).toDouble(),
+                  semanticsLabel:value==null?'Sin registro de duración':'Duración frente a la meta'),
+              ],
+            ])),
           if(!widget.goal&&widget.allowManage)...[
             SizedBox(height:ui.itemGap),
-            ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:const Text('Cambiar fecha del registro'),trailing:const Icon(Icons.chevron_right),onTap:busy?null:selectDate),
-            ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.settings_outlined),title:const Text('Gestionar sueño'),subtitle:const Text('Historial y ajustes'),trailing:const Icon(Icons.chevron_right),onTap:busy?null:()=>close(manage:true)),
+            ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.history,color:AppColors.of(context).primary),
+              title:const Text('Gestionar sueño'),subtitle:const Text('Historial y ajustes'),
+              trailing:const Icon(Icons.chevron_right),onTap:busy?null:()=>close(manage:true)),
           ],
-          if(value==null)const Text('Indica horas y minutos válidos. Puedes registrar cero si realmente no dormiste.'),
           if(error!=null)Text(error!,style:TextStyle(color:AppColors.of(context).error)),
-        ])),
-        KeyboardFieldNavigation(fields:nodes,androidFallback:true),
-        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),child:SizedBox(width:double.infinity,
-          child:FilledButton(onPressed:busy||value==null?null:save,child:Text(busy?'Guardando…':widget.goal?'Guardar meta':'Guardar registro')))),
-      ]))));
+        ]),
+        footer: Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          KeyboardFieldNavigation(fields:nodes,androidFallback:true),
+          FilledButton(onPressed:busy||value==null?null:save,
+            child:Text(busy?'Guardando…':widget.goal?'Guardar meta':'Guardar registro')),
+        ]),
+      ));
   }
 }
 

@@ -27,9 +27,9 @@ void main() {
     final greeting = source.indexOf('_GreetingHeader(now: _observedAt)');
     final message = source.indexOf('const _DailyMessageCard(),');
     final activeAccess = source.indexOf('if (activeWorkout.isActive) ...[');
-    final recoveryHeading = source.indexOf("'RECUPERACIÓN'");
+    final recoveryHeading = source.indexOf("SectionHeading(title:'Recuperación')");
     final recovery = source.indexOf('RecoveryCheckInCard(');
-    final activityHeading = source.indexOf("'AGUA Y PASOS'");
+    final activityHeading = source.indexOf("SectionHeading(title:'Agua y pasos')");
     final activityCards = source.indexOf('HomeWellnessLayout(');
     final habits = source.indexOf('HomeHabitsCard(now: _observedAt)');
     final sleep = source.indexOf('HomeSleepCard(now: _observedAt)');

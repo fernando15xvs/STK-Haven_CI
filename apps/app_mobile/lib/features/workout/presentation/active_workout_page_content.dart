@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
 import 'package:gym_tracker/features/home/presentation/widgets/hydration_record_action.dart';
@@ -585,7 +586,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                   : () => _toggleFocus(session),
               tooltip: _focusMode ? 'Ver todos los ejercicios' : 'Modo enfoque',
             ),
-            PopupMenuButton<String>(
+            AppContextMenu<String>(
               tooltip: 'Opciones del entrenamiento',
               icon: Icon(
                 Icons.more_vert,
@@ -1305,7 +1306,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       ),
                       // Secondary actions are contextual; keep set entry as
                       // the primary content, including at 320 dp and 200% text.
-                      PopupMenuButton<String>(
+                      AppContextMenu<String>(
                         key: ValueKey('workout_exercise_options_${widget.exIndex}'),
                         tooltip: 'Opciones del ejercicio',
                         icon: Icon(
@@ -1545,7 +1546,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     );
                   }),
                   const SizedBox(height: 6),
-                  PopupMenuButton<WorkoutSetType>(
+                  AppContextMenu<WorkoutSetType>(
                     onSelected: (type) => ref
                         .read(activeWorkoutProvider.notifier)
                         .addSet(widget.exIndex, setType: type),
@@ -1891,7 +1892,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
         .removeSet(widget.exIndex, widget.setIndex);
   }
 
-  Widget _outcomeMenu(bool done) => PopupMenuButton<String>(
+  Widget _outcomeMenu(bool done) => AppContextMenu<String>(
                         key: ValueKey('set_outcome_${widget.exIndex}_${widget.setIndex}'),
                         tooltip: 'Acciones de la serie',
                         icon: Icon(Icons.more_horiz,

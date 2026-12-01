@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,7 +158,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<int?> _pick(int value) async {
-    final time = await showTimePicker(
+    final time = await AppTimePicker.show(
       context: context,
       initialTime: TimeOfDay(hour: value ~/ 60, minute: value % 60),
     );

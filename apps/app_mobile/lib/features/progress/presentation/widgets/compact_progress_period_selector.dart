@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
@@ -14,7 +15,7 @@ class CompactProgressPeriodSelector extends ConsumerWidget {
     final selected = ref.watch(timeFilterProvider);
     final colors = AppColors.of(context);
     final tokens = AppUiTokens.of(context);
-    return PopupMenuButton<TimeFilter>(
+    return AppContextMenu<TimeFilter>(
       key: const ValueKey('progress_shared_period'),
       tooltip: 'Seleccionar período de análisis',
       initialValue: selected,

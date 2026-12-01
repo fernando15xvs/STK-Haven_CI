@@ -21,7 +21,7 @@ void main() {
     expect(shortcut, contains("ValueKey('home_continue_workout')"));
     expect(source, isNot(contains("ValueKey('home_open_train')")));
     expect(source, isNot(contains('widget.onOpenTrain')));
-    expect(source, contains("'RECUPERACIÓN'"));
+    expect(source, contains("SectionHeading(title:'Recuperación')"));
     expect(source, isNot(contains('_TodayRoutineCard(')));
     expect(source, isNot(contains('_ActiveWorkoutHero(')));
     expect(source, isNot(contains('SIGUIENTE SESIÓN')));
@@ -67,7 +67,7 @@ void main() {
     // through the original provider, not a new duplicate data store.
     expect(card, contains('showRecoveryHistorySheet('));
     expect(card, contains('recoveryProvider.notifier'));
-    expect(card, contains('await showModalBottomSheet<void>('));
+    expect(card, contains('await BottomActionSheet.open<void>('));
     expect(card, contains("'TENDENCIA RECIENTE'"));
     expect(card, contains("'Energía'"));
     expect(card, contains("'Sueño'"));
@@ -87,7 +87,7 @@ void main() {
     expect(s, contains('homePreferences?.habitsEnabled == true'));
     expect(s, isNot(contains('            120,')));
     expect(s, contains("label:const Text('Bienestar')"));
-    expect(s, contains("'AGUA Y PASOS'"));
+    expect(s, contains("SectionHeading(title:'Agua y pasos')"));
     expect(recovery.readAsStringSync(),contains('compact || history.isEmpty'));
   });
 }

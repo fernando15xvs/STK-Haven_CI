@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:async';
 
@@ -85,7 +86,7 @@ class _StkMobilePrivacyPageState extends ConsumerState<StkMobilePrivacyPage> {
     // An existing user must be able to correct their declared birth date.
     // Never overwrite the existing profile before explicit acceptance.
     final today = DateTime.now();
-    final dob = await showDatePicker(
+    final dob = await AppDatePicker.show(
       context: context,
       helpText: 'Confirma tu fecha de nacimiento real',
       initialDate: storedDate ?? DateTime(

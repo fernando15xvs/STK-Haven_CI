@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'dart:async';
@@ -257,7 +258,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       child: AppMenuLabel(icon: icon, label: label, destructive: destructive),
     );
 
-    return PopupMenuButton<String>(
+    return AppContextMenu<String>(
       style: IconButton.styleFrom(
         minimumSize: const Size(48, 48),
         fixedSize: const Size(48, 48),
@@ -280,7 +281,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       itemBuilder: (_) => [
         item('edit', completed ? 'Editar rutina' : 'Editar', Icons.edit_outlined),
         item('notes', completed ? 'Nota de rutina' : 'Nota', Icons.sticky_note_2_outlined),
-        if (completed) item('independent', 'Entrenar de forma independiente', Icons.play_circle_outline),
+        if (completed) item('independent', 'Entrenar independiente', Icons.play_circle_outline),
         item('duplicate', 'Duplicar', Icons.copy_outlined),
         const PopupMenuDivider(height: 1),
         item('delete', 'Eliminar', Icons.delete_outline, destructive: true),

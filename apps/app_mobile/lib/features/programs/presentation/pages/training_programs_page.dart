@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -1038,7 +1039,7 @@ class _ProgramCard extends StatelessWidget {
           Text(_friendlyProgramName(program.name),style:AppTypography.headlineMedium),
           Text(status,style:AppTypography.bodySmall.copyWith(color:program.isActive?colors.primary:colors.textSecondary)),
         ])),
-        PopupMenuButton<String>(tooltip:'Opciones de ${program.name}',
+        AppContextMenu<String>(tooltip:'Opciones de ${program.name}',
           onSelected:(value){
             if(value=='activate')onActivate();
             if(value=='edit')onEdit();

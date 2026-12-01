@@ -11,6 +11,15 @@ class BottomActionSheet {
         child: child,
       );
 
+  /// Route geometry shared by stateful editors and simple sheets.
+  static Future<T?> open<T>({required BuildContext context, required WidgetBuilder builder}) =>
+      showModalBottomSheet<T>(context: context, useSafeArea: true, isScrollControlled: true,
+        isDismissible: false, enableDrag: false, showDragHandle: false,
+        backgroundColor: AppColors.of(context).surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
+        builder: builder);
+
   static Future<T?> show<T>({
     required BuildContext context,
     required String title,
@@ -20,25 +29,13 @@ class BottomActionSheet {
     Widget? footer,
     Future<bool> Function()? confirmClose,
   }) {
-    return showModalBottomSheet<T>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: false,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: AppColors.of(context).surfaceHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppUiTokens.of(context).cardRadius + 4),
-        ),
-      ),
+    return open<T>(context: context,
       builder: (ctx) {
         final ui = AppUiTokens.of(ctx);
-        return adapt(ctx,child:_SheetFrame<T>(
+        return _SheetFrame<T>(
           title:title,children:contentBuilder==null?children:[Builder(builder:contentBuilder)],footer:footerBuilder==null?footer:Builder(builder:footerBuilder),confirmClose:confirmClose,
           padding:ui.pageInsets(top:0,bottom:ui.cardPadding),
-        ));
+        );
       },
     );
   }
@@ -72,25 +69,64 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final ui=AppUiTokens.of(context);
     return PopScope<T>(
       canPop:widget.confirmClose==null,
       onPopInvokedWithResult:(didPop,_) {if(!didPop)_close();},
-      child:SafeArea(top:false,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),
-          child:Row(children:[
-            Expanded(child:Semantics(header:true,child:Text(widget.title,style:Theme.of(context).textTheme.titleLarge))),
-            IconButton(tooltip:'Cerrar',onPressed:_close,icon:const Icon(Icons.close)),
-          ])),
-        Flexible(child:SingleChildScrollView(
-          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-          padding:widget.padding,
-          child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:widget.children),
-        )),
-        if(widget.footer!=null)
-          Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.cardPadding),
-            child:SizedBox(width:double.infinity,child:widget.footer!)),
-      ])),
+      child: AppSheetFrame(title: widget.title, onClose: _close,
+        content: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+        footer: widget.footer, padding: widget.padding),
     );
+  }
+}
+
+/// Content-sized sheet with a pinned footer and a scrollable body at small
+/// heights. Controllers and route guards belong to the editor.
+class AppSheetFrame extends StatelessWidget {
+  const AppSheetFrame({super.key, required this.title, required this.content,
+    required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar'});
+  final String title;
+  final Widget content;
+  final VoidCallback? onClose;
+  final Widget? footer;
+  final EdgeInsets? padding;
+  final Key? scrollKey;
+  final String closeTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = AppUiTokens.of(context);
+    final header = Padding(padding: ui.pageInsets(top: ui.itemGap, bottom: ui.itemGap),
+      child: Row(children: [
+        Expanded(child: Semantics(header: true, child: Text(title,
+          style: Theme.of(context).textTheme.titleLarge))),
+        IconButton(tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
+      ]));
+    final body = Padding(padding: padding ?? ui.pageInsets(top: 0, bottom: ui.itemGap),
+      child: content);
+    final bottom = footer == null ? null : Padding(
+      padding: ui.pageInsets(top: ui.itemGap, bottom: ui.itemGap),
+      child: SizedBox(width: double.infinity, child: footer!));
+    return BottomActionSheet.adapt(context, child: SafeArea(top: false,
+      child: LayoutBuilder(builder: (context, limits) {
+        final enlarged = MediaQuery.textScalerOf(context).scale(14) > 21;
+        if (limits.maxHeight < (enlarged ? 440 : 300)) {
+          // Landscape, a tall keyboard, or accessibility text: avoid a fixed
+          // header/footer consuming the entire usable viewport.
+          return SingleChildScrollView(key: scrollKey,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              header, body, if (bottom != null) bottom,
+            ]));
+        }
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          header,
+          Flexible(child: SingleChildScrollView(key: scrollKey,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: body)),
+          if (bottom != null) bottom,
+        ]);
+      }),
+    ));
   }
 }

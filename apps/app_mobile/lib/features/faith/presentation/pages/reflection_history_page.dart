@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/faith/application/reflection_journal_provider.dart';
@@ -287,15 +289,16 @@ class _ReflectionCard extends StatelessWidget {
                 style: AppTypography.bodySmall,
                 textAlign: TextAlign.end,
               )),
-              PopupMenuButton<String>(
+              AppContextMenu<String>(
                 tooltip: 'Opciones de reflexión',
                 onSelected: (value) {
                   if (value == 'note') onEdit();
                   if (value == 'delete') onDelete();
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'note', child: Text('Editar nota')),
-                  PopupMenuItem(value: 'delete', child: Text('Eliminar')),
+                  PopupMenuItem(value: 'note', child: AppMenuLabel(icon: Icons.edit_outlined,label:'Editar nota')),
+                  PopupMenuDivider(height:1),
+                  PopupMenuItem(value: 'delete', child: AppMenuLabel(icon: Icons.delete_outline,label:'Eliminar',destructive:true)),
                 ],
               ),
             ],

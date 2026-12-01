@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
 
 import 'package:core/domain/models/user_experience_profile.dart';
@@ -163,7 +164,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
     final now=DateTime.now();
     final birth=current.dateOfBirth;
     final initial=birth!=null&&!birth.isBefore(DateTime(1900))&&!birth.isAfter(now)?birth:DateTime(now.year-18);
-    final picked=await showDatePicker(context:context,initialDate:initial,firstDate:DateTime(1900),lastDate:now);
+    final picked=await AppDatePicker.show(context:context,initialDate:initial,firstDate:DateTime(1900),lastDate:now);
     if(picked!=null&&mounted)setState(()=>_draft=_draft!.copyWith(dateOfBirth:picked));
   }
 

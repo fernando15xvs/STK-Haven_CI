@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/features/progress/application/progress_insight_calculator.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,7 +145,7 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
                     Align(alignment:Alignment.centerLeft,child:Text(insight.periodLabel,style:theme.textTheme.bodySmall)),
                     const SizedBox(height:AppSpacing.sm),
                     Align(alignment:Alignment.centerLeft,child:Text(insight.explanation)),
-                    Align(alignment:Alignment.centerRight,child:PopupMenuButton<String>(
+                    Align(alignment:Alignment.centerRight,child:AppContextMenu<String>(
                       key:ValueKey('dismiss_${insight.id}'),tooltip:'Opciones de observación',
                       onSelected:(_)=>_dismiss(insight.id),
                       itemBuilder:(_)=>const [PopupMenuItem(value:'dismiss',child:Text('Descartar'))],

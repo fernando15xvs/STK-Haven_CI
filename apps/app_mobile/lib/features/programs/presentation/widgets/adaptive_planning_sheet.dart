@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
 import 'package:core/features/programs/application/program_plan_insights.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
@@ -200,7 +201,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     if (choice == 'date') {
       final now = DateTime.now();
       final tomorrow = TrainingProgram.shiftCalendarDays(now, 1);
-      until = await showDatePicker(context: context, initialDate: tomorrow,
+      until = await AppDatePicker.show(context: context, initialDate: tomorrow,
         firstDate: tomorrow, lastDate: TrainingProgram.shiftCalendarDays(now, 365));
       if (until == null || !mounted) return;
     }
@@ -255,7 +256,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           setState(() => _error = 'Esta semana termina hoy. Puedes recuperar la sesión la próxima semana.');
           return;
         }
-        final date = await showDatePicker(context: context, initialDate: tomorrow,
+        final date = await AppDatePicker.show(context: context, initialDate: tomorrow,
           firstDate: tomorrow, lastDate: end);
         if (date != null && mounted) await _apply('Posponer sesión', '$name quedará pendiente hasta la fecha elegida.',
           (p,r,n) => ProgramAdaptationPolicy.postpone(p,r,row.id,n,date));

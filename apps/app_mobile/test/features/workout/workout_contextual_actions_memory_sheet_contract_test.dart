@@ -24,8 +24,8 @@ void main() {
     expect(source, contains("'Configurar unilateral'"));
     final menu = File('lib/core/theme/components/app_menu_label.dart').readAsStringSync();
     expect(source, contains('AppMenuLabel('));
-    expect(menu, contains('width: 208'));
-    expect(menu, contains('maxLines: 3'));
+    expect(menu, isNot(contains('width: 208')));
+    expect(menu, contains('Flexible(child: Text(label'));
     expect(source, contains("key: ValueKey('workout_exercise_guidance_"));
     expect(source, contains('_showGuidance = !_showGuidance'));
     expect(source, contains('if (_showGuidance) ...['));

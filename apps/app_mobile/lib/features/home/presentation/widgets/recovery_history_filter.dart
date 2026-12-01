@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/recovery_history_range.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -24,7 +25,7 @@ class RecoveryHistoryFilter extends StatelessWidget {
           onPressed:()async{
             final last=DateTime(now.year,now.month,now.day);
             final first=earliest!=null&&earliest!.isBefore(DateTime(2000))?earliest!:DateTime(2000);
-            final selected=await showDateRangePicker(context:context,firstDate:first,lastDate:last,initialDateRange:custom);
+            final selected=await AppDateRangePicker.show(context:context,firstDate:first,lastDate:last,initialDateRange:custom);
             if(context.mounted&&selected!=null)onCustom(selected);
           }),
       ]),

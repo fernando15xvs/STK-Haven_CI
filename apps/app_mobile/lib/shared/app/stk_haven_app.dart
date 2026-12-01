@@ -11,6 +11,7 @@ import 'package:core/features/profile/application/providers/user_experience_prof
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/layout/mobile_content_frame.dart';
@@ -99,6 +100,9 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     final appearance = ref.watch(settingsProvider.select((s) => s.appearance));
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      locale: const Locale('es', 'PE'),
+      supportedLocales: const [Locale('es', 'PE'), Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       scaffoldMessengerKey:_messengerKey,
       theme: AppearanceTheme.build(appearance, Brightness.light),
       darkTheme: AppearanceTheme.build(appearance, Brightness.dark),

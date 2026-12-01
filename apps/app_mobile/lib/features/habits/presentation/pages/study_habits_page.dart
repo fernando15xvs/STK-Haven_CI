@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -542,7 +544,7 @@ class StudyHabitsPage extends ConsumerWidget {
       return;
     }
 
-    final selected = await showTimePicker(
+    final selected = await AppTimePicker.show(
       context: context,
       initialTime: TimeOfDay.fromDateTime(
         task.scheduledAt?.toLocal() ??
@@ -1052,7 +1054,7 @@ class _HabitTaskCard extends StatelessWidget {
                 ),
               ),
             if (onArchive != null)
-              PopupMenuButton<String>(
+              AppContextMenu<String>(
                 onSelected: (value) {
                   if (value == 'archive') onArchive?.call();
                 },

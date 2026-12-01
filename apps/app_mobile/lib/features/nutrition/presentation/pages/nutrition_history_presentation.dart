@@ -126,7 +126,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
                         ?Icons.favorite_rounded:Icons.favorite_border_rounded,
                         color:entry.isFavorite?colors.primary:null),
                     ),
-                    PopupMenuButton<String>(
+                    AppContextMenu<String>(
                       tooltip:'Opciones de análisis',
                       onSelected:(action){
                         if(action=='delete')_deleteHistoryEntry(entry.id);
@@ -137,8 +137,8 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
                         if(widget.mobileCompactLayout && _hasAdultNumericAccess && entry.estimate.numericNutritionAvailable)
                           PopupMenuItem(value:'consumed',child:Text(entry.consumedAt==null?'Registrar comida consumida':'Editar porción consumida')),
                          if(widget.mobileCompactLayout && _hasAdultNumericAccess && entry.estimate.numericNutritionAvailable && entry.consumedAt!=null)
-                           const PopupMenuItem(value:'removeConsumption',child:Text('Quitar registro de consumo')),
-                        const PopupMenuItem(value:'delete',child:Text('Eliminar')),
+                           const PopupMenuItem(value:'removeConsumption',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:'Quitar registro de consumo',destructive:true)),
+                        const PopupMenuItem(value:'delete',child:AppMenuLabel(icon:Icons.delete_outline,label:'Eliminar',destructive:true)),
                       ],
                     ),
                   ]),
@@ -203,7 +203,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
         Row(children:[
           IconButton(tooltip:'Día anterior',onPressed:day.isAfter(DateTime(2000))?()=>setState((){_diaryDay=DateTime(day.year,day.month,day.day-1);_diaryVisibleCount=30;}):null,icon:const Icon(Icons.chevron_left)),
           Expanded(child:TextButton.icon(onPressed:()async{
-            final date=await showDatePicker(context:context,initialDate:day,firstDate:DateTime(2000),lastDate:today);
+            final date=await AppDatePicker.show(context:context,initialDate:day,firstDate:DateTime(2000),lastDate:today);
             if(mounted&&date!=null)setState((){_diaryDay=date;_diaryVisibleCount=30;});
           },icon:const Icon(Icons.calendar_today_outlined),label:Text(day==today?'Hoy':DateFormat('dd/MM/yyyy').format(day)))),
           IconButton(tooltip:'Día siguiente',onPressed:day.isBefore(today)?()=>setState((){_diaryDay=DateTime(day.year,day.month,day.day+1);_diaryVisibleCount=30;}):null,icon:const Icon(Icons.chevron_right)),
@@ -237,7 +237,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
             Expanded(child:Text(entry.estimate.dishName.isEmpty?'Comida':entry.estimate.dishName,style:Theme.of(context).textTheme.titleMedium)),
             IconButton(tooltip:entry.isFavorite?'Quitar de favoritos':'Añadir a favoritos',
               onPressed:()=>_setHistoryFavorite(entry),icon:Icon(entry.isFavorite?Icons.favorite:Icons.favorite_border,color:entry.isFavorite?colors.primary:null)),
-            PopupMenuButton<String>(tooltip:'Opciones de comida',onSelected:(action){
+            AppContextMenu<String>(tooltip:'Opciones de comida',onSelected:(action){
               if(action=='delete')_deleteHistoryEntry(entry.id);
               if(action=='consumed')_setMealConsumption(entry);
               if(action=='removeConsumption')_setMealConsumption(entry,remove:true);
@@ -248,14 +248,14 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
               if(allowed||!entry.estimate.numericNutritionAvailable)...[
                 PopupMenuItem(value:'consumed',child:Text(entry.consumedAt==null?'Registrar comida consumida':'Editar porción consumida')),
                 if(entry.consumedAt!=null)...[
-                  const PopupMenuItem(value:'removeConsumption',child:Text('Quitar registro de consumo')),
+                  const PopupMenuItem(value:'removeConsumption',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:'Quitar registro de consumo',destructive:true)),
                   const PopupMenuItem(value:'date',child:Text('Cambiar fecha y hora')),
                 ],
                 const PopupMenuItem(value:'reuse',child:Text('Reutilizar como nueva comida')),
                 if(entry.source==NutritionEntrySource.manual && entry.consumedAt!=null)
                   const PopupMenuItem(value:'edit',child:Text('Editar alimentos')),
               ],
-              const PopupMenuItem(value:'delete',child:Text('Eliminar')),
+              const PopupMenuItem(value:'delete',child:AppMenuLabel(icon:Icons.delete_outline,label:'Eliminar',destructive:true)),
             ]),
           ]),
           Text(entry.source==NutritionEntrySource.manual?'Registro manual':'Food Vision',style:Theme.of(context).textTheme.bodySmall),
