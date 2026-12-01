@@ -94,6 +94,8 @@ class TrainingProgram {
   final int nextRotationIndex;
   final bool isActive;
   final bool isTemplate;
+  /// Optional catalog provenance; custom and legacy plans remain readable.
+  final String? sourcePresetId;
   final String notes;
   final List<ProgramCompletion> completions;
 
@@ -116,6 +118,7 @@ class TrainingProgram {
     this.nextRotationIndex = 0,
     this.isActive = true,
     this.isTemplate = false,
+    this.sourcePresetId,
     this.notes = '',
     this.completions = const <ProgramCompletion>[],
   });
@@ -305,6 +308,7 @@ class TrainingProgram {
       nextRotationIndex: 0,
       isActive: false,
       isTemplate: isTemplate,
+      sourcePresetId: sourcePresetId,
       notes: notes,
       completions: const [],
     );
@@ -332,6 +336,7 @@ class TrainingProgram {
       nextRotationIndex: 0,
       isActive: false,
       isTemplate: true,
+      sourcePresetId: sourcePresetId,
       notes: notes,
       completions: const <ProgramCompletion>[],
     );
@@ -362,6 +367,7 @@ class TrainingProgram {
       nextRotationIndex: 0,
       isActive: false,
       isTemplate: false,
+      sourcePresetId: sourcePresetId,
       notes: notes,
       completions: const <ProgramCompletion>[],
     );
@@ -387,6 +393,7 @@ class TrainingProgram {
     int? nextRotationIndex,
     bool? isActive,
     bool? isTemplate,
+    String? sourcePresetId,
     String? notes,
     List<ProgramCompletion>? completions,
   }) {
@@ -411,6 +418,7 @@ class TrainingProgram {
       nextRotationIndex: nextRotationIndex ?? this.nextRotationIndex,
       isActive: isActive ?? this.isActive,
       isTemplate: isTemplate ?? this.isTemplate,
+      sourcePresetId: sourcePresetId ?? this.sourcePresetId,
       notes: notes ?? this.notes,
       completions: completions ?? this.completions,
     );
@@ -438,6 +446,7 @@ class TrainingProgram {
         'nextRotationIndex': nextRotationIndex,
         'isActive': isActive,
         'isTemplate': isTemplate,
+        if (sourcePresetId != null) 'sourcePresetId': sourcePresetId,
         'notes': notes,
         'completions': completions.map((item) => item.toJson()).toList(),
       };
@@ -510,6 +519,7 @@ class TrainingProgram {
       nextRotationIndex: (json['nextRotationIndex'] as num?)?.toInt() ?? 0,
       isActive: json['isActive'] as bool? ?? true,
       isTemplate: json['isTemplate'] as bool? ?? false,
+      sourcePresetId: json['sourcePresetId'] is String ? json['sourcePresetId'] as String : null,
       notes: json['notes'] as String? ?? '',
       completions: rawCompletions is List
           ? rawCompletions

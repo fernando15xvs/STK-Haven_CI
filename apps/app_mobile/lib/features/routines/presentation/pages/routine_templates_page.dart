@@ -1,5 +1,14 @@
+import 'package:core/core/constants/preset_exercises.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/routine_template.dart';
+import 'package:core/domain/models/preset_program.dart';
+import 'package:core/domain/models/user_experience_profile.dart';
+import 'package:core/features/programs/application/program_catalog.dart';
+import 'package:core/features/programs/application/providers/training_program_provider.dart';
+import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
+import 'package:core/features/onboarding/application/program_service.dart';
+import 'package:core/features/onboarding/application/onboarding_recommendation_service.dart';
 import 'package:core/features/routines/application/routine_template_service.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:flutter/material.dart';
@@ -7,12 +16,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
+import 'package:gym_tracker/features/profile/presentation/pages/personal_profile_page.dart';
 import 'package:gym_tracker/features/programs/presentation/pages/training_programs_page.dart';
 
-/// One catalog, two template types. Existing program-template route is
-/// retained as an embedded view so creation rules never fork.
+/// One program-first catalog; individual routines are available inside a variant.
 class RoutineTemplatesPage extends ConsumerStatefulWidget {
   const RoutineTemplatesPage({super.key, this.initialPrograms = false});
+  // Retained for old routes: preset exploration is always program-first.
   final bool initialPrograms;
   @override
   ConsumerState<RoutineTemplatesPage> createState()=>_RoutineTemplatesPageState();
@@ -20,90 +30,218 @@ class RoutineTemplatesPage extends ConsumerStatefulWidget {
 
 class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
   String _level='Todos';
-  bool _creating=false;
-  late bool _programs;
+  int? _days;
+  String _equipment='Todos';
+  bool _personal=false;
+  bool _explicitRecommendation=false;
   final _search=TextEditingController();
 
   @override
-  void initState(){super.initState();_programs=widget.initialPrograms;}
-  @override
   void dispose(){_search.dispose();super.dispose();}
+
+  void _openPreset(PresetProgram preset) {
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>_PresetDetail(preset:preset)));
+  }
 
   @override
   Widget build(BuildContext context){
     final ui=AppUiTokens.of(context);
     final colors=AppColors.of(context);
-    final templates=ref.watch(routineTemplateServiceProvider).templates;
+    final profile=ref.watch(userExperienceProfileProvider).value;
+    final recommended=profile==null?null:OnboardingRecommendationService.recommend(profile,
+      explicitlyRequested:_explicitRecommendation);
     final query=_search.text.trim().toLowerCase();
-    final visible=templates.where((t)=>(_level=='Todos'||t.level==_level)&&
-        '${t.name} ${t.sourceProgramName} ${t.description}'.toLowerCase().contains(query)).toList();
+    bool matches(PresetProgram p)=> (_level=='Todos'||p.level==_level)&&
+      (_days==null||p.daysPerWeek==_days)&&
+      (_equipment=='Todos'||ProgramCatalog.equipmentLabel(p)==_equipment)&&
+      '${p.name} ${p.description} ${p.routines.map((r)=>r.name).join(' ')}'.toLowerCase().contains(query);
+    final families={for(final f in ProgramFamily.values)
+      f:ProgramCatalog.variants(f).where(matches).toList()};
     return Scaffold(
       appBar:AppBar(title:const Text('Plantillas')),
       body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Padding(padding:ui.pageInsets(top:AppSpacing.xs,bottom:ui.itemGap),
+        Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),
           child:SegmentedButton<bool>(segments:const [
-            ButtonSegment(value:false,label:Text('Rutinas')),
-            ButtonSegment(value:true,label:Text('Programas')),
-          ],selected:{_programs},onSelectionChanged:_creating?null:(value)=>setState(()=>_programs=value.single))),
-        Expanded(child:_programs?const TrainingProgramsPage(templatesOnly:true,embedded:true):
-          ListView(
+            ButtonSegment(value:false,label:Text('Explorar')),
+            ButtonSegment(value:true,label:Text('Mis plantillas')),
+          ],selected:{_personal},onSelectionChanged:(value)=>setState(()=>_personal=value.single))),
+        Expanded(child:_personal?const TrainingProgramsPage(templatesOnly:true,embedded:true):
+          ListView(key:const PageStorageKey('program_catalog_scroll'),
             keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
             padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:0,bottom:ui.sectionGap)),
             children:[
-              AppSearchField(controller:_search,hint:'Buscar plantilla',onChanged:(_)=>setState((){})),
+              if(profile!=null) ...[
+                PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  Row(children:[Icon(Icons.auto_awesome,color:colors.primary),SizedBox(width:ui.itemGap),
+                    Expanded(child:Text(recommended==null?'Encuentra tu programa':'Recomendado para ti',
+                      style:AppTypography.labelLarge.copyWith(color:colors.primary)))]),
+                  if(recommended!=null)...[
+                    SizedBox(height:ui.itemGap),
+                    Text(recommended.name,style:AppTypography.headlineMedium),
+                    Text('${recommended.level} · ${recommended.daysPerWeek} días/semana'),
+                    Text('${ProgramCatalog.equipmentLabel(recommended)} · ~${ProgramCatalog.estimatedSessionMinutes(recommended)} min'),
+                    const Text('Según tu experiencia, objetivo y disponibilidad.'),
+                    SizedBox(height:ui.itemGap),
+                    FilledButton(onPressed:()=>_openPreset(recommended),child:const Text('Ver programa')),
+                  ]else ...[
+                    const Text('Consulta las opciones con tus preferencias actuales. No se instalará nada automáticamente.'),
+                    if(profile.planningPreference==PlanningPreference.selfDirected||profile.trainingGoal==TrainingGoal.selfDirected)
+                      TextButton(onPressed:()=>setState(()=>_explicitRecommendation=true),child:const Text('Ver recomendación')),
+                    if(profile.trainingEnvironment==TrainingEnvironment.minimalEquipment)
+                      const Text('Todavía no tenemos una variante verificada sin material. Puedes crear tus rutinas o explorar el catálogo.'),
+                  ],
+                  TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PersonalProfilePage(openTraining:true))),
+                    child:const Text('Ajustar preferencias')),
+                ])),
+                SizedBox(height:ui.sectionGap),
+              ],
+              AppSearchField(controller:_search,hint:'Buscar programa o rutina',onChanged:(_)=>setState((){})),
               SizedBox(height:ui.itemGap),
-              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+              Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
                 for(final level in ['Todos','Principiante','Intermedio','Avanzado'])
-                  Padding(padding:const EdgeInsets.only(right:AppSpacing.xs),child:ChoiceChip(
-                    label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level))),
-              ])),
+                  ChoiceChip(label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level)),
+              ]),
+              SizedBox(height:ui.itemGap),
+              DropdownButtonFormField<int>(isExpanded:true,initialValue:_days,
+                decoration:const InputDecoration(labelText:'Días por semana'),
+                items:[const DropdownMenuItem<int>(value:null,child:Text('Cualquier frecuencia')),
+                  for(final d in [1,2,3,4,5,6])DropdownMenuItem(value:d,child:Text('$d días'))],
+                onChanged:(v)=>setState(()=>_days=v)),
+              SizedBox(height:ui.itemGap),
+              DropdownButtonFormField<String>(initialValue:_equipment,isExpanded:true,
+                decoration:const InputDecoration(labelText:'Equipamiento'),
+                items:[for(final label in ['Todos','Gimnasio','Mancuernas y apoyo firme'])DropdownMenuItem(value:label,child:Text(label))],
+                onChanged:(v)=>setState(()=>_equipment=v??'Todos')),
               SizedBox(height:ui.sectionGap),
-              if(visible.isEmpty)const Text('No hay plantillas con estos filtros.',textAlign:TextAlign.center),
-              for(final template in visible)
+              if(families.values.every((v)=>v.isEmpty))const Text('No hay programas con estos filtros.',textAlign:TextAlign.center),
+              for(final entry in families.entries.where((e)=>e.value.isNotEmpty))
                 Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:PremiumCard(
                   padding:ui.compactCardInsets,
-                  onTap:_creating?null:()=>_preview(template),
-                  child:Row(children:[
-                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                      Text(template.name,style:AppTypography.headlineMedium),
-                      Text('${template.level} · ${template.exerciseCount} ejercicios',
-                        style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
-                      Text(template.sourceProgramName,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
-                    ])),
-                    const Icon(Icons.chevron_right),
-                  ]),
+                  child:ExpansionTile(tilePadding:EdgeInsets.zero,childrenPadding:EdgeInsets.zero,
+                    key:PageStorageKey('catalog_family_${entry.key.name}'),
+                    leading:Icon(Icons.layers_outlined,color:colors.primary),
+                    title:Text(entry.key.label,style:AppTypography.headlineSmall),
+                    subtitle:Text(entry.key.description,style:AppTypography.bodySmall),
+                    children:[
+                      for(final preset in entry.value)ListTile(contentPadding:EdgeInsets.zero,
+                        title:Text(preset.name),subtitle:Text('${preset.level} · ${preset.daysPerWeek} días · ${preset.routines.length} rutinas'),
+                        trailing:const Icon(Icons.chevron_right),onTap:()=>_openPreset(preset)),
+                    ]),
                 )),
             ],
           )),
       ]),
     );
   }
+}
 
-  Future<void> _preview(RoutineTemplate template) async {
-    if(_creating)return;
-    setState(()=>_creating=true);
+class _PresetDetail extends ConsumerStatefulWidget {
+  const _PresetDetail({required this.preset});
+  final PresetProgram preset;
+  @override
+  ConsumerState<_PresetDetail> createState()=>_PresetDetailState();
+}
+
+class _PresetDetailState extends ConsumerState<_PresetDetail> {
+  bool _busy=false;
+  Future<void> _install() async {
+    if(_busy)return;
+    setState(()=>_busy=true);
     try{
-      final names={for(final e in ref.read(exerciseListProvider))e.id:e.name};
+      final preset=widget.preset;
+      final notifier=ref.read(trainingProgramListProvider.notifier);
+      final existing=notifier.installedPreset(preset.id,legacy:ref.read(settingsProvider).activeProgram);
+      final current=ref.read(activeTrainingProgramProvider);
+      if(existing!=null){
+        final choice=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('Ya tienes este programa'),
+          content:Text('“${existing.name}” está guardado. Puedes consultarlo o crear una copia expresamente.'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+            TextButton(onPressed:()=>Navigator.pop(ctx,'open'),child:const Text('Ver programas')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,'copy'),child:const Text('Crear copia'))],
+        ));
+        if(!mounted||choice==null)return;
+        if(choice=='open'){
+          Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));return;
+        }
+      }else{
+        final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('Guardar programa'),
+          content:Text(current==null?'Se guardará para que puedas activarlo cuando quieras.':
+            'Tu programa activo “${current.name}” seguirá intacto.'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Guardar'))],
+        ));
+        if(confirmed!=true||!mounted)return;
+      }
+      final created=await ref.read(programServiceProvider).installPreset(preset,createCopy:existing!=null);
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('“${created.name}” guardado sin activar.')));
+      Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar el programa.')));
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+
+  Future<void> _useRoutine(RoutineTemplate template) async {
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{
       final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        scrollable:true,title:Text(template.name),
-        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(template.description),
-          const SizedBox(height:AppSpacing.md),
-          for(final exercise in template.exercises)ListTile(dense:true,contentPadding:EdgeInsets.zero,
-            title:Text(names[exercise.exerciseId]??'Ejercicio no disponible'),
-            subtitle:Text('${exercise.targetSets} series · ${exercise.targetRepsMin}–${exercise.targetRepsMax} reps')),
-          const Text('Se creará una rutina editable. Los días sugeridos no modifican tu programa.'),
-        ]),
+        title:Text(template.name),
+        content:const Text('Crear una copia editable como rutina independiente. No modifica tu programa activo.'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Usar plantilla'))],
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Crear rutina'))],
       ));
       if(confirmed!=true||!mounted)return;
       final routine=await ref.read(routineTemplateServiceProvider).createFromTemplate(template);
       if(!mounted)return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Se creó “${routine.name}”.')));
-      Navigator.of(context).pop(routine);
+      Navigator.pop(context);
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo crear la rutina.')));
-    }finally{if(mounted)setState(()=>_creating=false);}
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+
+  @override
+  Widget build(BuildContext context){
+    final preset=widget.preset;
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    final names={for(final e in presetExercises)e.id:e.name,for(final e in ref.watch(exerciseListProvider))e.id:e.name};
+    final templates=buildRoutineTemplates();
+    return Scaffold(appBar:AppBar(title:Text(preset.name)),body:ListView(
+      padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap)),
+      children:[
+        PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('${preset.level} · ${preset.daysPerWeek} días/semana',style:AppTypography.labelLarge.copyWith(color:colors.primary)),
+          SizedBox(height:ui.itemGap),
+          Text(preset.description),
+          SizedBox(height:ui.itemGap),
+          Text('${preset.durationWeeks} semanas · ${preset.routines.length} rutinas'),
+          Text('Equipamiento: ${ProgramCatalog.equipmentLabel(preset)}'),
+          Text('Sesión más larga: ~${ProgramCatalog.estimatedSessionMinutes(preset)} min (estimación)'),
+          SizedBox(height:ui.itemGap),
+          FilledButton(onPressed:_busy?null:_install,child:Text(_busy?'Guardando…':'Usar programa completo')),
+        ])),
+        SizedBox(height:ui.sectionGap),
+        Text('Rutinas del programa',style:AppTypography.headlineSmall),
+        SizedBox(height:ui.itemGap),
+        for(final (index,routine) in preset.routines.indexed)
+          Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:PremiumCard(
+            padding:ui.compactCardInsets,
+            child:ExpansionTile(tilePadding:EdgeInsets.zero,
+              title:Text(routine.name,style:AppTypography.headlineSmall),
+              subtitle:Text('${routine.exercises.length} ejercicios'),
+              children:[
+                for(final e in routine.exercises)ListTile(dense:true,contentPadding:EdgeInsets.zero,
+                  title:Text(names[e.exerciseId]??'Ejercicio no disponible'),
+                  subtitle:Text('${e.targetSets} series · ${e.targetRepsMin}–${e.targetRepsMax} reps')),
+                TextButton(onPressed:_busy?null:()=>_useRoutine(templates.firstWhere((t)=>t.id=='${preset.id}_$index')),
+                  child:const Text('Usar solo esta rutina')),
+              ]),
+          )),
+      ],
+    ));
   }
 }

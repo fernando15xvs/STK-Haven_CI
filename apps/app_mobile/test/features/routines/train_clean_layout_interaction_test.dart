@@ -72,6 +72,11 @@ class _EmptyRoutines extends RoutineListNotifier {
   List<Routine> build() => const [];
 }
 
+class _MixedRoutines extends RoutineListNotifier {
+  @override
+  List<Routine> build()=>[..._routines,Routine(id:'other',name:'Rutina independiente',scheduledDays:const [],exercises:const [],createdAt:DateTime(2026,11,21))];
+}
+
 class _Routines extends RoutineListNotifier {
   @override
   List<Routine> build() => _routines;
@@ -146,6 +151,7 @@ Future<void> _pumpTrain(
   Brightness brightness = Brightness.dark,
   bool active = false,
   bool empty = false,
+  bool mixed = false,
   bool hasProgram = true,
   bool completed = false,
   bool rest = false,
@@ -163,7 +169,7 @@ Future<void> _pumpTrain(
     ProviderScope(
       overrides: [
         if(clock!=null) trainingDayClockProvider.overrideWith((ref)=>clock),
-        routineListProvider.overrideWith(empty ? _EmptyRoutines.new : _Routines.new),
+        routineListProvider.overrideWith(empty ? _EmptyRoutines.new : mixed ? _MixedRoutines.new : _Routines.new),
         exerciseListProvider.overrideWith(_Exercises.new),
         userExperienceProfileProvider.overrideWith(_Profile.new),
         sleepDiaryProvider.overrideWith(_Sleep.new),
@@ -225,6 +231,16 @@ void main() {
     await tester.tap(find.text('Crear rutina nueva'));
     await tester.pumpAndSettle();
     expect(find.text('Nueva Rutina'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('active program excludes unrelated routines and offers access to other plans',(tester) async {
+    await _pumpTrain(tester,mixed:true);
+    expect(find.text('Rutinas del programa'),findsOneWidget);
+    expect(find.byKey(const ValueKey('train_routine_other')),findsNothing);
+    await tester.scrollUntilVisible(find.text('Otros programas y rutinas'),180);
+    expect(find.text('Otros programas y rutinas'),findsOneWidget);
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -452,18 +468,18 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Gestionar keeps all three routes and hides Crear plan for active plan',
+  testWidgets('Gestionar exposes a single template route and administration',
       (tester) async {
     await _pumpTrain(tester);
     await tester.tap(find.byKey(const ValueKey('train_open_manage')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('train_manage_programs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('train_manage_routine_templates')), findsOneWidget);
-    expect(find.byKey(const ValueKey('train_manage_program_templates')), findsOneWidget);
+    expect(find.byKey(const ValueKey('train_manage_templates')), findsOneWidget);
+    expect(find.byKey(const ValueKey('train_manage_routine_templates')), findsNothing);
+    expect(find.byKey(const ValueKey('train_manage_program_templates')), findsNothing);
     expect(find.byKey(const ValueKey('train_create_plan')), findsNothing);
     expect(find.text('Administrar programas'), findsOneWidget);
-    for (final id in ['train_manage_programs', 'train_manage_routine_templates',
-        'train_manage_program_templates']) {
+    for (final id in ['train_manage_programs', 'train_manage_templates']) {
       final action = find.byKey(ValueKey(id));
       expect(find.descendant(of: action, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
       expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
@@ -475,13 +491,16 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Gestionar offers Crear plan when saved routines have no program',
+  testWidgets('No active program offers one creation action on Entrenar',
       (tester) async {
     await _pumpTrain(tester, hasProgram: false);
     expect(find.byKey(const ValueKey('train_next_session_hero')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('train_open_manage')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('train_create_plan')), findsOneWidget);
+    expect(find.byKey(const ValueKey('train_create_plan')), findsNothing);
+    await tester.tap(find.byTooltip('Cerrar gestión'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OutlinedButton,'Crear programa'),findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -1,3 +1,4 @@
+import 'package:core/domain/models/preset_program.dart';
 import 'package:core/core/constants/preset_programs.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/routine_template.dart';
@@ -6,6 +7,15 @@ import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:uuid/uuid.dart';
+
+/// Shared preset materialization for a full program and an individual routine.
+List<RoutineExercise> materializePresetExercises(List<PresetRoutineExercise> exercises) => [
+  for(final (index,e) in exercises.indexed)
+    RoutineExercise(exerciseId:e.exerciseId,order:index,targetSets:e.targetSets,
+      targetRepsMin:e.targetRepsMin,targetRepsMax:e.targetRepsMax,restSeconds:e.restSeconds,
+      unilateral:e.exerciseId=='exv2_single_arm_db_row',
+      unilateralTarget:e.exerciseId=='exv2_single_arm_db_row'?UnilateralTarget.back:UnilateralTarget.other),
+];
 
 List<RoutineTemplate> buildRoutineTemplates() {
   final items = <RoutineTemplate>[];
@@ -62,17 +72,7 @@ class RoutineTemplateService {
       name: name,
       scheduledDays: List<int>.from(template.suggestedDays),
       createdAt: createdAt,
-      exercises: template.exercises.asMap().entries.map((entry) {
-        final exercise = entry.value;
-        return RoutineExercise(
-          exerciseId: exercise.exerciseId,
-          order: entry.key,
-          targetSets: exercise.targetSets,
-          targetRepsMin: exercise.targetRepsMin,
-          targetRepsMax: exercise.targetRepsMax,
-          restSeconds: exercise.restSeconds,
-        );
-      }).toList(growable: false),
+      exercises: materializePresetExercises(template.exercises),
     );
 
     await repository.addRoutine(routine);

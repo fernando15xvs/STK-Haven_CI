@@ -1,3 +1,4 @@
+import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -107,8 +108,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       goalReached: plan?.goalReached ?? false,
     );
     final ui = AppUiTokens.of(context);
+    final programs=ref.watch(trainingProgramListProvider);
+    final visibleRoutines=ProgramCatalog.visibleRoutines(routines,programs,activeProgram);
+    final hasOthers=programs.any((p)=>!p.isTemplate&&p.id!=activeProgram?.id) ||
+      (activeProgram!=null&&ProgramCatalog.independentRoutines(routines,programs).isNotEmpty);
     final featuredRoutineId = day.featuredRoutineId;
-    final eligibleRoutines = routines
+    final eligibleRoutines = visibleRoutines
         .where((routine) => routine.id != featuredRoutineId)
         .toList(growable: false);
     List<String> musclesFor(Routine routine) =>
@@ -119,6 +124,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     );
 
     void createRoutine() {
+      if(activeProgram!=null){TrainingProgramsPage.addRoutines(context,ref,activeProgram);return;}
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const CreateRoutinePage()),
@@ -139,10 +145,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         bottom: false,
         child: ListView.builder(
               padding: ui.pageInsets(top: AppSpacing.sm, bottom: ui.sectionGap),
-              itemCount: 1 +
-                  (routines.isEmpty
-                      ? 1
-                      : eligibleRoutines.length),
+              itemCount: 1 + eligibleRoutines.length + (hasOthers?1:0),
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return Column(
@@ -158,15 +161,17 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                       ),
                       SizedBox(height: ui.itemGap),
                       _ProgramOrganizerCard(routines: routines,
-                        onPlanning: () => _showWeeklyPlan(context, ref, routines)),
+                        onPlanning: () => _showWeeklyPlan(context, ref, visibleRoutines)),
+                      if(activeProgram==null)Padding(padding:EdgeInsets.only(top:ui.itemGap),child:OutlinedButton.icon(
+                        onPressed:(){if(hasOthers){Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));}else{QuickTrainingPlanSheet.show(context,ref);}},
+                        icon:const Icon(Icons.layers_outlined),label:Text(hasOthers?'Elegir programa':'Crear programa'))),
                       SizedBox(height: ui.itemGap),
                       LayoutBuilder(builder: (context, constraints) {
                         final links = [
                           _TrainingQuickLink(
                             key: const ValueKey('train_open_manage'),
                             label: 'Gestionar programa', icon: Icons.tune_rounded,
-                            onTap: () => _showTrainingManagement(context,
-                              canCreatePlan: activeProgram == null && routines.isNotEmpty),
+                            onTap: () => _showTrainingManagement(context),
                           ),
                           _TrainingQuickLink(
                             key: const ValueKey('train_open_library'),
@@ -194,23 +199,29 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                       Row(
                         children: [
                           Expanded(
-                            child: Text('Mis rutinas', style: AppTypography.headlineSmall),
+                            child: Text(activeProgram==null?'Mis rutinas':'Rutinas del programa', style: AppTypography.headlineSmall),
                           ),
-                          if (routines.isNotEmpty)
+                          if (activeProgram!=null || visibleRoutines.isNotEmpty)
                             TextButton.icon(
                               onPressed: createRoutine,
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Nueva'),
+                              label: Text(activeProgram==null?'Nueva':'Añadir'),
                             ),
                         ],
                       ),
+                      if(visibleRoutines.isEmpty && activeProgram==null)
+                        OutlinedButton.icon(onPressed:createRoutine,icon:const Icon(Icons.add),label:const Text('Crear rutina independiente')),
                       SizedBox(height: ui.itemGap),
                     ],
                   );
                 }
-
-                if (routines.isEmpty && index == 1) {
-                  return _EmptyState(onCreate: createRoutine, onProgram:()=>QuickTrainingPlanSheet.show(context,ref), onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage())));
+                if(hasOthers&&index==eligibleRoutines.length+1){
+                  return PremiumCard(padding:ui.compactCardInsets,child:ListTile(
+                    contentPadding:EdgeInsets.zero,leading:Icon(Icons.folder_open,color:AppColors.of(context).primary),
+                    title:const Text('Otros programas y rutinas'),
+                    trailing:const Icon(Icons.chevron_right),
+                    onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage())),
+                  ));
                 }
 
                 final routine = eligibleRoutines[index - 1];
@@ -297,9 +308,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   }
 
   Future<void> _showTrainingManagement(
-    BuildContext context, {
-    required bool canCreatePlan,
-  }) async {
+    BuildContext context,
+  ) async {
     final destination = await BottomActionSheet.open<String>(context: context, builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -327,27 +337,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                   onTap: () => Navigator.pop(sheetContext, 'programs'),
                 ),
                 ActionNavigationTile(
-                  key: const ValueKey('train_manage_routine_templates'),
-                  icon: Icons.fitness_center_outlined,
-                  title: 'Plantillas de rutinas',
-                  subtitle: 'Explorar y reutilizar rutinas',
-                  onTap: () => Navigator.pop(sheetContext, 'routineTemplates'),
-                ),
-                ActionNavigationTile(
-                  key: const ValueKey('train_manage_program_templates'),
+                  key: const ValueKey('train_manage_templates'),
                   icon: Icons.layers_outlined,
-                  title: 'Plantillas de programas',
-                  subtitle: 'Explorar y reutilizar programas',
-                  onTap: () => Navigator.pop(sheetContext, 'programTemplates'),
+                  title: 'Plantillas',
+                  subtitle: 'Explorar programas y rutinas',
+                  onTap: () => Navigator.pop(sheetContext, 'templates'),
                 ),
-                if (canCreatePlan)
-                  ActionNavigationTile(
-                    key: const ValueKey('train_create_plan'),
-                    icon: Icons.add_rounded,
-                    title: 'Crear plan',
-                    subtitle: 'Organizar tus rutinas guardadas',
-                    onTap: () => Navigator.pop(sheetContext, 'create'),
-                  ),
               ]),
             ],
           ),
@@ -360,16 +355,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         Navigator.push(context, MaterialPageRoute(
           builder: (_) => const TrainingProgramsPage()));
         break;
-      case 'routineTemplates':
+      case 'templates':
         Navigator.push(context, MaterialPageRoute(
           builder: (_) => const RoutineTemplatesPage()));
-        break;
-      case 'programTemplates':
-        Navigator.push(context, MaterialPageRoute(
-          builder: (_) => const RoutineTemplatesPage(initialPrograms: true)));
-        break;
-      case 'create':
-        QuickTrainingPlanSheet.show(context, ref);
         break;
     }
   }
@@ -734,7 +722,7 @@ class _ProgramOrganizerCard extends ConsumerWidget {
           Icon(Icons.layers_outlined, color: colors.primary, size: 24),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(plan == null ? 'Sin programa activo' : 'Programa ${plan.name}',
+            Text(plan == null ? 'Sin programa activo' : plan.name,
                 style: AppTypography.headlineSmall),
             Text(plan == null ? 'Tus rutinas siguen disponibles.'
                 : '$mode · ${plan.scheduleMode == ProgramScheduleMode.fixed ? '' : plan.repeatsWeekly ? 'Semanal · ' : 'Rotativo · '}${insights!.targetSessionsPerWeek} sesiones/sem',

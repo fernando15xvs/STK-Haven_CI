@@ -1,5 +1,6 @@
-import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
+import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
+import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
@@ -48,7 +49,10 @@ class TrainingProgramsPage extends ConsumerStatefulWidget {
   static Future<void> createPlan(BuildContext context, WidgetRef ref, List<Routine> routines) =>
       _TrainingProgramsPageState._showEditor(context, ref, routines, null);
 
-  /// Opens only reusable plan templates from Entrenar > Plantillas.
+  /// Opens the same program editor directly at the routine step.
+  static Future<void> addRoutines(BuildContext context, WidgetRef ref, TrainingProgram program) =>
+    _TrainingProgramsPageState._showEditor(context,ref,ref.read(routineListProvider),program,initialStep:1);
+
   final bool templatesOnly;
 
   @override
@@ -71,10 +75,10 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
       });
     }
     final allPrograms = ref.watch(trainingProgramListProvider);
-    final programs = widget.templatesOnly
-        ? allPrograms.where((program) => program.isTemplate).toList(growable: false)
-        : allPrograms.where((program) => !program.isTemplate).toList(growable: false);
+    final programs = allPrograms.where((program)=>program.isTemplate==widget.templatesOnly).toList()
+      ..sort((a,b)=>a.isActive==b.isActive?b.createdAt.compareTo(a.createdAt):a.isActive?-1:1);
     final routines = ref.watch(routineListProvider);
+    final independent=widget.templatesOnly?<Routine>[]:ProgramCatalog.independentRoutines(routines,allPrograms);
     final history = ref.watch(workoutHistoryProvider);
     final now = ref.watch(trainingDayClockProvider);
     final profile=ref.watch(userExperienceProfileProvider).value;
@@ -136,7 +140,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               ),
             ),
           ),
-        Expanded(child:programs.isEmpty
+        Expanded(child:programs.isEmpty && independent.isEmpty
           ? widget.templatesOnly
               ? const Center(
                   child: Padding(
@@ -151,8 +155,18 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               : _EmptyPrograms(hasRoutines: routines.isNotEmpty)
           : ListView.builder(
               padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:16,bottom:32)),
-              itemCount: programs.length,
+              itemCount: programs.length+(independent.isEmpty?0:1),
               itemBuilder: (context, index) {
+                if(index==programs.length){
+                  return PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    Text('Rutinas independientes',style:AppTypography.headlineSmall),
+                    for(final r in independent)ListTile(contentPadding:EdgeInsets.zero,
+                      title:Text(r.name),subtitle:Text('${r.exercises.length} ejercicios'),
+                      onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CreateRoutinePage(editingRoutine:r))),
+                      trailing:IconButton(tooltip:'Entrenar ${r.name} independientemente',icon:const Icon(Icons.play_circle_outline),
+                        onPressed:()=>WorkoutLauncher.launch(context,ref,r,independent:true))),
+                  ]));
+                }
                 final stored = programs[index];
                 final program = stored.isActive && !stored.isTemplate
                     ? ProgramAdaptationPolicy.prepare(ProgramRotationCoordinator.reconcile(stored,history),routines,now)
@@ -208,7 +222,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     BuildContext context,
     WidgetRef ref,
     List<Routine> routines,
-    TrainingProgram? existing,
+    TrainingProgram? existing, {int initialStep=0}
   ) async {
     final name = TextEditingController(
       text: existing == null ? 'Mi plan' : _friendlyProgramName(existing.name),
@@ -247,7 +261,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     final currentWeek = existing?.weekAt(DateTime.now()) ?? 1;
 
     final staged = <String, Routine>{};
-    var step = 0;
+    var step = initialStep;
     var closing = false;
     var editingChild = false;
     var saving = false;
@@ -850,8 +864,18 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       for (var week = 0; week < preview.length; week++)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: Text('Semana ${week + 1}: ${preview[week]
-                            .map((id) => byId[id]?.name ?? 'Rutina').join(' → ')}'),
+                          child: PremiumCard(padding:ui.compactCardInsets,child:Column(
+                            crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                              Text('Semana ${week+1}',style:AppTypography.headlineSmall),
+                              for(final (i,id) in preview[week].indexed)
+                                Padding(padding:EdgeInsets.only(top:ui.itemGap/2),child:Row(children:[
+                                  Text(scheduleMode==ProgramScheduleMode.continuous && i<trainingWeekdays.length
+                                    ? const ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][(trainingWeekdays.toList()..sort())[i]-1]
+                                    : 'Sesión ${i+1}',style:AppTypography.bodySmall),
+                                  SizedBox(width:ui.itemGap),
+                                  Expanded(child:Text(byId[id]?.name??'Rutina')),
+                                ])),
+                            ])),
                         ),
                       if (existing != null)
                         const Text('Los cambios se aplican a sesiones futuras; se conserva tu historial.'),
@@ -1172,7 +1196,7 @@ class _EmptyPrograms extends StatelessWidget {
             Text(
               hasRoutines
                   ? 'Crea una rotación usando tus rutinas existentes y elige los días en que entrenas.'
-                  : 'Primero crea una rutina y luego podrás organizarla dentro de un plan.',
+                  : 'Crea un programa y añade tus rutinas sin salir del editor.',
               textAlign: TextAlign.center,
             ),
           ],

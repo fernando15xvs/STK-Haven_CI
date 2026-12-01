@@ -1,3 +1,5 @@
+import 'package:core/features/routines/application/routine_template_service.dart';
+import 'package:core/core/constants/preset_exercises.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:core/domain/models/routine.dart';
@@ -48,90 +50,72 @@ class ProgramService {
     this._getSettingsState,
   );
 
-  Future<void> installProgram(
+  /// Onboarding and the catalog use the same installation transaction.
+  /// A catalog installation is inactive by default; activation belongs to
+  /// the confirmed program-switch flow.
+  Future<TrainingProgram> installPreset(
     PresetProgram preset, {
     int? trainingDaysPerWeek,
+    bool activate = false,
+    bool createCopy = false,
+    String? confirmedActiveId,
   }) async {
-    if (_isInstalling) return;
+    if (_isInstalling) throw StateError('Ya se está instalando un programa.');
     _isInstalling = true;
-
     try {
+      final installed = _trainingProgramListNotifier.installedPreset(
+        preset.id, legacy: _getSettingsState().activeProgram);
+      if (installed != null && !createCopy) {
+        if(activate&&!installed.isActive){
+          await _trainingProgramListNotifier.activate(installed.id,confirmedActiveId:confirmedActiveId);
+          return _trainingProgramListNotifier.installedPreset(preset.id,legacy:_getSettingsState().activeProgram) ?? installed.copyWith(isActive:true);
+        }
+        return installed;
+      }
       await _exerciseListNotifier.ensureSeeded();
-
+      final validIds=presetExercises.map((e)=>e.id).toSet();
+      if(preset.routines.isEmpty||preset.routines.any((r)=>r.exercises.isEmpty||r.exercises.any((e)=>!validIds.contains(e.exerciseId)))){
+        throw StateError('La plantilla contiene ejercicios no disponibles.');
+      }
       const uuid = Uuid();
-    final List<String> generatedIds = [];
-    final now = DateTime.now();
-
-    for (final presetRoutine in preset.routines) {
-      final routineId = uuid.v4();
-      generatedIds.add(routineId);
-
-      final routine = Routine(
-        id: routineId,
-        name: presetRoutine.name,
-        scheduledDays: presetRoutine.scheduledDays,
-        createdAt: now,
-        exercises: presetRoutine.exercises.asMap().entries.map((entry) {
-          final index = entry.key;
-          final ex = entry.value;
-          return RoutineExercise(
-            exerciseId: ex.exerciseId,
-            order: index,
-            targetSets: ex.targetSets,
-            targetRepsMin: ex.targetRepsMin,
-            targetRepsMax: ex.targetRepsMax,
-            restSeconds: ex.restSeconds,
-          );
-        }).toList(),
-      );
-
-      await _routineRepository.addRoutine(routine);
-    }
-    
-    // Refresh the routines list in the UI.
-    _routineListNotifier.refresh();
-
-    final trainingWeekdays = trainingDaysPerWeek == null
-        ? <int>{
-            for (final routine in preset.routines) ...routine.scheduledDays,
-          }
-        : ProgramScheduleProjector.recommendedTrainingWeekdays(
-            trainingDaysPerWeek,
-          );
-    final targetFrequency =
-        (trainingDaysPerWeek ?? preset.daysPerWeek).clamp(1, 7).toInt();
-    await _trainingProgramListNotifier.create(
-      name: preset.name,
-      routineIds: generatedIds,
-      durationWeeks: preset.durationWeeks,
-      scheduleMode: ProgramScheduleMode.continuous,
-      targetSessionsPerWeek: targetFrequency,
-      trainingWeekdays: trainingWeekdays,
-      notes: 'Programa recomendado según tu configuración inicial.',
-      activate: true,
-    );
-
-    // Keep the legacy snapshot during the Roadmap 3 migration window so
-    // existing profile/program surfaces remain backward-compatible.
-    // Guardar ActiveProgramState
-    final activeProgram = ActiveProgramState(
-      presetProgramId: preset.id,
-      presetVersion: preset.version,
-      programNameSnapshot: preset.name,
-      startedAt: now,
-      durationWeeks: preset.durationWeeks,
-      generatedRoutineIds: generatedIds,
-    );
-
-    _settingsNotifier.updateSettings(
-      _getSettingsState().copyWith(
-        activeProgram: activeProgram,
-        hasCompletedOnboarding: true,
-      ),
-    );
+      final now = DateTime.now();
+      final drafts = [
+        for(final presetRoutine in preset.routines)
+          Routine(
+            id:uuid.v4(), name:presetRoutine.name,
+            scheduledDays:List<int>.from(presetRoutine.scheduledDays),createdAt:now,
+            exercises:materializePresetExercises(presetRoutine.exercises),
+          ),
+      ];
+      final available=(trainingDaysPerWeek ?? preset.daysPerWeek).clamp(1,7).toInt();
+      final target=available < preset.daysPerWeek ? available : preset.daysPerWeek;
+      final weekdays=target==preset.daysPerWeek
+          ? <int>{for(final r in preset.routines)...r.scheduledDays}
+          : ProgramScheduleProjector.recommendedTrainingWeekdays(target);
+      return await _trainingProgramListNotifier.withDraftRoutines(drafts,()=>
+        _trainingProgramListNotifier.create(
+          name:createCopy?'${preset.name} · copia':preset.name,
+          routineIds:drafts.map((r)=>r.id).toList(),
+          durationWeeks:preset.durationWeeks,
+          scheduleMode:ProgramScheduleMode.continuous,
+          targetSessionsPerWeek:target,trainingWeekdays:weekdays,
+          notes:preset.description,activate:activate,
+          confirmedActiveId:confirmedActiveId,sourcePresetId:preset.id,
+        ));
     } finally {
-      _isInstalling = false;
+      _isInstalling=false;
     }
+  }
+
+  Future<void> installProgram(PresetProgram preset,{int? trainingDaysPerWeek}) async {
+    final installed=await installPreset(preset,trainingDaysPerWeek:trainingDaysPerWeek,activate:true);
+    final activeProgram=ActiveProgramState(
+      presetProgramId:preset.id,presetVersion:preset.version,
+      programNameSnapshot:installed.name,startedAt:installed.startedAt,
+      durationWeeks:installed.durationWeeks,generatedRoutineIds:installed.routineIds,
+    );
+    _settingsNotifier.updateSettings(_getSettingsState().copyWith(
+      activeProgram:activeProgram,hasCompletedOnboarding:true));
   }
 
   Future<void> completeOnboardingFromScratch() async {

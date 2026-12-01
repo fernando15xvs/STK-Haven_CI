@@ -1,3 +1,4 @@
+import 'package:core/domain/models/active_program_state.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -47,6 +48,19 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
 
   void refresh() => state = _repository.getAll();
 
+  /// Match provenance, not names. Legacy installations can be identified
+  /// only when the preserved snapshot points to the same routine identities.
+  TrainingProgram? installedPreset(String presetId,{ActiveProgramState? legacy}) {
+    final programs=_repository.getAll().where((p)=>!p.isTemplate);
+    for(final p in programs) {
+      if(p.sourcePresetId==presetId)return p;
+      if(legacy?.presetProgramId==presetId && p.routineIds.isNotEmpty &&
+          p.routineIds.length==legacy!.generatedRoutineIds.length &&
+          p.routineIds.toSet().containsAll(legacy.generatedRoutineIds))return p;
+    }
+    return null;
+  }
+
   bool _committingDraft = false;
 
   /// Writes only selected newly authored routines. A failed program write
@@ -95,6 +109,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     String notes = '',
     bool activate = true,
     String? confirmedActiveId,
+    String? sourcePresetId,
   }) async {
     if (routineIds.isEmpty) {
       throw ArgumentError('Un programa necesita al menos una rutina.');
@@ -121,6 +136,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
       deloadWeeks: Set<int>.from(deloadWeeks),
       notes: notes.trim(),
       isActive: activate,
+      sourcePresetId: sourcePresetId,
     );
 
     ProgramRoutineOrderPolicy.validateWeeklyConfiguration(program);
