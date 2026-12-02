@@ -14,7 +14,10 @@ class GamificationRepository {
     }
     
     final Map<String, dynamic> json = Map<String, dynamic>.from(rawData);
-    return GamificationState.fromJson(json);
+    final saved=GamificationState.fromJson(json);
+    final known={for(final a in saved.achievements)a.id:a};
+    for(final base in _getInitialState().achievements){known.putIfAbsent(base.id,()=>base);}
+    return saved.copyWith(achievements:List.unmodifiable(known.values));
   }
 
   Future<void> saveGamificationState(GamificationState state) async {

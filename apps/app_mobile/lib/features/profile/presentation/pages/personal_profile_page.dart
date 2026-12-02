@@ -208,7 +208,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
       appBar: AppBar(title: const Text('Editar perfil')),
       body: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('No se pudo cargar el perfil: $error')),
+        error: (_, __) => Center(child:TextButton(onPressed:()=>ref.invalidate(userExperienceProfileProvider),child:const Text('Reintentar cargar perfil'))),
         data: (saved) {
           if (_draft == null) {
             _draft = saved;
@@ -227,8 +227,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
             key: _formKey,
             child: Column(children:[Expanded(child: AbsorbPointer(absorbing:_saving,child: SingleChildScrollView(
               key: const ValueKey('profile_editor_scroll'),
-              padding: EdgeInsets.fromLTRB(AppUiTokens.of(context).pageHorizontalPadding, 8,
-                AppUiTokens.of(context).pageHorizontalPadding, 24),
+              padding: AppUiTokens.of(context).pageInsets(),
               child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children: [
                 Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                   ProfileAvatar(profile: draft, radius: 44, previewEnabled: true),
@@ -250,11 +249,7 @@ class _PersonalProfilePageState extends ConsumerState<PersonalProfilePage> {
                     hintText: '¿Cómo quieres que te llamemos?',
                   ),
                   validator: (text) {
-                    if ((text ?? '').trim().length > 40) return 'Máximo 40 caracteres.';
-                    if ((text ?? '').contains(RegExp(r'[\x00-\x1F]'))) {
-                      return 'El nombre contiene caracteres no permitidos.';
-                    }
-                    return null; // El nombre es opcional.
+                    try{ProfileEditPolicy.normalizeDisplayName(text??'');return null;}on FormatException{return 'Usa un nombre de hasta 40 caracteres sin saltos de línea.';}
                   },
                 ),
                 const SizedBox(height: 12),

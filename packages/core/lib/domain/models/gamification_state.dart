@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 class Achievement {
   final String id;
   final String title;
@@ -14,6 +16,8 @@ class Achievement {
   });
 
   bool get isUnlocked => unlockedAt != null;
+  String get category=>id.startsWith('sessions_')?'Entrenamiento':id.startsWith('weeks_')||id=='streak_3'?'Constancia':id=='first_pr'?'Superación':'Trayectoria';
+  String? get tier=>switch(id){'sessions_10'||'weeks_4'=>'Bronce','sessions_25'||'weeks_12'=>'Plata','sessions_100'||'weeks_26'=>'Oro','sessions_250'||'weeks_52'=>'Platino',_=>null};
 
   Achievement copyWith({
     String? title,
@@ -60,6 +64,7 @@ class GamificationState {
   final int workoutStreak;
   final List<Achievement> achievements;
   final List<String> processedWorkoutIds;
+  final String? favoriteAchievementId;
 
   const GamificationState({
     this.xp = 0,
@@ -68,7 +73,20 @@ class GamificationState {
     this.workoutStreak = 0,
     this.achievements = const [],
     this.processedWorkoutIds = const [],
+    this.favoriteAchievementId,
   });
+
+  static int levelForXp(int xp)=>math.sqrt(math.max(0,xp)/150).floor()+1;
+  int get xpAtLevel=>150*math.pow(math.max(1,level)-1,2).toInt();
+  int get xpAtNextLevel=>150*math.pow(math.max(1,level),2).toInt();
+  int get xpRemaining=>math.max(0,xpAtNextLevel-xp);
+  double get levelProgress=>((xp-xpAtLevel)/(xpAtNextLevel-xpAtLevel)).clamp(0.0,1.0).toDouble();
+  static const ranks=[(1,'Iniciando'),(5,'En camino'),(15,'Disciplinado'),(30,'Veterano'),(50,'Ejemplo de constancia')];
+  String get rank=>ranks.lastWhere((r)=>r.$1<=math.max(1,level)).$2;
+  (int,String)? get nextRank {for(final r in ranks){if(r.$1>level)return r;}return null;}
+  Achievement? get favoriteAchievement {for(final a in achievements){if(a.id==favoriteAchievementId&&a.isUnlocked)return a;}return null;}
+  List<Achievement> get unlockedNewestFirst=>achievements.where((a)=>a.isUnlocked).toList()..sort((a,b){final date=b.unlockedAt!.compareTo(a.unlockedAt!);return date==0?a.id.compareTo(b.id):date;});
+  List<Achievement> get upcoming=>achievements.where((a)=>!a.isUnlocked).toList()..sort((a,b){final progress=b.progress.compareTo(a.progress);return progress==0?achievements.indexOf(a).compareTo(achievements.indexOf(b)):progress;});
 
   bool hasProcessedWorkout(String workoutId) =>
       processedWorkoutIds.contains(workoutId);
@@ -80,6 +98,8 @@ class GamificationState {
     int? workoutStreak,
     List<Achievement>? achievements,
     List<String>? processedWorkoutIds,
+    String? favoriteAchievementId,
+    bool clearFavoriteAchievement=false,
   }) {
     return GamificationState(
       xp: xp ?? this.xp,
@@ -88,6 +108,7 @@ class GamificationState {
       workoutStreak: workoutStreak ?? this.workoutStreak,
       achievements: achievements ?? this.achievements,
       processedWorkoutIds: processedWorkoutIds ?? this.processedWorkoutIds,
+      favoriteAchievementId:clearFavoriteAchievement?null:favoriteAchievementId??this.favoriteAchievementId,
     );
   }
 
@@ -99,6 +120,7 @@ class GamificationState {
       'workoutStreak': workoutStreak,
       'achievements': achievements.map((a) => a.toJson()).toList(),
       'processedWorkoutIds': processedWorkoutIds,
+      'favoriteAchievementId':favoriteAchievementId,
     };
   }
 
@@ -113,6 +135,7 @@ class GamificationState {
               ?.map((e) => Achievement.fromJson(Map<String, dynamic>.from(e)))
               .toList() ??
           [],
+      favoriteAchievementId:json['favoriteAchievementId'] as String?,
       processedWorkoutIds: (json['processedWorkoutIds'] as List<dynamic>?)
               ?.map((id) => id.toString())
               .toList() ??

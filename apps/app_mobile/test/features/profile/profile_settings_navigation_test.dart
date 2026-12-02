@@ -93,7 +93,8 @@ void main() {
     expect(find.byType(ProfileSettingsPage), findsOneWidget);
     expect(find.text('Ajustes'), findsOneWidget);
     expect(find.text('PERSONALIZACIÓN'), findsOneWidget);
-    expect(find.text('Personalizar'), findsOneWidget);
+    expect(find.text('Contenido e Inicio'), findsOneWidget);
+    expect(find.text('Cuenta STK Haven'), findsOneWidget);
     expect(find.text('Tu experiencia'), findsNothing);
     expect(find.byKey(const ValueKey('settings_quick_light')), findsNothing);
     expect(find.byKey(const ValueKey('settings_quick_dark')), findsNothing);

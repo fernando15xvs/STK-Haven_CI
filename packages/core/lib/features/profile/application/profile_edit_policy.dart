@@ -4,6 +4,12 @@ import 'package:core/domain/models/user_experience_profile.dart';
 /// Pure Dart merge of the single editor's owned fields. A stale draft never
 /// overwrites unrelated settings or silently restores revoked demographic data.
 class ProfileEditPolicy {
+  static String normalizeDisplayName(String raw){
+    final name=raw.trim();
+    if(name.length>40||name.contains(RegExp(r'[\x00-\x1F]')))throw const FormatException('Nombre no válido.');
+    return name;
+  }
+
   /// Local optional demographics are distinct from legal age/eligibility.
   /// Revocation clears only these fields; unrelated history and settings stay.
   static UserExperienceProfile withDemographicConsent(
@@ -25,10 +31,7 @@ class ProfileEditPolicy {
     final proposed = draft.toJson();
     final latest = current.toJson();
     bool equal(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
-    final name = draft.displayName.trim();
-    if (name.length > 40 || name.contains(RegExp(r'[\x00-\x1F]'))) {
-      throw const FormatException('Nombre no válido.');
-    }
+    final name = normalizeDisplayName(draft.displayName);
     proposed['displayName'] = name;
     const groups = [
       ['displayName'], ['avatarEmoji','avatarPhotoBase64'], ['trainingGoal'],

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -15,14 +13,50 @@ final gamificationRepositoryProvider = Provider<GamificationRepository>((ref) {
 
 class GamificationNotifier extends Notifier<GamificationState> {
   GamificationRepository get _repository=>ref.read(gamificationRepositoryProvider);
+  Future<void>? _pending;
+  Future<T> _serialize<T>(Future<T> Function() operation)async{
+    final previous=_pending;
+    final result=previous==null?Future<T>.sync(operation):previous.then((_)=>operation());
+    final tail=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    _pending=tail;
+    try{return await result;}finally{await tail;if(identical(_pending,tail))_pending=null;}
+  }
 
   @override
   GamificationState build() {
-    return ref.watch(gamificationRepositoryProvider).getGamificationState();
+    final saved=ref.watch(gamificationRepositoryProvider).getGamificationState();
+    // Historical medals are derived from dated evidence; XP is never replayed.
+    return recognizeHistory(saved,Hive.isBoxOpen(HiveBoxes.history)?ref.read(workoutHistoryProvider):const [],DateTime.now());
   }
 
   static bool eligibleSet(WorkoutSet set)=>set.completed&&!set.warmup&&set.recordedOutcome==null&&
       set.performanceReps>0&&set.performedVolume.isFinite&&set.performedVolume>=0&&set.performanceWeight.isFinite&&set.performanceWeight>=0;
+
+  /// The new series reward valid activity and distinct weeks, not heavier
+  /// loads, daily streak pressure or additional XP. Dates come from evidence.
+  static GamificationState recognizeHistory(GamificationState current,Iterable<WorkoutSession> history,DateTime now){
+    final sessions=history.where((s)=>!s.finishedAt.isAfter(now)&&!s.finishedAt.isBefore(s.startedAt)&&s.exercises.any((e)=>e.sets.any(eligibleSet))&&s.exercises.expand((e)=>e.sets).where((set)=>set.setType==WorkoutSetType.working).every((set)=>set.completed)).toList()..sort((a,b)=>a.finishedAt.compareTo(b.finishedAt));
+    final seen=<String>{};
+    final valid=sessions.where((s)=>seen.add(s.id)).toList();
+    final weeks=<DateTime,DateTime>{};
+    for(final s in valid){final local=s.finishedAt.toLocal();final monday=DateTime(local.year,local.month,local.day-local.weekday+1);weeks.putIfAbsent(monday,()=>s.finishedAt);}
+    final known={for(final a in current.achievements)a.id:a};
+    void milestone(String id,String title,String description,int target,List<DateTime> dates){
+      final old=known[id];if(old?.isUnlocked==true)return;
+      known[id]=Achievement(id:id,title:title,description:description,progress:(dates.length/target).clamp(0.0,1.0).toDouble(),unlockedAt:dates.length>=target?dates[target-1]:null);
+    }
+    final dates=valid.map((s)=>s.finishedAt).toList();
+    for(final n in [10,25,100,250]){milestone('sessions_$n','Trayectoria · $n sesiones','Completa $n entrenamientos con trabajo válido.',n,dates);}
+    for(final n in [4,12,26,52]){milestone('weeks_$n','Constancia · $n semanas','Registra actividad válida en $n semanas distintas; no tienen que ser consecutivas.',n,weeks.values.toList());}
+    return current.copyWith(achievements:List.unmodifiable(known.values));
+  }
+
+  Future<void> setFavoriteAchievement(String? id) => _serialize(() async {
+    if(id!=null&&!state.achievements.any((a)=>a.id==id&&a.isUnlocked))throw ArgumentError('Medalla no desbloqueada');
+    final next=state.copyWith(favoriteAchievementId:id,clearFavoriteAchievement:id==null);
+    await _repository.saveGamificationState(next);
+    state=next;
+  });
 
   static int longestStreak(Iterable<WorkoutSession> history){
     final days=<int>{};
@@ -42,7 +76,7 @@ class GamificationNotifier extends Notifier<GamificationState> {
     return best;
   }
 
-  Future<bool> addWorkoutSession(WorkoutSession session) async {
+  Future<bool> addWorkoutSession(WorkoutSession session) => _serialize(() async {
     // Finishing a workout can be retried after an app/process failure. Never
     // award XP or volume twice for the same persisted workout session.
     if (state.hasProcessedWorkout(session.id)) {
@@ -66,10 +100,10 @@ class GamificationNotifier extends Notifier<GamificationState> {
     final earnedXp =
         (completedSets * 25) + (durationMin * 5) + (volume / 200).floor();
     final newXp = state.xp + earnedXp;
-    final newLevel = sqrt(newXp / 150).floor() + 1;
+    final newLevel = GamificationState.levelForXp(newXp);
     final newTotalVolume = state.totalVolumeLifted + volume;
 
-    state = state.copyWith(
+    var next = state.copyWith(
       xp: newXp,
       level: newLevel,
       totalVolumeLifted: newTotalVolume,
@@ -81,17 +115,19 @@ class GamificationNotifier extends Notifier<GamificationState> {
 
     final history=ref.read(workoutHistoryProvider);
     final streak=longestStreak([...history,session]);
-    state=state.copyWith(workoutStreak:streak);
-    _evaluateAchievements(newTotalVolume);
-    await _repository.saveGamificationState(state);
+    next=next.copyWith(workoutStreak:streak);
+    next=_evaluateAchievements(next,newTotalVolume);
+    next=recognizeHistory(next,[...history,session],DateTime.now());
+    await _repository.saveGamificationState(next);
+    state=next;
     return true;
-  }
+  });
 
-  void _evaluateAchievements(double totalVolume) {
+  GamificationState _evaluateAchievements(GamificationState current,double totalVolume) {
     final updatedAchievements = <Achievement>[];
     bool stateChanged = false;
 
-    for (final achievement in state.achievements) {
+    for (final achievement in current.achievements) {
       if (achievement.isUnlocked) {
         updatedAchievements.add(achievement);
         continue;
@@ -110,7 +146,7 @@ class GamificationNotifier extends Notifier<GamificationState> {
           if (progress >= 1.0) unlocked = true;
           break;
         case 'streak_3':
-          progress=(state.workoutStreak/3).clamp(0.0,1.0);
+          progress=(current.workoutStreak/3).clamp(0.0,1.0);
           unlocked=progress>=1.0;
           break;
       }
@@ -128,12 +164,10 @@ class GamificationNotifier extends Notifier<GamificationState> {
       }
     }
 
-    if (stateChanged) {
-      state = state.copyWith(achievements: updatedAchievements);
-    }
+    return stateChanged?current.copyWith(achievements:updatedAchievements):current;
   }
 
-  Future<void> checkFirstPr() async {
+  Future<void> checkFirstPr() => _serialize(() async {
     final updatedAchievements = <Achievement>[];
     bool stateChanged = false;
 
@@ -156,10 +190,11 @@ class GamificationNotifier extends Notifier<GamificationState> {
     }
 
     if (stateChanged) {
-      state = state.copyWith(achievements: updatedAchievements);
-      await _repository.saveGamificationState(state);
+      final next=state.copyWith(achievements:updatedAchievements);
+      await _repository.saveGamificationState(next);
+      state=next;
     }
-  }
+  });
 }
 
 final gamificationProvider =

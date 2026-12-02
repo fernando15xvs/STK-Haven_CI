@@ -1,3 +1,4 @@
+import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/core/utils/numeric_input.dart';
@@ -87,12 +88,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   bool _demographicConsent=false;
   DateTime? _demographicConsentedAt;
   bool _saveFirstMeasurement = false;
+  final _nameController=TextEditingController();
   final _weightController = TextEditingController();
   final _heightController = TextEditingController();
 
   @override
   void dispose() {
     _pageController.dispose();
+    _nameController.dispose();
     _weightController.dispose();
     _heightController.dispose();
     super.dispose();
@@ -142,6 +145,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   UserExperienceProfile _buildProfile() {
     return UserExperienceProfile(
+      displayName:_nameController.text.trim(),
       trainingGoal: _goal,
       trainingExperience: _experience,
       dailyActivityLevel: _dailyActivity,
@@ -264,6 +268,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           throw StateError('La cuenta cambió durante el registro.');
         }
       }
+      ProfileEditPolicy.normalizeDisplayName(_nameController.text);
       final profile = _buildProfile();
       await ref
           .read(userExperienceProfileProvider.notifier)
@@ -866,8 +871,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       title: 'Tu perfil básico',
       subtitle: 'Estos datos son opcionales. Te evitan repetir preguntas.',
       actionLabel: 'Continuar',
-      onAction: _next,
+      onAction: (){
+        try{ProfileEditPolicy.normalizeDisplayName(_nameController.text);_next();}
+        on FormatException{ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Usa un nombre de hasta 40 caracteres sin saltos de línea.')));}
+      },
       children: [
+        TextField(key:const ValueKey('onboarding_display_name'),controller:_nameController,maxLength:40,textCapitalization:TextCapitalization.words,textInputAction:TextInputAction.done,decoration:const InputDecoration(labelText:'Nombre o apodo (opcional)')),
+        SizedBox(height:AppUiTokens.of(context).itemGap),
         if (!_legalFlowRequested) ...[
         Text('Fecha de nacimiento (opcional)', style: AppTypography.labelLarge),
         const SizedBox(height: 6),

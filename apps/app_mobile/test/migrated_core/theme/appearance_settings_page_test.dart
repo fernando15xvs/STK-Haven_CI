@@ -71,9 +71,15 @@ void main() {
         'Coral',
         'Pizarra',
       ]) {
-        expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+        expect(find.text(label), findsOneWidget);
       }
-      // The expanded appearance sections can leave OLED unbuilt in ListView.
+      // No preview; OLED belongs only to the effective dark theme.
+      expect(find.text('VISTA PREVIA'),findsNothing);
+      await tester.scrollUntilVisible(find.text('Relieve sutil en tarjetas'),200,scrollable:find.byType(Scrollable));
+      expect(find.text('Negro puro OLED'),findsNothing);
+      await tester.scrollUntilVisible(find.text('Oscuro'),-250,scrollable:find.byType(Scrollable));
+      await tester.tap(find.text('Oscuro'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Negro puro OLED'),
         200,
@@ -82,6 +88,11 @@ void main() {
       await tester.tap(find.text('Negro puro OLED'));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).appearance.oledBlack, true);
+      await tester.scrollUntilVisible(find.text('Claro'),-250,scrollable:find.byType(Scrollable));
+      await tester.tap(find.text('Claro'));await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Relieve sutil en tarjetas'),200,scrollable:find.byType(Scrollable));
+      expect(find.text('Negro puro OLED'),findsNothing);
+      expect(container.read(settingsProvider).appearance.oledBlack,true);
       expect(tester.takeException(), isNull);
     },
   );

@@ -1,3 +1,4 @@
+import 'gamification_state.dart';
 import 'personal_record.dart';
 import 'progression_suggestion.dart';
 import 'workout_session.dart';
@@ -66,6 +67,7 @@ class WorkoutAnalysisResult {
   final List<ProgressionSuggestion> deloadSuggestions;
   final SessionComparison? comparison; // null if it's the first time doing this routine
   final List<ExercisePerformanceComparison> exerciseComparisons;
+  final List<Achievement> newRecognitions;
 
   WorkoutAnalysisResult({
     required this.session,
@@ -77,5 +79,8 @@ class WorkoutAnalysisResult {
     required this.deloadSuggestions,
     required this.comparison,
     this.exerciseComparisons = const [],
+    this.newRecognitions=const [],
   });
+
+  WorkoutAnalysisResult withRecognitions(List<Achievement> recognitions)=>WorkoutAnalysisResult(session:session,totalVolume:totalVolume,completedSetsCount:completedSetsCount,durationSeconds:durationSeconds,personalRecords:personalRecords,progressionSuggestions:progressionSuggestions,deloadSuggestions:deloadSuggestions,comparison:comparison,exerciseComparisons:exerciseComparisons,newRecognitions:List.unmodifiable(recognitions));
 }

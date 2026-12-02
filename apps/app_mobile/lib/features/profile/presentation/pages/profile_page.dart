@@ -4,7 +4,7 @@ import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:gym_tracker/core/theme/app_ui_styles.dart';
+import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/personal_profile_page.dart';
@@ -23,7 +23,8 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userExperienceProfileProvider).value;
+    final profileState=ref.watch(userExperienceProfileProvider);
+    final profile = profileState.value;
     final tokens = AppUiTokens.of(context);
     return Scaffold(
       body: SafeArea(
@@ -37,11 +38,16 @@ class ProfilePage extends ConsumerWidget {
               onPressed: () => _open(context, const ProfileSettingsPage()),
             )),
             PersonalProfileSummary(
+              favoriteTitle:ref.watch(gamificationProvider.select((s)=>s.favoriteAchievement?.title)),
               onEdit: () => _open(
                 context,
                 const PersonalProfilePage(),
               ),
             ),
+            SizedBox(height:tokens.itemGap),
+            ActionNavigationGroup(children:[ActionNavigationTile(key:const ValueKey('profile_open_account'),icon:Icons.person_outline,title:'Cuenta STK Haven',compact:true,onTap:()=>_open(context,const AccountEntryPage()))]),
+            if(profileState.isLoading&&profile==null)const LinearProgressIndicator(),
+            if(profileState.hasError&&profile==null)TextButton(onPressed:()=>ref.invalidate(userExperienceProfileProvider),child:const Text('Reintentar cargar perfil')),
             if (profile?.needsOptionalTrainingFollowup == true) ...[
               SizedBox(height: tokens.sectionGap),
               PremiumCard(
@@ -174,7 +180,7 @@ class _ProfileFacts extends StatelessWidget {
       ('Experiencia', experience),
       ('Frecuencia',
        profile?.trainingDaysPerWeek == null
-           ? 'Sin definir'
+           ? 'Variable'
            : '${profile!.trainingDaysPerWeek} días'),
       ('Equipamiento', environment),
       ('Duración', duration),

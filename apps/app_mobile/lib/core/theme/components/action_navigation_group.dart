@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import '../app_card_surface.dart';
 
-/// A flat, theme-aware surface for related destinations or actions.
+/// Shared card paint (including relief), with Material ink inside.
 class ActionNavigationGroup extends StatelessWidget {
   const ActionNavigationGroup({super.key, required this.children});
   final List<Widget> children;
@@ -10,8 +11,8 @@ class ActionNavigationGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final tokens = AppUiTokens.of(context);
-    return Material(
-      color: colors.surface,
+    return DecoratedBox(decoration:AppCardSurface.decoration(context),child:Material(
+      color: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.cardRadius),
         side: BorderSide(color: colors.surfaceBorder, width: tokens.borderWidth),
@@ -27,19 +28,21 @@ class ActionNavigationGroup extends StatelessWidget {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 
 /// Full-width Material action with feedback and wrapping text.
 class ActionNavigationTile extends StatelessWidget {
   const ActionNavigationTile({
-    super.key, required this.icon, required this.title, this.subtitle,
+    super.key, required this.icon, required this.title, this.subtitle, this.value, this.compact=false,
     required this.onTap,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? value;
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -55,10 +58,9 @@ class ActionNavigationTile extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm, vertical: AppSpacing.sm),
+            padding: EdgeInsets.symmetric(horizontal: tokens.cardPadding, vertical:compact?tokens.compactPadding/2:tokens.itemGap),
             child: Row(children: [
-              Container(
+              if(compact) Icon(icon,size:22,color:enabled?colors.textSecondary:colors.textDisabled) else Container(
                 width: 40, height: 40,
                 decoration: BoxDecoration(
                   color: enabled ? colors.primaryFaded : colors.surfaceHigh,
@@ -72,7 +74,7 @@ class ActionNavigationTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppTypography.headlineSmall.copyWith(
+                  Text(title, style: (compact?AppTypography.bodyMedium:AppTypography.headlineSmall).copyWith(
                     color: enabled ? colors.textPrimary : colors.textDisabled)),
                   if (subtitle != null) ...[
                     const SizedBox(height: AppSpacing.xxs),
@@ -81,6 +83,7 @@ class ActionNavigationTile extends StatelessWidget {
                   ],
                 ],
               )),
+              if(value!=null)...[SizedBox(width:tokens.itemGap),Flexible(child:Text(value!,textAlign:TextAlign.end,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)))],
               const SizedBox(width: AppSpacing.xs),
               Icon(Icons.chevron_right, size: 20,
                 color: enabled ? colors.textSecondary : colors.textDisabled),

@@ -2,6 +2,14 @@ import 'package:test/test.dart';
 import 'package:core/domain/models/gamification_state.dart';
 
 void main() {
+  test('level formula, rank and favorite survive backup without changing XP',(){
+    final medal=Achievement(id:'sessions_10',title:'Trayectoria',description:'10 sesiones',unlockedAt:DateTime(2026,1,1),progress:1);
+    final state=GamificationState(xp:86053,level:GamificationState.levelForXp(86053),achievements:[medal],favoriteAchievementId:medal.id);
+    expect(state.level,24);expect(state.xpRemaining,347);expect(state.rank,'Disciplinado');
+    final restored=GamificationState.fromJson(state.toJson());
+    expect(restored.favoriteAchievement?.id,medal.id);expect(restored.xp,86053);
+    expect(restored.copyWith(clearFavoriteAchievement:true).favoriteAchievement,isNull);
+  });
   test('processed workout ids survive serialization', () {
     const state = GamificationState(
       xp: 120,

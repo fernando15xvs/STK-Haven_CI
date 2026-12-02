@@ -1,4 +1,6 @@
 import 'package:core/domain/models/routine.dart';
+import 'package:core/domain/models/gamification_state.dart';
+import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/progression_suggestion.dart';
 import 'package:core/features/workout/application/active_workout_suggestions_provider.dart';
@@ -8,6 +10,21 @@ import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:test/test.dart';
 
 void main(){
+  test('optional display name shares normalization and validation',(){
+    expect(ProfileEditPolicy.normalizeDisplayName('  Atleta  '),'Atleta');
+    expect(ProfileEditPolicy.normalizeDisplayName('  '),'');
+    expect(()=>ProfileEditPolicy.normalizeDisplayName('a\nb'),throwsFormatException);
+  });
+  test('new medals use dated full sessions, distinct weeks and preserve historical XP',(){
+    WorkoutSession session(int day,String id,{bool partial=false})=>WorkoutSession(id:id,routineNameSnapshot:'Test',startedAt:DateTime(2025,1,day,9),finishedAt:DateTime(2025,1,day,10),durationSeconds:3600,exercises:[WorkoutExercise(exerciseId:'curl',exerciseNameSnapshot:'Curl',muscleGroupSnapshot:'Bíceps',sets:[const WorkoutSet(weight:20,reps:8,completed:true),if(partial)const WorkoutSet(weight:20,reps:0,completed:false)])]);
+    final history=[for(var i=1;i<=10;i++)session(i*7,'s$i'),session(1,'s1'),session(2,'partial',partial:true)];
+    final result=GamificationNotifier.recognizeHistory(const GamificationState(xp:300,level:2),history,DateTime(2025,5,1));
+    expect(result.xp,300);expect(result.achievements.firstWhere((a)=>a.id=='sessions_10').isUnlocked,isTrue);
+    expect(result.achievements.firstWhere((a)=>a.id=='sessions_25').progress,.4);
+    expect(result.achievements.firstWhere((a)=>a.id=='weeks_4').isUnlocked,isTrue);
+    final rebuilt=GamificationNotifier.recognizeHistory(result,[],DateTime(2025,6,1));
+    expect(rebuilt.achievements.firstWhere((a)=>a.id=='sessions_10').isUnlocked,isTrue);
+  });
   test('weekly workout reminders preserve previous daily behavior and round trip', () {
     final old = SettingsState.fromJson({});
     expect(old.workoutReminderDaysMask, 127);

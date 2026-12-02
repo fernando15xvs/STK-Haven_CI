@@ -51,7 +51,10 @@ void main() {
     final badges = File(
       'lib/features/profile/presentation/pages/achievements_page.dart',
     ).readAsStringSync();
-    expect(badges, contains('SliverList.builder('));
+    expect(badges, contains('PremiumCard('));
+    expect(badges, contains('LayoutBuilder('));
+    expect(badges, contains('favoriteAchievement'));
+    expect(badges, contains('Historial de reconocimientos'));
     expect(badges, isNot(contains('SliverGrid(')));
     expect(badges, isNot(contains('Colors.grey')));
     expect(badges, isNot(contains('Colors.amber')));
@@ -62,7 +65,9 @@ void main() {
     final appearance = File('${root}pages/appearance_settings_page.dart').readAsStringSync();
     final device = File('${root}widgets/platform_settings_page.dart').readAsStringSync();
     final section = File('${root}widgets/profile_section_card.dart').readAsStringSync();
-    expect(appearance, contains("ValueKey('appearance_card_preview')"));
+    expect(appearance, isNot(contains("ValueKey('appearance_card_preview')")));
+    expect(appearance, contains('Brightness.dark'));
+    expect(appearance, contains('appFontFamilyName(entry.$1)'));
     expect(appearance, isNot(contains('boxShadow: colors.shadows')));
     expect(device, contains('ProfileSectionCard('));
     expect(device, isNot(contains('class _SectionCard')));

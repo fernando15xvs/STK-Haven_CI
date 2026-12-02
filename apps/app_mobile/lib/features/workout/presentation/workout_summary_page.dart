@@ -132,6 +132,13 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                             ),
                           ),
                         ),
+                        if(widget.analysisResult.newRecognitions.isNotEmpty)...[
+                          SizedBox(height:AppUiTokens.of(context).itemGap),
+                          FadeTransition(opacity:_fadeAnim,child:PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                            Row(children:[Icon(Icons.emoji_events_outlined,color:AppColors.of(context).gold),const SizedBox(width:AppSpacing.sm),Expanded(child:Text('Nuevo reconocimiento',style:AppTypography.headlineSmall))]),
+                            for(final medal in widget.analysisResult.newRecognitions)Text(medal.title,style:AppTypography.bodyMedium),
+                          ]))),
+                        ],
                         if (showClosingReflection) ...[
                           const SizedBox(height: AppSpacing.md),
                           WorkoutClosingReflectionCard(

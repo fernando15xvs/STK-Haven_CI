@@ -1040,6 +1040,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         effectiveSets.isNotEmpty && effectiveSets.every((set) => set.completed);
 
     try {
+      final unlockedBefore=sessionIsComplete?ref.read(gamificationProvider).unlockedNewestFirst.map((a)=>a.id).toSet():null;
       // The same session id is reused when an incomplete workout is resumed,
       // so the final save replaces the partial snapshot instead of duplicating
       // it in history.
@@ -1082,7 +1083,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       }
       ref.invalidate(nextProgramSessionProvider);
 
-      return WorkoutFinished(analysisResult);
+      return WorkoutFinished(unlockedBefore==null?analysisResult:analysisResult.withRecognitions(ref.read(gamificationProvider).unlockedNewestFirst.where((a)=>!unlockedBefore.contains(a.id)).toList()));
     } catch (_) {
       // Keep the draft and recover the timer on failed saving/analysis.
       final end = restEndBeforeFinish;
