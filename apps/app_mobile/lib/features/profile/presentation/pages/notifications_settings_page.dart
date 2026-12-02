@@ -1,7 +1,8 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:gym_tracker/platform/workout/mobile_workout_notification_service.dart';
 import 'package:gym_tracker/core/theme/components/app_weekday_selector.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/nutrition/presentation/pages/nutrition_intelligence_page_mobile.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
@@ -24,14 +25,21 @@ class NotificationsSettingsPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<NotificationsSettingsPage> createState()=>_NotificationsSettingsPageState();
 }
-class _NotificationsSettingsPageState extends ConsumerState<NotificationsSettingsPage>{
+class _NotificationsSettingsPageState extends ConsumerState<NotificationsSettingsPage> with WidgetsBindingObserver{
+  bool? _permission;
+  int _permissionRequest=0;
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_checkPermission();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);super.dispose();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)_checkPermission();}
+  Future<void> _checkPermission()async{final request=++_permissionRequest;bool? value;try{if(!kIsWeb)value=await MobileWorkoutNotificationService.notificationPermissionStatus();}catch(_){}if(mounted&&request==_permissionRequest)setState(()=>_permission=value);}
+  String _status(bool enabled)=>!enabled?'Sin avisos':_permission==false?'Permiso bloqueado':_permission==true?'Avisos configurados':'Configurados · permiso sin comprobar';
   bool _busy=false;
   Future<void> _run(Future<void> Function() operation)async{
     if(_busy)return;
     setState(()=>_busy=true);
     try{await operation();}catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo actualizar el aviso. Reinténtalo.')));
-    }finally{if(mounted)setState(()=>_busy=false);}
+    }finally{if(mounted){setState(()=>_busy=false);await _checkPermission();}}
   }
   @override
   Widget build(BuildContext context) {
@@ -51,6 +59,8 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
       body: ListView(
         padding: SecondaryScreenInsets.scrollPadding(context, tokens.pageInsets()),
         children: [
+          ProfileSectionCard(title:'Permiso del dispositivo',children:[ListTile(contentPadding:EdgeInsets.zero,leading:Icon(_permission==false?Icons.notifications_off_outlined:Icons.notifications_outlined),title:Text(_permission==true?'Permiso concedido':_permission==false?'Permiso no concedido':'Permiso sin comprobar'),subtitle:const Text('El permiso no garantiza la entrega de los avisos.'),trailing:IconButton(tooltip:'Comprobar permiso',onPressed:_busy?null:_checkPermission,icon:const Icon(Icons.refresh)))]),
+          SizedBox(height:tokens.sectionGap),
           ProfileSectionCard(
             title: 'Mensajes personales',
             children: [
@@ -154,7 +164,7 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                   leading: const Icon(Icons.schedule_outlined),
                   title: const Text('Hora'),
                   subtitle: Text(
-                    TimeOfDay(hour:settings.workoutReminderHour,minute:settings.workoutReminderMinute).format(context),
+                    AppDateText.clock(settings.workoutReminderHour*60+settings.workoutReminderMinute),
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy?null:()=>_run(() async {
@@ -165,11 +175,12 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                         minute: settings.workoutReminderMinute,
                       ),
                     );
-                    if (selected != null) {
+                    if (selected != null && context.mounted) {
                       await settingsNotifier.setWorkoutReminderTime(
                         hour: selected.hour,
                         minute: selected.minute,
                       );
+                      if(context.mounted&&!ref.read(settingsProvider).workoutRemindersEnabled)_showPermissionMessage(context);
                     }
                   }),
                 ),
@@ -194,7 +205,7 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                 leading: const Icon(Icons.water_drop_outlined),
                 title: const Text('Hidratación'),
                 subtitle: Text(
-                  '${hydrationPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
+                  _status(hydrationPrefs.reminderEnabled),
                 ),
               ),
               const Divider(height: 1),
@@ -204,7 +215,7 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
                 title: const Text('Pasos'),
                 subtitle: Text(
                   
-                  '${stepPrefs.reminderEnabled ? 'Avisos activos' : 'Sin avisos'}',
+                  _status(stepPrefs.reminderEnabled),
                 ),
               ),
               const Divider(height: 1),
@@ -248,11 +259,9 @@ class _NotificationsSettingsPageState extends ConsumerState<NotificationsSetting
             ),
           ],
           SizedBox(height: tokens.sectionGap),
-          const PremiumCard(
-            child: Text(
+          const Text(
               'STK Haven usa recordatorios locales del dispositivo. '
               'La hora se interpreta en la zona horaria actual del teléfono.',
-            ),
           ),
         ],
       ),

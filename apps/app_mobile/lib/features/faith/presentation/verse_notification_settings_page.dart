@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +24,13 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
   int _interval = 120, _start = 480, _end = 1200;
   List<int> _times = [480];
   bool _enabled = false, _loading = true, _busy = false;
+  bool _dirty=false,_allowExit=false,_confirming=false;
+  void _edit(VoidCallback change){if(!_busy)setState((){change();_dirty=true;});}
+  Future<void> _confirmExit(bool didPop)async{
+    if(didPop||_busy||_allowExit||!_dirty||_confirming)return;
+    _confirming=true;
+    try{final discard=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('¿Descartar cambios?'),content:const Text('Se conservarán los horarios guardados.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Seguir editando')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Descartar'))]));if(discard==true&&mounted){setState(()=>_allowExit=true);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)Navigator.pop(context);});}}finally{_confirming=false;}
+  }
   String _status = 'Comprobando los avisos…';
 
   @override
@@ -100,16 +110,16 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
   );
 
   Future<void> _save() async {
+    if(_busy)return;
     setState(() => _busy = true);
     VerseNotificationSchedule? previous;
+    var disabling=false;
     try {
       if (!_enabled) {
-        await ref
-            .read(settingsProvider.notifier)
-            .setDailyVerseNotifications(false);
-        await _diagnose();
-        if (mounted) _message('Avisos desactivados.');
-        return;
+        // Cancellation must not depend on the validity of a draft schedule.
+        await ref.read(settingsProvider.notifier).setDailyVerseNotifications(false);
+        disabling=true;
+        if(!mounted)return;
       }
       _schedule.minutes;
       // Preserve consent in SettingsNotifier; storing hours never opts in.
@@ -120,20 +130,18 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
       }
       await VerseScheduleRepository.save(_schedule);
       if (!mounted) return;
-      await ref
-          .read(settingsProvider.notifier)
-          .setDailyVerseNotifications(_enabled);
+      if(!disabling)await ref.read(settingsProvider.notifier).setDailyVerseNotifications(true);
       if (!mounted) return;
       final effective = ref.read(settingsProvider).dailyVerseNotifications;
-      setState(() => _enabled = effective);
+      setState((){_enabled=effective;_dirty=false;});
       _message(
         effective
             ? 'Horarios guardados y avisos programados.'
-            : 'Avisos desactivados.',
+            : 'Horarios guardados. Avisos desactivados.',
       );
       await _diagnose();
     } catch (error) {
-      if (previous != null) {
+      if (previous != null && !disabling) {
         try {
           await VerseScheduleRepository.save(previous);
         } catch (_) {
@@ -186,31 +194,25 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(canPop:_allowExit||(!_dirty&&!_busy),onPopInvokedWithResult:(didPop,_)=>_confirmExit(didPop),child:Scaffold(
     appBar: AppBar(title: const Text('Versículos durante el día')),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : ListView(
-            padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(16)),
+            padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
             children: [
               const Text(
                 'Recibe versículos variados, independientes del versículo del día.',
               ),
-              SwitchListTile.adaptive(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Recibir versículos'),
                 value: _enabled,
                 onChanged: _busy
                     ? null
-                    : (value) => setState(() => _enabled = value),
+                    : (value) => _edit(() => _enabled = value),
               ),
-              DropdownButtonFormField<VerseScheduleMode>(
-                isExpanded: true,
-                initialValue: _mode,
-                decoration: const InputDecoration(
-                  labelText: 'Cuándo recibirlos',
-                ),
-                items: const [
+              AppFilterField<VerseScheduleMode>(label:'Cuándo recibirlos',value:_mode,options: const [
                   DropdownMenuItem(
                     value: VerseScheduleMode.interval,
                     child: Text('Cada cierto tiempo'),
@@ -220,17 +222,11 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                     child: Text('A horas específicas'),
                   ),
                 ],
-                onChanged: _busy
-                    ? null
-                    : (value) => setState(() => _mode = value!),
+                onChanged: _busy?null:(value){if(value!=null)_edit(()=>_mode=value);},
               ),
               const SizedBox(height: 16),
               if (_mode == VerseScheduleMode.interval) ...[
-                DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  initialValue: _interval,
-                  decoration: const InputDecoration(labelText: 'Frecuencia'),
-                  items: VerseNotificationSchedule.intervals
+                AppFilterField<int>(label:'Frecuencia',value:_interval,options: VerseNotificationSchedule.intervals
                       .map(
                         (value) => DropdownMenuItem(
                           value: value,
@@ -242,9 +238,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                         ),
                       )
                       .toList(),
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _interval = value!),
+                  onChanged: _busy?null:(value){if(value!=null)_edit(()=>_interval=value);},
                 ),
                 ListTile(
                   title: const Text('Desde'),
@@ -255,7 +249,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                       ? null
                       : () async {
                           final v = await _pick(_start);
-                          if (v != null && mounted) setState(() => _start = v);
+                          if (v != null && mounted) _edit(() => _start = v);
                         },
                 ),
                 ListTile(
@@ -265,7 +259,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                       ? null
                       : () async {
                           final v = await _pick(_end);
-                          if (v != null && mounted) setState(() => _end = v);
+                          if (v != null && mounted) _edit(() => _end = v);
                         },
                 ),
                 const Text(
@@ -282,7 +276,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                         ),
                         onDeleted: _busy
                             ? null
-                            : () => setState(() => _times.remove(time)),
+                            : () => _edit(() => _times.remove(time)),
                       ),
                   ],
                 ),
@@ -294,7 +288,7 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                       : () async {
                           final value = await _pick(720);
                           if (value != null && mounted)
-                            setState(
+                            _edit(
                               () =>
                                   _times = {..._times, value}.toList()..sort(),
                             );
@@ -302,21 +296,15 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
                 ),
               ],
               const SizedBox(height: 16),
-              const Text(
-                'Cada horario muestra un versículo distinto. La selección se renueva al abrir la app o guardar; si no la abres, se repite la selección guardada. Funciona sin conexión una vez descargada la Biblia.',
-              ),
+              Text('Los versículos se renuevan al abrir la app o guardar. Funcionan sin conexión tras descargar la Biblia.',style:AppTypography.bodySmall),
+              if(_dirty)const Text('Tienes cambios sin guardar.'),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _busy ? null : _save,
                 child: Text(_busy ? 'Preparando…' : 'Guardar'),
               ),
               const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(_status),
-                ),
-              ),
+              PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Semantics(liveRegion:true,child:Text(_status))),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _test,
                 icon: const Icon(Icons.notifications_active_outlined),
@@ -328,5 +316,5 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
               ),
             ],
           ),
-  );
+  ));
 }

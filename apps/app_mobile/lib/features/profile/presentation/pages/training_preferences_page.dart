@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart' show NumericDraftFormatter;
@@ -28,15 +29,9 @@ class TrainingPreferencesPage extends ConsumerWidget {
           ProfileSectionCard(
             title: 'Unidades y progresión',
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Unidad de peso'),
-                subtitle: const Text(
-                  'Se usa en entrenamientos, progresión y registros.',
-                ),
-                trailing: DropdownButton<WeightUnit>(
+              AppFilterField<WeightUnit>(label:'Unidad de peso',
                   value: settings.weightUnit,
-                  items: WeightUnit.values
+                  options: WeightUnit.values
                       .map(
                         (unit) => DropdownMenuItem(
                           value: unit,
@@ -47,14 +42,13 @@ class TrainingPreferencesPage extends ConsumerWidget {
                   onChanged: (unit) {
                     if (unit != null) notifier.setWeightUnit(unit);
                   },
-                ),
               ),
               const Divider(height: 1),
               ListTile(
                 contentPadding:EdgeInsets.zero,
                 title:const Text('Incremento de carga'),
-                subtitle:const Text('Valor general; cada ejercicio puede usar su propio salto.'),
-                trailing:Text('${WeightConverter.displayWeight(settings.defaultIncrement,settings.weightUnit).toStringAsFixed(2).replaceFirst(RegExp(r"0+$"),"").replaceFirst(RegExp(r"\.$"),"")} ${settings.weightUnit.label}'),
+                subtitle:Text('${WeightConverter.displayWeight(settings.defaultIncrement,settings.weightUnit).toStringAsFixed(2).replaceFirst(RegExp(r"0+$"),"").replaceFirst(RegExp(r"\.$"),"")} ${settings.weightUnit.label} · Valor general; cada ejercicio puede usar su propio salto.'),
+                trailing:const Icon(Icons.chevron_right),
                 onTap:()=>_editIncrement(context,ref,settings),
               ),
             ],
@@ -77,7 +71,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Precargar última ejecución'),
                 subtitle: const Text(
-                  'Copia peso, reps y RIR desde Exercise Memory; conserva objetivos y descansos de la rutina actual.',
+                  'Recupera peso, reps y RIR de tu última ejecución.',
                 ),
                 value: settings.prefillExerciseMemoryByDefault,
                 onChanged: notifier.setPrefillExerciseMemoryByDefault,
@@ -98,6 +92,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 onChanged: notifier.setAutoRestEnabled,
               ),
               if(settings.autoRestEnabled) ListTile(
+                contentPadding:EdgeInsets.zero,
                 title: const Text('Tiempo de descanso según'),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,7 +130,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 subtitle: Text(
                   kIsWeb
                       ? 'La preferencia se conserva para Android/iOS.'
-                      : 'Feedback al registrar series/lados y en el aviso de descanso.',
+                      : 'Vibra al registrar series y al terminar el descanso.',
                 ),
                 value: settings.vibrationEnabled,
                 onChanged: kIsWeb ? null : notifier.setVibrationEnabled,

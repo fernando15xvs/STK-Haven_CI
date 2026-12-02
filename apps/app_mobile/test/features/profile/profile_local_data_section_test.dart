@@ -31,7 +31,7 @@ void main(){
     expect(find.text('Hombre'),findsOneWidget);
     await tester.tap(find.text('Cerrar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('profile_clear_optional_data')));
+    await tester.tap(find.byKey(const ValueKey('profile_optional_demographics_consent')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar datos'));
     await tester.pumpAndSettle();
@@ -40,6 +40,8 @@ void main(){
     expect(saved.optionalDemographicsConsented,isFalse);
     expect(saved.eligibilityBirthDate,DateTime(2000,2,3));
     expect(saved.trainingDaysPerWeek,5);
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('profile_optional_demographics_consent'))).value,isFalse);
+    expect(find.byKey(const ValueKey('profile_clear_optional_data')),findsNothing);
     expect(tester.takeException(),isNull);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
@@ -29,10 +30,10 @@ class _PersonalizationSettingsPageState extends ConsumerState<PersonalizationSet
     final profile=ref.watch(userExperienceProfileProvider);
     final verse=ref.watch(settingsProvider.select((s)=>s.showDailyVerse));
     final ui=AppUiTokens.of(context);
-    return Scaffold(appBar:AppBar(title:const Text('Personalizar')),
+    return Scaffold(appBar:AppBar(title:const Text('Contenido e Inicio')),
       body:profile.when(loading:()=>const Center(child:CircularProgressIndicator()),
-        error:(_,__)=>const Center(child:Text('No se pudo cargar el perfil.')),
-        data:(p)=>ListView(padding:ui.pageInsets(),children:[
+        error:(_,__)=>Center(child:TextButton(onPressed:()=>ref.invalidate(userExperienceProfileProvider),child:const Text('Reintentar cargar perfil'))),
+        data:(p)=>ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
           ProfileSectionCard(title:'Bienestar en Inicio',children:[
             SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mostrar sueño'),value:p.showSleepOnHome,
               onChanged:_busy?null:(v)=>_save(p,p.copyWith(showSleepOnHome:v))),

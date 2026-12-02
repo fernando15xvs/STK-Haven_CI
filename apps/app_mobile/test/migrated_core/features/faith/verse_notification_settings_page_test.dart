@@ -1,3 +1,5 @@
+import 'package:core/features/faith/data/verse_schedule_repository.dart';
+import 'package:core/features/faith/domain/verse_notification_schedule.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:gym_tracker/features/faith/presentation/verse_notification_settings_page.dart';
@@ -69,6 +71,18 @@ void main() {
       expect(find.text('Frecuencia'), findsOneWidget);
       expect(find.text('Desde'), findsOneWidget);
       expect(find.text('Hasta'), findsOneWidget);
+      final save=find.widgetWithText(FilledButton,'Guardar');
+      await tester.scrollUntilVisible(save,160,scrollable:find.byType(Scrollable).first);
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save.hitTestable());
+      await tester.pumpAndSettle();
+      final stored=await VerseScheduleRepository.read();
+      expect(stored.mode,VerseScheduleMode.interval);
+      await tester.scrollUntilVisible(find.byType(SwitchListTile),-180,scrollable:find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect(ProviderScope.containerOf(tester.element(find.byType(VerseNotificationSettingsPage))).read(settingsProvider).dailyVerseNotifications,isFalse);
       expect(tester.takeException(), isNull);
       expect(
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,

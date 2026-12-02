@@ -349,7 +349,7 @@ class _StkMobilePrivacyPageState extends ConsumerState<StkMobilePrivacyPage> {
         subjectId: id,
         activeUserId: uid,
       );
-      return SwitchListTile.adaptive(
+      return SwitchListTile(
         key: ValueKey('stk_optional_${purpose.name}'),
         title: Text(label, style: AppTypography.bodyMedium),
         subtitle: Text(explanation,

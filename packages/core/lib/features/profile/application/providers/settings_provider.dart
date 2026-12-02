@@ -202,7 +202,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
         enabled: true, hour: state.workoutReminderHour,
         minute: state.workoutReminderMinute, daysMask: daysMask,
       );
-      if (!scheduled) return false;
+      if (!scheduled) {
+        // A failed reschedule may have cancelled old platform requests.
+        // Never report a reminder enabled without confirmed scheduling.
+        await updateSettings(state.copyWith(workoutRemindersEnabled:false));
+        return false;
+      }
     }
     await updateSettings(state.copyWith(workoutReminderDaysMask: daysMask));
     return state.workoutReminderDaysMask == daysMask;

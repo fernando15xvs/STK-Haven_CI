@@ -18,7 +18,8 @@ void main(){
     expect(privacy,contains('const ProfileLocalDataSection()'));
     expect(local,contains('profile_optional_demographics_consent'));
     expect(local,contains('profile_view_optional_data'));
-    expect(local,contains('profile_clear_optional_data'));
+    expect(local,isNot(contains('profile_clear_optional_data')));
+    expect(local,contains('onChanged:_busy?null:_change'));
     expect(local,contains('setOptionalDemographicConsent(enabled)'));
     expect(local,contains('Las copias anteriores no se modifican.'));
     expect(policy,contains('clearOptionalDemographicsConsentAt:true'));

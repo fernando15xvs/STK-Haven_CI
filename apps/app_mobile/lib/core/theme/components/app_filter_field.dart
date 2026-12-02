@@ -8,7 +8,7 @@ class AppFilterField<T> extends StatelessWidget {
   final String label;
   final T? value;
   final List<DropdownMenuItem<T>> options;
-  final ValueChanged<T?> onChanged;
+  final ValueChanged<T?>? onChanged;
   @override
   Widget build(BuildContext context)=>InputDecorator(
     decoration:InputDecoration(labelText:label),

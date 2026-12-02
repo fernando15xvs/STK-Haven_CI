@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/services/personal_motivational_reminder_service.dart';
@@ -174,7 +176,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
           : actual == expected
               ? 'Avisos confirmados en el dispositivo: $actual de $expected.'
               : 'Solo hay $actual de $expected avisos programados. '
-                  'Revisa las notificaciones de STK Haven en Ajustes del iPhone '
+                  'Revisa las notificaciones de STK Haven en Ajustes del teléfono '
                   'y vuelve a guardar la rotación.',
           error: expected > 0 && actual != expected);
     } catch (_) {
@@ -261,6 +263,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final ui=AppUiTokens.of(context);
     return PopScope(canPop:_allowExit||(!_dirty&&!_busy),onPopInvokedWithResult:(didPop,_)=>_confirmExit(didPop),child:Scaffold(
       appBar: AppBar(title: const Text('Mis mensajes personales')),
       body: SafeArea(bottom: false, child: Center(child: ConstrainedBox(
@@ -268,10 +271,10 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
         child: ListView(
           padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
           children: [
-            PremiumCard(
-              padding:EdgeInsets.zero,
+            if(_messages.isNotEmpty)PremiumCard(
+              padding:ui.compactCardInsets,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -301,7 +304,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height:ui.sectionGap),
             Row(children: [
               Expanded(child: Text(
                 'Mis mensajes (' + _messages.length.toString() + '/' +
@@ -316,13 +319,9 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 label: const Text('Añadir'),
               ),
             ]),
-            const SizedBox(height: 8),
+            SizedBox(height:ui.itemGap),
             if (_messages.isEmpty)
-              const PremiumCard(child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('Aún no hay mensajes. Añade el primero '
-                    'para comenzar a crear tu lista personal.'),
-              )),
+              const AppEmptyState(icon:Icons.favorite_border,title:'Aún no hay mensajes',description:'Añade tu primer mensaje personal. Los avisos son opcionales.'),
             for (var i = 0; i < _messages.length; i++) ...[
               PremiumCard(
                 padding:EdgeInsets.zero,
@@ -368,7 +367,8 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 ),
               ),
             ],
-            const SizedBox(height: 18),
+            if(_messages.isNotEmpty)...[
+            SizedBox(height:ui.sectionGap),
             Text('Frecuencia de las notificaciones',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700)),
@@ -383,8 +383,8 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
               onSelectionChanged: _busy ? null
                 : (values) => _update(() => _interval = values.first),
             ),
-            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Desde'),trailing:Text(TimeOfDay(hour:_startMinute~/60,minute:_startMinute%60).format(context)),onTap:_busy?null:()=>_pickTime(true)),
-            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Hasta'),trailing:Text(_endMinute==1440?'24:00':TimeOfDay(hour:_endMinute~/60,minute:_endMinute%60).format(context)),onTap:_busy?null:()=>_pickTime(false)),
+            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Desde'),trailing:Text(AppDateText.clock(_startMinute)),onTap:_busy?null:()=>_pickTime(true)),
+            ListTile(contentPadding:EdgeInsets.zero,title:const Text('Hasta'),trailing:Text(AppDateText.clock(_endMinute)),onTap:_busy?null:()=>_pickTime(false)),
             const SizedBox(height: 14),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -400,7 +400,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
             ),
             if (_messages.isNotEmpty)
               PremiumCard(child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -418,7 +418,8 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                   ],
                 ),
               )),
-            const SizedBox(height: 12),
+            ],
+            SizedBox(height:ui.itemGap),
             if (kIsWeb)
               const Text('Los avisos se programan únicamente en Android e iOS. '
                   'No hay notificaciones periódicas en la web.'),
@@ -456,7 +457,7 @@ class _PersonalReminderPageState extends State<PersonalReminderPage> {
                 label: const Text('Verificar avisos'),
               ),
               TextButton.icon(
-                onPressed: _busy || kIsWeb ? null : _deleteAll,
+                onPressed: _busy || kIsWeb || (_messages.isEmpty&&!_dirty) ? null : _deleteAll,
                 icon: const Icon(Icons.delete_forever_outlined),
                 label: const Text('Borrar todos'),
               ),

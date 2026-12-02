@@ -1,3 +1,9 @@
+import 'dart:io';
+import 'package:hive/hive.dart';
+import 'package:riverpod/riverpod.dart';
+import 'package:core/domain/models/settings_state.dart';
+import 'package:core/features/profile/data/settings_repository.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/core/services/workout_notification_service.dart';
 import 'package:test/test.dart';
 
@@ -83,6 +89,30 @@ void main() {
       hour: 8, minute: 15,
     ), false);
     await WorkoutNotificationService.cancelRestTimerNotification();
+  });
+
+  test('failed weekly reschedule clears effective enabled flag and retains previous days', () async {
+    final directory=await Directory.systemTemp.createTemp('stk_weekly_failure');
+    Hive.init(directory.path);
+    final box=await Hive.openBox<dynamic>('weekly_settings');
+    final repository=SettingsRepository(box);
+    final container=ProviderContainer(overrides:[settingsRepositoryProvider.overrideWithValue(repository)]);
+    try {
+      await repository.saveSettings(const SettingsState(workoutRemindersEnabled:true,workoutReminderDaysMask:127));
+      WorkoutNotificationService.installBackend(const _SilentBackend());
+      final notifier=container.read(settingsProvider.notifier);
+      expect(await notifier.setWorkoutReminderDays(31),isFalse);
+      expect(container.read(settingsProvider).workoutRemindersEnabled,isFalse);
+      expect(repository.getSettings().workoutRemindersEnabled,isFalse);
+      expect(repository.getSettings().workoutReminderDaysMask,127);
+      expect(await notifier.setWorkoutReminderDays(31),isTrue);
+      expect(repository.getSettings().workoutReminderDaysMask,31);
+      expect(repository.getSettings().workoutRemindersEnabled,isFalse);
+    } finally {
+      container.dispose();
+      await box.close();
+      await directory.delete(recursive:true);
+    }
   });
 
   test('Core facade preserves scheduling arguments and the shared backend', () async {

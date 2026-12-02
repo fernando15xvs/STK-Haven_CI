@@ -9,7 +9,9 @@ void main() {
     expect(page,contains('Fecha de nacimiento'));
     expect(page,contains('Fecha de autorización'));
     expect(page,contains('Última actualización'));
-    expect(page,contains('profile_clear_optional_data'));
+    expect(page,isNot(contains('profile_clear_optional_data')));
+    expect(page,contains('profile_optional_demographics_consent'));
+    expect(page,contains('Desactivar retira la autorización'));
     expect(page,contains('setOptionalDemographicConsent'));
     expect(page,isNot(contains('JsonEncoder')));
     expect(page,isNot(contains('Clipboard.setData')));

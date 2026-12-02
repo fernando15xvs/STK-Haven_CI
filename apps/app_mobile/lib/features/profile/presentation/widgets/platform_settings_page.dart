@@ -4,7 +4,6 @@ import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/faith/data/bible_public_domain_source.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gym_tracker/platform/workout/mobile_workout_notification_service.dart';
@@ -101,17 +100,8 @@ class _PlatformSettingsPageState extends ConsumerState<PlatformSettingsPage> wit
           ),
           SizedBox(height: tokens.sectionGap),
           ProfileSectionCard(
-            title: 'Funciones del dispositivo',
+            title: 'Datos del dispositivo',
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.directions_walk_outlined),
-                title: const Text('Movimiento y pasos'),
-                subtitle: Text(
-                  kIsWeb ? 'Disponible en Android y iOS.' : 'Permiso del sistema; no garantiza que el sensor esté registrando pasos.',
-                ),
-              ),
-              const Divider(height: 1),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.storage_outlined),
@@ -135,7 +125,7 @@ class _PlatformSettingsPageState extends ConsumerState<PlatformSettingsPage> wit
                     ListTile(contentPadding: EdgeInsets.zero, title: const Text('Notificaciones del sistema'),
                       subtitle: Text(data?.notifications == true ? 'Permiso concedido' : data?.notifications == false ? 'Permiso no concedido' : 'No se pudo comprobar')),
                     const Divider(height: 1),
-                    ListTile(contentPadding: EdgeInsets.zero, title: const Text('Permiso de movimiento'), subtitle: Text(data?.motion ?? 'No se pudo comprobar')),
+                    ListTile(contentPadding: EdgeInsets.zero, title: const Text('Permiso de movimiento'), subtitle: Text('${data?.motion ?? 'No se pudo comprobar'}. El permiso no garantiza el registro de pasos.')),
                     const Divider(height: 1),
                     ListTile(contentPadding: EdgeInsets.zero, title: const Text('Versión instalada'), subtitle: Text(data?.version ?? 'No disponible')),
                   ]);
