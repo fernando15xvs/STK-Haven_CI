@@ -227,6 +227,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       expect(find.text('Historial de medidas'),findsOneWidget);
+       expect(find.text('octubre 2026'),findsOneWidget);
+       expect(find.text('miércoles, 28 oct'),findsOneWidget);
       expect(find.byKey(const ValueKey('measurement_record_2026-10-28')),findsOneWidget);
       expect(find.byKey(const Key('measurement_history_year')),findsOneWidget);
       expect(find.byKey(const Key('measurement_history_metric')),findsOneWidget);

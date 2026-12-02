@@ -18,6 +18,13 @@ class _Exercises extends ExerciseListNotifier {
   ];
 }
 
+class _Aliases extends ExerciseListNotifier {
+  @override
+  List<Exercise> build()=>[
+    Exercise(id:'curl',name:'Prensa A',muscleGroup:'Cuádriceps'),
+    Exercise(id:'extensions',name:'Prensa B',muscleGroup:'cuádriceps'),
+  ];
+}
 class _History extends WorkoutHistoryNotifier {
   @override
   List<WorkoutSession> build() {
@@ -177,6 +184,28 @@ class _Settings extends SettingsNotifier {
 }
 
 void main() {
+  testWidgets('compact filters merge canonical aliases without rewriting exercises',(tester) async {
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_Aliases.new),
+      workoutHistoryProvider.overrideWith(_History.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:const MaterialApp(home:Scaffold(body:ProgressExercisesPanel(useSharedPeriod:true)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('progress_exercises_toggle_filters')));
+    await tester.pumpAndSettle();
+    final field=find.byType(DropdownButton<String?>);
+    final dropdown=tester.widget<DropdownButton<String?>>(field);
+    expect(dropdown.items!.where((item)=>item.value=='Cuádriceps'),hasLength(1));
+    expect(dropdown.items!.where((item)=>item.value=='cuádriceps'),isEmpty);
+    dropdown.onChanged!('Cuádriceps');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar filtros'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prensa A'),findsOneWidget);
+    expect(find.text('Prensa B'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets(
     'unified mobile exercise panel filters, expands and opens technical detail',
     (tester) async {

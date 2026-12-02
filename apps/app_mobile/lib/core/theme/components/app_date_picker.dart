@@ -21,7 +21,7 @@ class AppDatePicker {
     required DateTime initialDate, String? helpText}) {
     final first = _date(firstDate), last = _date(lastDate);
     return showDatePicker(context: context, firstDate: first, lastDate: last,
-      initialDate: _bounded(initialDate, first, last),
+      initialDate: _bounded(initialDate, first, last), locale: locale,
       builder: _localized,
       helpText: helpText, cancelText: 'Cancelar', confirmText: 'Aceptar');
   }
@@ -37,7 +37,7 @@ class AppDateRangePicker {
       start: AppDatePicker._bounded(initialDateRange.start, first, last),
       end: AppDatePicker._bounded(initialDateRange.end, first, last));
     return showDateRangePicker(context: context, firstDate: first, lastDate: last,
-      initialDateRange: initial, builder: AppDatePicker._localized,
+      initialDateRange: initial, locale: AppDatePicker.locale, builder: AppDatePicker._localized,
       cancelText: 'Cancelar', confirmText: 'Aceptar', saveText: 'Guardar');
   }
 }

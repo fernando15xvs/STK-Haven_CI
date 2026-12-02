@@ -70,7 +70,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         isVisible: true,
       ),
       1 => const RoutinesPage(),
-      2 => ProgressPage(summaryAnchorKey: _progressSummaryAnchorKey),
+      2 => ProgressPage(summaryAnchorKey: _progressSummaryAnchorKey,onOpenTraining:()=>_selectTab(1)),
       3 => const ProfilePage(),
       _ => const SizedBox.shrink(),
     };

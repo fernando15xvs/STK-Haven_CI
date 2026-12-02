@@ -1,8 +1,11 @@
+import 'package:gym_tracker/core/theme/components/app_activity_month_grid.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
+export 'package:gym_tracker/core/theme/components/app_activity_month_grid.dart';
 
 class CalendarHeatmapCard extends StatelessWidget {
   final CalendarHeatmapSnapshot snapshot;
@@ -29,20 +32,7 @@ class CalendarHeatmapCard extends StatelessWidget {
     (short: 'S', spoken: 'Sábado'),
     (short: 'D', spoken: 'Domingo'),
   ];
-  static const _months = [
-    'ene',
-    'feb',
-    'mar',
-    'abr',
-    'may',
-    'jun',
-    'jul',
-    'ago',
-    'sep',
-    'oct',
-    'nov',
-    'dic',
-  ];
+
 
   @override
   Widget build(BuildContext context) {
@@ -216,7 +206,7 @@ class CalendarHeatmapCard extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: showDate ? FittedBox(fit:BoxFit.scaleDown,
-                child: Text(day.date.day==1 ? '1 ${_months[day.date.month-1]}' : day.date.day.toString(),
+                child: Text(day.date.day==1 ? '1 ${AppDateText.shortMonths[day.date.month-1]}' : day.date.day.toString(),
                   style: AppTypography.bodySmall.copyWith(
                     color: day.isActive ? AppColors.of(context).onPrimary : AppColors.of(context).textPrimary))) : null,
             ),
@@ -227,7 +217,7 @@ class CalendarHeatmapCard extends StatelessWidget {
   }
 
   static String _formatDate(DateTime date) {
-    return '${date.day} ${_months[date.month - 1]} ${date.year}';
+    return '${date.day} ${AppDateText.shortMonths[date.month - 1]} ${date.year}';
   }
 }
 
@@ -253,61 +243,5 @@ class _LegendDot extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-
-/// One compact month renderer for the rolling overview and multi-year history.
-class ActivityMonthGrid extends StatelessWidget {
-  const ActivityMonthGrid({super.key,required this.months,this.onOpenMonth,this.asOf});
-  final List<CalendarActivityMonth> months;
-  final ValueChanged<DateTime>? onOpenMonth;
-  final DateTime? asOf;
-
-  @override
-  Widget build(BuildContext context) {
-    final ui=AppUiTokens.of(context);
-    final colors=AppColors.of(context);
-    return LayoutBuilder(builder:(context,constraints){
-      final columns=constraints.maxWidth>=360?4:
-          constraints.maxWidth>=230 && MediaQuery.textScalerOf(context).scale(12)<=18?3:2;
-      final width=(constraints.maxWidth-ui.itemGap*(columns-1))/columns;
-      return Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
-        for(final month in months)
-          SizedBox(width:width,child:Builder(builder:(context){
-            final name='${CalendarHeatmapCard._months[month.month.month-1]} ${month.month.year}';
-            final future=asOf!=null&&month.month.isAfter(asOf!);
-            final action=onOpenMonth==null||future?null:()=>onOpenMonth!(month.month);
-            return Semantics(
-              label:'$name · ${future?'Mes futuro':'${month.activeDays} días activos, ${month.totalWorkouts} sesiones'}',
-              button:action!=null,onTap:action,excludeSemantics:true,
-              child:InkWell(onTap:action,excludeFromSemantics:true,borderRadius:AppRadius.sm_,
-                child:Padding(padding:const EdgeInsets.symmetric(vertical:AppSpacing.xs),
-                  child:Column(children:[
-                    Text(name,style:AppTypography.labelSmall,textAlign:TextAlign.center,maxLines:2),
-                    const SizedBox(height:AppSpacing.xs),
-                    for(var week=0;week<6;week++)
-                      Row(children:[
-                        for(var weekday=0;weekday<7;weekday++)
-                          Expanded(child:AspectRatio(aspectRatio:1,child:Builder(builder:(context){
-                            final index=week*7+weekday-month.leadingDays;
-                            if(index<0||index>=month.days.length)return const SizedBox();
-                            final day=month.days[index];
-                            return Padding(padding:const EdgeInsets.all(1),
-                              child:DecoratedBox(decoration:BoxDecoration(
-                                borderRadius:BorderRadius.circular(2),
-                                color:day.isActive?colors.primary:day.isInPeriod?colors.surfaceHigh:Colors.transparent,
-                                border:day.isInPeriod?Border.all(color:day.isActive?colors.primary:colors.surfaceBorder):null,
-                              )));
-                          }))),
-                      ]),
-                    Text(future?'—':'${month.activeDays} d',style:AppTypography.labelSmall),
-                  ]),
-                ),
-              ),
-            );
-          })),
-      ]);
-    });
   }
 }

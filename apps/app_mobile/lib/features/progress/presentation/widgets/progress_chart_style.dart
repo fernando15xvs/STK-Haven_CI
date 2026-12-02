@@ -1,10 +1,11 @@
+import 'package:intl/intl.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'dart:math' as math;
 
 import 'package:core/domain/models/settings_state.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:intl/intl.dart';
 
 /// Chart text resolves the selected bundled font from ThemeData.
 class ProgressChartStyle {
@@ -66,13 +67,13 @@ class ProgressChartStyle {
       AppColors.of(context).surfaceBorder.withValues(alpha: 0.7);
 
   static String date(DateTime date) =>
-      DateFormat('d MMM', 'es').format(date);
+      AppDateText.short(date);
 
   static String detailedDate(DateTime date) =>
-      DateFormat('d MMM yyyy', 'es').format(date);
+      '${AppDateText.short(date)} ${date.toLocal().year}';
 
   static String calendarMonth(DateTime date) =>
-      DateFormat('MMM yyyy', 'es').format(date);
+      '${AppDateText.shortMonths[date.toLocal().month-1]} ${date.toLocal().year}';
 
   static String number(double value) {
     final formatter = NumberFormat.decimalPattern('es')

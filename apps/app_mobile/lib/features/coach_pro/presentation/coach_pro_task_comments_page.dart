@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach_pro/application/coach_pro_task_comments_provider.dart';
 import 'package:core/features/coach_pro/data/coach_pro_task_service.dart';
@@ -41,7 +42,7 @@ class _CommentsState extends ConsumerState<_Comments> with WidgetsBindingObserve
   @override
   Widget build(BuildContext context) {
     final result = ref.watch(coachProTaskCommentsProvider(_query));
-    String date(DateTime value) => MaterialLocalizations.of(context).formatMediumDate(value);
+    String date(DateTime value) => AppDateText.medium(value);
     return SafeArea(bottom: false, child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 820),
       child: ListView(padding: SecondaryScreenInsets.scrollPadding(context, const EdgeInsets.all(20)), children: [

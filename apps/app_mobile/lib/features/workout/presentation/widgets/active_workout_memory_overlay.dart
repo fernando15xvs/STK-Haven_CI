@@ -49,7 +49,11 @@ class _ActiveWorkoutMemoryOverlayState
 
   /// A modal sheet keeps memory tools reachable without a floating panel
   /// covering the rest countdown, set inputs or the Finish action.
+  bool _memoryOpen=false;
   Future<void> _openCompactMemory(String requestedInstanceId) async {
+    if(_memoryOpen)return;
+    _memoryOpen=true;
+    try {
     await BottomActionSheet.open<void>(context: context, builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, refreshSheet) => Consumer(
           builder: (sheetContext, sheetRef, _) {
@@ -57,7 +61,7 @@ class _ActiveWorkoutMemoryOverlayState
               activeWorkoutProvider.select((state) => state.session),
             );
             if (session == null || session.exercises.isEmpty) {
-              return const SizedBox.shrink();
+              return AppSheetFrame(title:'Memoria del ejercicio',closeTooltip:'Cerrar memoria',onClose:()=>Navigator.of(sheetContext).pop(),content:const Text('No hay una sesión activa.'));
             }
             // Resolve by stable instance id, not by mutable list index.
             // Reordering exercises while a sheet is open cannot show memory
@@ -68,20 +72,7 @@ class _ActiveWorkoutMemoryOverlayState
             if (exerciseIndex < 0) {
               // The selected exercise was deleted during this session.
               // Never silently display another exercise's performance.
-              return Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Este ejercicio ya no está en la sesión.'),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('Cerrar memoria'),
-                    ),
-                  ],
-                ),
-              );
+              return AppSheetFrame(title:'Memoria del ejercicio',closeTooltip:'Cerrar memoria',onClose:()=>Navigator.of(sheetContext).pop(),content:const Text('Este ejercicio ya no está en la sesión.'));
             }
             final exercise = session.exercises[exerciseIndex];
             final memory = sheetRef.watch(
@@ -147,6 +138,7 @@ class _ActiveWorkoutMemoryOverlayState
         ),
       ),
     );
+    } finally {_memoryOpen=false;}
   }
 
   @override

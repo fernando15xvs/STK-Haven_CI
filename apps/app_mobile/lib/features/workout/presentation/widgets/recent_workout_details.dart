@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:flutter/material.dart';
@@ -19,8 +20,7 @@ class RecentWorkoutDetails {
       title:session.routineNameSnapshot.isEmpty?'Entrenamiento libre':session.routineNameSnapshot,
       children:[
               Text(
-                MaterialLocalizations.of(context)
-                    .formatMediumDate(session.finishedAt.toLocal()),
+                AppDateText.medium(session.finishedAt.toLocal()),
               ),
               Text('Duración: ${session.durationSeconds ~/ 60} min'),
               if (session.notes.trim().isNotEmpty) ...[

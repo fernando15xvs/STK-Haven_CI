@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach_pro/application/coach_pro_nutrition_provider.dart';
 import 'package:core/features/coach_pro/data/coach_pro_nutrition_service.dart';
@@ -62,7 +63,7 @@ class _VersionsState extends ConsumerState<_Versions> with WidgetsBindingObserve
                     Text(item.title),
                     Text('Versión ${item.version}${item.version == page.currentVersion ? ' · Actual' : ''}'),
                     if (item.version == widget.query.version) const Text('En consulta'),
-                    Text(MaterialLocalizations.of(context).formatMediumDate(item.createdAt.toLocal())),
+                    Text(AppDateText.medium(item.createdAt.toLocal())),
                     TextButton(onPressed: () => Navigator.of(context).pop(item.version),
                       child: Text('Consultar versión ${item.version}')),
                   ]))),

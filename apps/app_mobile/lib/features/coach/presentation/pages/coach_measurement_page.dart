@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach/application/coach_measurement_provider.dart';
@@ -53,8 +54,8 @@ class _CoachMeasurementPageState extends ConsumerState<CoachMeasurementPage> wit
                 error:(_,_)=>const Text('No se pudieron consultar las medidas. Comprueba la conexión y los permisos vigentes.'),
                 data:(snapshot)=>snapshot==null?const Text('Todavía no hay medidas compartidas.'):
                   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                    Text('Registro: ${MaterialLocalizations.of(context).formatMediumDate(snapshot.measuredAt.toLocal())}'),
-                    Text('Compartido: ${MaterialLocalizations.of(context).formatMediumDate(snapshot.sharedAt.toLocal())}'),
+                    Text('Registro: ${AppDateText.medium(snapshot.measuredAt.toLocal())}'),
+                    Text('Compartido: ${AppDateText.medium(snapshot.sharedAt.toLocal())}'),
                     const Divider(),
                     for(final entry in snapshot.values.entries) ListTile(contentPadding:EdgeInsets.zero,
                       title:Text(coachMeasurementLabels[entry.key]!),trailing:Text(entry.value.toStringAsFixed(1))),
@@ -81,7 +82,7 @@ class _CoachMeasurementPageState extends ConsumerState<CoachMeasurementPage> wit
         height:MediaQuery.sizeOf(context).height*.60,child:ListView(padding:const EdgeInsets.all(16),children:[
           Text('Elegir registro',style:Theme.of(context).textTheme.titleLarge),
           for(final item in records) ListTile(
-            title:Text(MaterialLocalizations.of(context).formatMediumDate(item.date.toLocal())),
+            title:Text(AppDateText.medium(item.date.toLocal())),
             subtitle:Text('${coachMeasurementValues(item).length} campos registrados'),
             onTap:()=>Navigator.pop(context,item)),
         ]))));

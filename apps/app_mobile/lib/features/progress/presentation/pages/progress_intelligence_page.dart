@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
+import 'package:core/features/exercises/application/canonical_muscle_projection.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:math' as math;
@@ -53,6 +56,7 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
     this.onOpenPerformance,
     this.initialExerciseId,
     this.useSharedPeriod = false,
+    this.onOpenTraining,
   });
 
   final ValueChanged<Exercise>? onOpenExercise;
@@ -67,6 +71,7 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
   /// True only inside the main Progreso tab. Standalone/focused routes keep
   /// their own "Todo" option for lifetime exercise exploration.
   final bool useSharedPeriod;
+  final VoidCallback? onOpenTraining;
 
   @override
   ConsumerState<ProgressExercisesPanel> createState() =>
@@ -99,44 +104,39 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     super.dispose();
   }
 
+  bool _filterOpen=false;
   Future<void> _openCompactFilters(List<String> muscles) async {
+    if(_filterOpen)return;
+    _filterOpen=true;
     MobileKeyboard.dismiss();
     var order=_order;
     String? muscle=muscles.contains(_muscle)?_muscle:null;
-    final result=await BottomActionSheet.show<({ExerciseProgressOrder order,String? muscle})>(
-      context:context,title:'Filtrar ejercicios',
-      contentBuilder:(sheetContext)=>StatefulBuilder(builder:(ctx,update)=>Column(
-        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('Ordenar por',style:AppTypography.labelMedium),
-          for(final option in ExerciseProgressOrder.values)
-            ListTile(
-              key:ValueKey('progress_order_${option.name}'),
-              leading:Icon(switch(option){
-                ExerciseProgressOrder.recent=>Icons.schedule,
-                ExerciseProgressOrder.alphabetical=>Icons.sort_by_alpha,
-                ExerciseProgressOrder.improvement=>Icons.trending_up,
-                ExerciseProgressOrder.decline=>Icons.trending_down,
-                ExerciseProgressOrder.inactive=>Icons.event_busy_outlined,
-              }),
-              title:Text(option.label),
-              selected:order==option,
-              trailing:Icon(order==option?Icons.radio_button_checked:Icons.radio_button_unchecked),
-              onTap:()=>update(()=>order=option),
-            ),
-          const Text('Mejora y descenso comparan el e1RM de las dos últimas sesiones registradas. No se ordenan por el récord histórico.'),
-          SizedBox(height:AppUiTokens.of(ctx).itemGap),
-          Text('Grupo muscular',style:AppTypography.labelMedium),
-          Wrap(spacing:AppSpacing.sm,runSpacing:AppSpacing.xs,children:[
-            ChoiceChip(label:const Text('Todos'),selected:muscle==null,onSelected:(_)=>update(()=>muscle=null)),
-            for(final group in muscles)
-              ChoiceChip(label:Text(group),selected:muscle==group,onSelected:(_)=>update(()=>muscle=group)),
-          ]),
-          Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;}),child:const Text('Restablecer'))),
-        ],
-      )),
-      footerBuilder:(ctx)=>FilledButton(onPressed:()=>Navigator.pop(ctx,(order:order,muscle:muscle)),child:const Text('Aplicar filtros')),
-    );
-    if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;});
+    try{
+      final result=await BottomActionSheet.show<({ExerciseProgressOrder order,String? muscle})>(
+        context:context,title:'Filtrar ejercicios',
+        contentBuilder:(_)=>StatefulBuilder(builder:(ctx,update)=>Column(
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('Ordenar por',style:AppTypography.labelMedium),
+            SizedBox(height:AppUiTokens.of(ctx).itemGap/2),
+            Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xxs,children:[
+              for(final option in ExerciseProgressOrder.values)
+                ChoiceChip(key:ValueKey('progress_order_${option.name}'),
+                  label:Text(option.label),selected:order==option,onSelected:(_)=>update(()=>order=option)),
+            ]),
+            if(order==ExerciseProgressOrder.improvement||order==ExerciseProgressOrder.decline)
+              Text('Mejora y descenso comparan el e1RM de las dos últimas sesiones registradas. No se ordenan por el récord histórico.',style:AppTypography.bodySmall),
+            SizedBox(height:AppUiTokens.of(ctx).itemGap),
+            AppFilterField<String?>(label:'Grupo muscular',value:muscle,
+              options:[const DropdownMenuItem<String?>(value:null,child:Text('Todos los músculos')),
+                for(final group in muscles)DropdownMenuItem<String?>(value:group,child:Text(group,overflow:TextOverflow.ellipsis))],
+              onChanged:(v)=>update(()=>muscle=v)),
+            Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;}),child:const Text('Restablecer'))),
+          ],
+        )),
+        footerBuilder:(ctx)=>FilledButton(onPressed:()=>Navigator.pop(ctx,(order:order,muscle:muscle)),child:const Text('Aplicar filtros')),
+      );
+      if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;});
+    }finally{_filterOpen=false;}
   }
 
   @override
@@ -175,10 +175,13 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
         entries.add(_ProgressEntry(exercise: exercise, trend: trend));
       }
     }
-    final muscles = entries
-        .map((entry) => entry.exercise.muscleGroup)
-        .toSet()
-        .toList()
+    final groups=<String,String>{};
+    String groupFor(Exercise exercise){
+      final projection=CanonicalMuscleProjector.resolve(exercise.muscleGroup);
+      if(projection==null)return 'Sin clasificar';
+      return groups.putIfAbsent(projection.key,()=>projection.reportGroupId==null?'Por clasificar · ${projection.label}':projection.label);
+    }
+    final muscles = entries.map((entry)=>groupFor(entry.exercise)).toSet().toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     // Fall back to "Todos" when a muscle no longer has recorded work.
     final selectedMuscle = muscles.contains(_muscle) ? _muscle : null;
@@ -186,7 +189,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     final matching = entries.where((entry) =>
         normalizeProgressSearch(entry.exercise.name).contains(search) &&
         (selectedMuscle == null ||
-            entry.exercise.muscleGroup == selectedMuscle))
+            groupFor(entry.exercise) == selectedMuscle))
         .toList();
     matching.sort((a, b) => compareExerciseProgress(
       order: _order,
@@ -198,6 +201,14 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       secondChange: b.trend.latestComparison?.comparableEstimated1RmDelta,
     ));
 
+    if(entries.isEmpty&&widget.useSharedPeriod&&widget.initialExerciseId==null){
+      return ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
+        AppEmptyState(key:const ValueKey('progress_exercises_empty'),icon:Icons.fitness_center,
+          title:'Supera tus propios registros',description:'Tus ejercicios aparecerán aquí cuando registres tus primeras series efectivas.',
+          actionLabel:'Ir a Entrenar',onAction:widget.onOpenTraining,
+          features:const ['Evolución de fuerza','Récords personales','Historial de sesiones']),
+      ]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -360,7 +371,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                   child: Text('Todavía no hay series efectivas registradas.',
                       textAlign: TextAlign.center)))
               : matching.isEmpty
-                  ? const Center(child: Text('No hay ejercicios que coincidan con los filtros.'))
+                  ? ListView(padding:AppUiTokens.of(context).pageInsets(),children:[AppEmptyState(icon:Icons.search_off,title:'Sin coincidencias',description:'Cambia la búsqueda o los filtros.',actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;});})])
                   : ListView.builder(
                       padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:4,bottom:32)),
                       itemCount: matching.length,

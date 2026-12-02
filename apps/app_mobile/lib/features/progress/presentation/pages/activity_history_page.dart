@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
@@ -21,7 +23,7 @@ class ActivityHistoryPage extends ConsumerWidget {
   static Future<void> openDay(BuildContext context,DateTime day,ActivityHistory history,WeightUnit unit) async {
     final sessions=history.sessionsOn(day);
     final selected=await BottomActionSheet.show<int>(context:context,
-      title:MaterialLocalizations.of(context).formatFullDate(day),
+      title:AppDateText.full(day),
       children:[
         if(sessions.isEmpty)const Text('Sin sesiones registradas.'),
         for(var i=0;i<sessions.length;i++)
@@ -49,16 +51,16 @@ class ActivityHistoryPage extends ConsumerWidget {
         itemCount:history.years.length+1,
         itemBuilder:(context,index){
           if(index==0)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            if(history.years.isEmpty)const Text('Todavía no tienes sesiones con trabajo registrado.')
+            if(history.years.isEmpty)const AppEmptyState(icon:Icons.calendar_today_outlined,title:'Todavía no hay actividad',description:'Tus sesiones registradas aparecerán aquí.')
             else ...[
-              _ActivityTotals(days:history.activeDays,sessions:history.totalWorkouts),
+              if(history.years.length>1)_ActivityTotals(days:history.activeDays,sessions:history.totalWorkouts),
               SizedBox(height:ui.itemGap),
               const Text('Todos los años con actividad. Toca un mes para consultar sus días. Las casillas vacías corresponden a fechas futuras o fuera del mes.'),
               SizedBox(height:ui.sectionGap),
             ],
           ]);
           final year=history.years[index-1];
-          final top=year.snapshot.activeDays==history.maxActiveDays;
+          final top=history.years.length>1&&year.snapshot.activeDays==history.maxActiveDays;
           return Padding(padding:EdgeInsets.only(bottom:ui.sectionGap),child:PremiumCard(
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('${year.year}',key:ValueKey('activity_year_${year.year}'),style:AppTypography.headlineMedium),
@@ -66,8 +68,7 @@ class ActivityHistoryPage extends ConsumerWidget {
               SizedBox(height:ui.itemGap),
               _ActivityTotals(days:year.snapshot.activeDays,sessions:year.snapshot.totalWorkouts),
               SizedBox(height:ui.itemGap),
-              ActivityMonthGrid(months:activityMonths(year.snapshot,fullYear:true),asOf:history.asOf,
-                onOpenMonth:(month)=>openMonth(context,month)),
+              _YearMonths(key:ValueKey(year.year),months:activityMonths(year.snapshot,fullYear:true),asOf:history.asOf,onOpenMonth:(month)=>openMonth(context,month)),
             ]),
           ));
         },
@@ -94,11 +95,35 @@ class _ActivityMonthPage extends ConsumerWidget {
   Widget build(BuildContext context,WidgetRef ref) {
     final history=ref.watch(activityHistoryProvider);
     final unit=ref.watch(settingsProvider).weightUnit;
-    return Scaffold(appBar:AppBar(title:Text(MaterialLocalizations.of(context).formatMonthYear(month))),
+    return Scaffold(appBar:AppBar(title:Text(AppDateText.monthYear(month))),
       body:SafeArea(top:false,child:ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
         if(month.isAfter(history.asOf))const Text('Mes futuro')
         else CalendarHeatmapCard(snapshot:history.monthSnapshot(month),periodLabel:'Mes completo',
           onDaySelected:(day)=>ActivityHistoryPage.openDay(context,day,history,unit)),
       ])));
+  }
+}
+
+class _YearMonths extends StatefulWidget {
+  const _YearMonths({super.key,required this.months,required this.asOf,required this.onOpenMonth});
+  final List<CalendarActivityMonth> months;
+  final DateTime asOf;
+  final ValueChanged<DateTime> onOpenMonth;
+  @override
+  State<_YearMonths> createState()=>_YearMonthsState();
+}
+class _YearMonthsState extends State<_YearMonths>{
+  bool _all=false;
+  @override
+  Widget build(BuildContext context){
+    final past=widget.months.where((m)=>!m.month.isAfter(widget.asOf)).toList();
+    final active=past.where((m)=>m.activeDays>0).toList();
+    final omitted=past.length-active.length;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      ActivityMonthGrid(months:_all?past:active,asOf:widget.asOf,onOpenMonth:widget.onOpenMonth),
+      if(omitted>0)TextButton.icon(onPressed:()=>setState(()=>_all=!_all),
+        icon:Icon(_all?Icons.expand_less:Icons.expand_more),
+        label:Text(_all?'Ocultar meses sin actividad':'Ver meses sin actividad ($omitted)')),
+    ]);
   }
 }

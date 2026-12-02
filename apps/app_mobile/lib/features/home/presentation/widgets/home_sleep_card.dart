@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
@@ -177,7 +178,7 @@ class _DurationEditorState extends ConsumerState<_DurationEditor>{
           if (!widget.goal)
             ListTile(contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.calendar_today_outlined,color:AppColors.of(context).primary),
-              title: Text(MaterialLocalizations.of(context).formatFullDate(date)),
+              title: Text(AppDateText.full(date)),
               subtitle: const Text('Fecha de despertar'),
               trailing: const Icon(Icons.chevron_right), onTap: busy ? null : selectDate)
           else

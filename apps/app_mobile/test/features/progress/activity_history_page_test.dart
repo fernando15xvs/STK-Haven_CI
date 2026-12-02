@@ -19,6 +19,23 @@ WorkoutSession _session(String id,DateTime finish)=>WorkoutSession(
   finishedAt:finish,durationSeconds:2700,exercises:const []);
 
 void main(){
+  testWidgets('single year displays totals once and expands empty months on demand',(tester) async {
+    final history=ActivityHistory.fromSessions([_session('actual',DateTime(2026,11,30,10))],now:DateTime(2026,11,30,12));
+    await tester.pumpWidget(ProviderScope(overrides:[
+      activityHistoryProvider.overrideWith((ref)=>history),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:const MaterialApp(home:ActivityHistoryPage())));
+    await tester.pumpAndSettle();
+    expect(find.text('Días activos'),findsOneWidget);
+    expect(find.text('Sesiones'),findsOneWidget);
+    expect(find.text('Año más activo'),findsNothing);
+    expect(find.text('ene 2026'),findsNothing);
+    await tester.tap(find.text('Ver meses sin actividad (10)'));
+    await tester.pumpAndSettle();
+    expect(find.text('ene 2026'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('year sections lazy-load and month opens original session list',(tester)async{
     final history=ActivityHistory.fromSessions([
       _session('anterior',DateTime(2024,2,29,10)),

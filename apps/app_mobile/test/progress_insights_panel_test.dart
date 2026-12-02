@@ -87,7 +87,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first.title),findsOneWidget);
     expect(find.text(first.explanation),findsNothing);
-    expect(find.text(first.evidence),findsOneWidget);
+    expect(find.text(first.evidence),findsNothing);
     expect(find.byType(CircularProgressIndicator),findsNothing);
     await tester.tap(find.text(first.title));
     await tester.pumpAndSettle();

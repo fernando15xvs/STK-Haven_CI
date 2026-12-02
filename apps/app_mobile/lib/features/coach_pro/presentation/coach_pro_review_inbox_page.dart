@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach_pro/application/coach_pro_review_queue_provider.dart';
 import 'package:core/features/coach_pro/domain/coach_pro_review_reason.dart';
@@ -122,8 +123,7 @@ class _InboxState extends ConsumerState<_Inbox> with WidgetsBindingObserver {
                             if (client.progressAvailable &&
                                 client.lastWorkoutAt != null)
                               Text('Último entrenamiento compartido: ' +
-                                  MaterialLocalizations.of(context)
-                                      .formatMediumDate(client.lastWorkoutAt!.toLocal())),
+                                  AppDateText.medium(client.lastWorkoutAt!.toLocal())),
                             TextButton(
                               onPressed: () => _openClient(client.relationshipId),
                               child: const Text('Abrir ficha'),

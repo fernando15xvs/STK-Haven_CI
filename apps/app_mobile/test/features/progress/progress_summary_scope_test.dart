@@ -127,7 +127,7 @@ void main() {
         expect(find.text('+14.5%'), findsNothing);
 
         expect(find.text('VOLUMEN TOTAL'), findsOneWidget);
-        expect(find.text('TENDENCIA DE VOLUMEN · 1M'), findsOneWidget);
+        expect(find.text('TENDENCIA DE VOLUMEN'), findsOneWidget);
         expect(find.byType(ProgressVolumeHeadline), findsOneWidget);
         expect(find.byType(VolumeChart), findsOneWidget);
         expect(find.byType(ProgressConsistencyMetrics), findsOneWidget);

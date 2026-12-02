@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
@@ -56,7 +58,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
       backgroundColor: Colors.transparent,
       body: ListView(
         key: const Key('body_measurement_main_list'),
-        padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(bottom:100)),
+        padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets()),
         children: [
           BodyMeasurementSilhouette(
             live:true,
@@ -536,15 +538,13 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
     return Scaffold(appBar:AppBar(title:const Text('Historial de medidas')),
       body:SafeArea(top:false,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Padding(padding:ui.pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),child:Column(children:[
-          DropdownButtonFormField<int?>(key:const Key('measurement_history_year'),initialValue:year,isExpanded:true,
-            decoration:const InputDecoration(labelText:'Año'),
-            items:[const DropdownMenuItem<int?>(value:null,child:Text('Todos los años')),
+          AppFilterField<int?>(key:const Key('measurement_history_year'),value:year,label:'Año',
+            options:[const DropdownMenuItem<int?>(value:null,child:Text('Todos los años')),
               for(final y in years)DropdownMenuItem<int?>(value:y,child:Text('$y'))],
             onChanged:(v)=>setState(()=>_year=v)),
           SizedBox(height:ui.itemGap),
-          DropdownButtonFormField<MeasurementMetric?>(key:const Key('measurement_history_metric'),initialValue:_metric,isExpanded:true,
-            decoration:const InputDecoration(labelText:'Medida'),
-            items:[const DropdownMenuItem<MeasurementMetric?>(value:null,child:Text('Todas las medidas')),
+          AppFilterField<MeasurementMetric?>(key:const Key('measurement_history_metric'),value:_metric,label:'Medida',
+            options:[const DropdownMenuItem<MeasurementMetric?>(value:null,child:Text('Todas las medidas')),
               for(final m in MeasurementMetric.values)DropdownMenuItem<MeasurementMetric?>(value:m,child:Text(m.label,overflow:TextOverflow.ellipsis))],
             onChanged:(v)=>setState(()=>_metric=v)),
         ])),
@@ -558,12 +558,12 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
             return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               if(prior==null||d.year!=prior.year||d.month!=prior.month)
                 Padding(padding:EdgeInsets.symmetric(vertical:ui.itemGap),
-                  child:Text(MaterialLocalizations.of(context).formatMonthYear(d),style:AppTypography.headlineSmall)),
+                  child:Text(AppDateText.monthYear(d),style:AppTypography.headlineSmall)),
               ListTile(key:ValueKey('measurement_record_${row.id}'),
                 contentPadding:EdgeInsets.zero,
-                title:Text(MaterialLocalizations.of(context).formatMediumDate(d)),
+                title:Text(AppDateText.medium(d)),
                 subtitle:Text(_metric!=null?value(_metric!,_metric!.value(row)!):'${fields.length} medidas · ${details.take(2).join(' · ')}'),
-                onTap:()=>BottomActionSheet.show<void>(context:context,title:MaterialLocalizations.of(context).formatFullDate(d),
+                onTap:()=>BottomActionSheet.show<void>(context:context,title:AppDateText.full(d),
                   children:[for(final detail in details)Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:Text(detail))]),
                 trailing:AppContextMenu<String>(tooltip:'Opciones del registro',
                   onSelected:(action)async{

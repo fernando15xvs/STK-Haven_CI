@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach_pro/application/coach_pro_template_provider.dart';
 import 'package:core/features/coach_pro/application/coach_pro_program_revision_provider.dart';
@@ -715,7 +716,7 @@ String _authorLabel(CoachProProgramRevisionSource source) => switch (source) {
     };
 
 String _date(BuildContext context, DateTime value) =>
-    MaterialLocalizations.of(context).formatMediumDate(value.toLocal());
+    AppDateText.medium(value.toLocal());
 
 String _shortDate(DateTime value) {
   final month = value.month.toString().padLeft(2, '0');

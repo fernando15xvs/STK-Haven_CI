@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/coach_pro/application/coach_pro_task_agenda_provider.dart';
 import 'package:core/features/coach_pro/domain/coach_pro_task_agenda.dart';
@@ -89,7 +90,7 @@ class _AgendaState extends ConsumerState<_Agenda>
   Widget build(BuildContext context) {
     final result = ref.watch(coachProTaskAgendaPageProvider(_query));
     String date(DateTime d) =>
-      MaterialLocalizations.of(context).formatMediumDate(d);
+      AppDateText.medium(d);
     return SafeArea(bottom: false, 
       child: Center(
         child: ConstrainedBox(

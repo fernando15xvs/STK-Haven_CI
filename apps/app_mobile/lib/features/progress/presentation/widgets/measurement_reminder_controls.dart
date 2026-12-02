@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/services/measurement_reminder_service.dart';
@@ -131,7 +132,7 @@ class _MeasurementReminderControlsState
           ],
           if (due != null && settings.enabled)
             Text('Próximo aviso según tu último registro: '
-              '${MaterialLocalizations.of(context).formatMediumDate(due)}',
+              '${AppDateText.medium(due)}',
               style: style.bodySmall),
           if (_saving)
             const LinearProgressIndicator(),

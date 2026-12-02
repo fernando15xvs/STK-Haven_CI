@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -22,7 +24,8 @@ import 'package:gym_tracker/features/progress/presentation/pages/body_measuremen
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 
 class ProgressPage extends ConsumerWidget {
-  const ProgressPage({super.key, this.summaryAnchorKey});
+  const ProgressPage({super.key, this.summaryAnchorKey,this.onOpenTraining});
+  final VoidCallback? onOpenTraining;
 
   /// A descendant anchor lets Home open Resumen on the retained tab without
   /// recreating Progreso or resetting its shared period/filter state.
@@ -74,9 +77,10 @@ class ProgressPage extends ConsumerWidget {
           key: summaryAnchorKey,
           builder: (context) => TabBarView(
             children: [
-                        const ProgressSummaryTab(),
+                        ProgressSummaryTab(onOpenTraining:onOpenTraining),
                         ProgressExercisesPanel(
                           useSharedPeriod: true,
+                          onOpenTraining:onOpenTraining,
                           onOpenPerformance: (exercise) =>
                               Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -99,7 +103,7 @@ class ProgressPage extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        const MuscleHeatmapGrid(),
+                        MuscleHeatmapGrid(onOpenTraining:onOpenTraining),
                         const BodyMeasurementPage(),
             ],
           ),
@@ -111,7 +115,8 @@ class ProgressPage extends ConsumerWidget {
 
 /// Resumen is a focused overview; full workout details remain in Historial.
 class ProgressSummaryTab extends ConsumerWidget {
-  const ProgressSummaryTab({super.key});
+  const ProgressSummaryTab({super.key,this.onOpenTraining});
+  final VoidCallback? onOpenTraining;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -121,6 +126,15 @@ class ProgressSummaryTab extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final exercises = ref.watch(exerciseListProvider);
     final now = ref.watch(progressObservationClockProvider);
+    final hasHistory=history.any((s)=>isRecordedTrainingActivityAsOf(s,now));
+    if(metrics.workoutCount==0&&!hasHistory){
+      return ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
+        AppEmptyState(key:const ValueKey('progress_summary_empty'),icon:Icons.insights_outlined,
+          title:'Tu progreso empieza aquí',description:'Completa tu primer entrenamiento para descubrir cómo evolucionas.',
+          actionLabel:'Ir a Entrenar',onAction:onOpenTraining,
+          features:const ['Volumen de entrenamiento','Consistencia','Calendario de actividad']),
+      ]);
+    }
     final insights = ProgressInsightCalculator.calculate(
       history: history,
       exercises: exercises,
@@ -130,10 +144,7 @@ class ProgressSummaryTab extends ConsumerWidget {
     );
 
     return ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppUiTokens.of(context).pageHorizontalPadding,
-        vertical: AppSpacing.lg,
-      ),
+      padding: SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
       children: [
         Row(
           children: [
@@ -142,6 +153,13 @@ class ProgressSummaryTab extends ConsumerWidget {
             const CompactProgressPeriodSelector(),
           ],
         ),
+        if(metrics.workoutCount==0) ...[
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          AppEmptyState(icon:Icons.calendar_today_outlined,title:'Sin actividad en este período',
+            description:'Selecciona otro período para consultar tus entrenamientos anteriores.'),
+          SizedBox(height:AppUiTokens.of(context).sectionGap),
+          OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const ActivityHistoryPage())),icon:const Icon(Icons.history),label:const Text('Ver historial de actividad')),
+        ] else ...[
         const SizedBox(height: AppSpacing.md),
         Text(
           'VOLUMEN TOTAL',
@@ -159,7 +177,7 @@ class ProgressSummaryTab extends ConsumerWidget {
         Semantics(
           header: true,
           child: Text(
-            'TENDENCIA DE VOLUMEN · ${filter.label}',
+            'TENDENCIA DE VOLUMEN',
             style: AppTypography.labelMedium.copyWith(
               color: AppColors.of(context).textSecondary,
             ),
@@ -176,7 +194,7 @@ class ProgressSummaryTab extends ConsumerWidget {
           ),
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
-        _ConsistencyCard(metrics: metrics, filter: filter),
+        _ConsistencyCard(metrics: metrics),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
         CalendarHeatmapCard(
           snapshot: metrics.calendarHeatmap,
@@ -187,7 +205,7 @@ class ProgressSummaryTab extends ConsumerWidget {
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
         ProgressInsightsPanel(insights: insights),
-        const SizedBox(height: 80),
+        ],
       ],
     );
   }
@@ -197,9 +215,7 @@ class ProgressSummaryTab extends ConsumerWidget {
 
 class _ConsistencyCard extends StatelessWidget {
   final DashboardMetrics metrics;
-  final TimeFilter filter;
-
-  const _ConsistencyCard({required this.metrics, required this.filter});
+  const _ConsistencyCard({required this.metrics});
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +250,7 @@ class _ConsistencyCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Ritmo de entrenamiento · ${filter.label}',
+                      'Ritmo de entrenamiento',
                       style: AppTypography.bodySmall,
                     ),
                   ],

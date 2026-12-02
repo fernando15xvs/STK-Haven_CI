@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/features/coach_pro/presentation/coach_pro_task_agenda_page.dart';
 import 'package:gym_tracker/features/coach_pro/presentation/coach_pro_task_page.dart';
@@ -500,7 +501,7 @@ class _DetailState extends ConsumerState<_Detail> with WidgetsBindingObserver {
 }
 
 String _date(BuildContext context, DateTime? value) => value == null ? 'Sin datos'
-    : MaterialLocalizations.of(context).formatMediumDate(value.toLocal());
+    : AppDateText.medium(value.toLocal());
 
 
 String _sectionLabel(CoachProClientSection section) => switch (section) {

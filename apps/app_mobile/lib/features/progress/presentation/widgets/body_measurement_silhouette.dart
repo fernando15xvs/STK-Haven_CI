@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'dart:math' as math;
 
 import 'package:core/domain/models/body_measurement.dart';
@@ -207,7 +208,7 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
           children: [
             Expanded(child: Text('Medidas corporales',
               style: AppTypography.headlineSmall)),
-            if (widget.onAddMeasurement != null)
+            if (widget.onAddMeasurement != null && widget.measurements.isNotEmpty)
               TextButton.icon(
                 key: const Key('measurement_add_button'),
                 onPressed: widget.onAddMeasurement,
@@ -216,6 +217,12 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
               ),
           ],
         ),
+        if(widget.measurements.isEmpty&&widget.onAddMeasurement!=null)...[
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          AppEmptyState(key:const ValueKey('progress_measurements_empty'),icon:Icons.straighten,
+            title:'Registra tu punto de partida',description:'Añade tus medidas para seguir tu evolución corporal.',
+            actionKey:const Key('measurement_add_button'),actionLabel:'Nueva medida',onAction:widget.onAddMeasurement),
+        ],
         const SizedBox(height: AppSpacing.sm),
           SegmentedButton<bool>(
             key: const Key('measurement_view_switch'),

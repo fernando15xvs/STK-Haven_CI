@@ -140,8 +140,9 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
                     ProgressInsightType.muscle => Icons.layers_outlined,
                   },color:theme.colorScheme.primary),
                   title: Text(insight.title,style:AppTypography.bodyLarge.copyWith(fontWeight:FontWeight.w600)),
-                  subtitle: Text(insight.evidence,style:AppTypography.bodySmall),
                   children:[
+                    Align(alignment:Alignment.centerLeft,child:Text(insight.evidence,style:AppTypography.bodyMedium)),
+                    SizedBox(height:AppUiTokens.of(context).itemGap/2),
                     Align(alignment:Alignment.centerLeft,child:Text(insight.periodLabel,style:theme.textTheme.bodySmall)),
                     const SizedBox(height:AppSpacing.sm),
                     Align(alignment:Alignment.centerLeft,child:Text(insight.explanation)),

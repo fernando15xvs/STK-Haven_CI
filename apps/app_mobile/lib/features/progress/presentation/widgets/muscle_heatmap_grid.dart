@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:core/features/progress/application/muscle_balance_calculator.dart';
@@ -13,7 +15,8 @@ import 'package:gym_tracker/features/progress/presentation/widgets/compact_progr
 /// Kept under the historical name for navigation/backup compatibility.
 /// All muscle analytics now live in this single Balance Muscular tab.
 class MuscleHeatmapGrid extends ConsumerStatefulWidget {
-  const MuscleHeatmapGrid({super.key});
+  const MuscleHeatmapGrid({super.key,this.onOpenTraining});
+  final VoidCallback? onOpenTraining;
 
   @override
   ConsumerState<MuscleHeatmapGrid> createState() => _MuscleHeatmapGridState();
@@ -29,6 +32,15 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     final exercises = ref.watch(exerciseListProvider);
     final period = ref.watch(timeFilterProvider);
     final now = ref.watch(progressObservationClockProvider);
+    final hasHistory=history.any((s)=>isRecordedTrainingActivityAsOf(s,now));
+    if(!hasHistory){
+      return ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
+        AppEmptyState(key:const ValueKey('progress_muscles_empty'),icon:Icons.accessibility_new,
+          title:'Conoce tu balance muscular',description:'Descubre cómo distribuyes el trabajo entre tus grupos musculares.',
+          actionLabel:'Ir a Entrenar',onAction:widget.onOpenTraining,
+          features:const ['Series directas','Trabajo indirecto','Frecuencia muscular']),
+      ]);
+    }
     final report = MuscleBalanceCalculator.calculate(
       history: history,
       exercises: exercises,
@@ -45,7 +57,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     );
 
     return ListView(
-      padding: AppUiTokens.of(context).pageInsets(top:14,bottom:110),
+      padding: SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(
@@ -65,6 +77,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
           ),
         ]),
         const SizedBox(height: AppSpacing.md),
+        if(!report.hasRecordedWork) AppEmptyState(icon:Icons.calendar_today_outlined,title:'Sin series efectivas en este período',description:'Selecciona otro período para consultar el trabajo registrado.') else ...[
         _SummaryCard(
           total: report.totalDirectSets,
           active: activeGroups.length,
@@ -105,11 +118,6 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
               'Añade ejercicios para construir tu balance.',
               textAlign: TextAlign.center)))
         else ...[
-          if (!report.hasRecordedWork)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: Text('Aún no hay series efectivas en este período. '
-                'Cambia el filtro superior para ver otro período.')),
           for (final muscle in activeGroups)
             Padding(
               padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
@@ -150,6 +158,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
             'series guardadas en cada sesión, incluidas las pendientes. '
             'No reconstruye el plan original ni incluye sesiones no iniciadas.',
           ),
+        ],
         ],
       ],
     );
