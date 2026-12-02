@@ -2,7 +2,7 @@
 /// locale in dialogs and test harnesses. Dates are not parsed or persisted here.
 abstract final class AppDateText {
   static const months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-  static const shortMonths=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  static const shortMonths=['ene','feb','mar','abr','may','jun','jul','ago','sept','oct','nov','dic'];
   static const weekdays=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
   static String monthYear(DateTime value){
     final d=value.toLocal();

@@ -47,6 +47,10 @@ void main(){
     expect(AppDateText.monthYear(date),'diciembre 2026');
     expect(AppDateText.medium(date),'martes, 1 dic');
     expect(AppDateText.full(date),'martes, 1 de diciembre de 2026');
+    final september=DateTime(2026,9,2);
+    expect(AppDateText.short(september),'2 sept');
+    expect(AppDateText.medium(september),'miércoles, 2 sept');
+    expect(AppDateText.shortMonths[8],'sept');
   });
   testWidgets('onboarding weight and height are not replaced by a blank state',(tester)async{
     await tester.pumpWidget(ProviderScope(overrides:[
