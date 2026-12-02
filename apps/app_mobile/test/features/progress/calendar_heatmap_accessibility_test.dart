@@ -102,10 +102,10 @@ void main() {
     ))));
     await tester.pumpAndSettle();
     expect(find.byType(ActivityMonthGrid),findsOneWidget);
-    expect(find.text('sep 2026'),findsOneWidget);
+    expect(find.text('sept 2026'),findsOneWidget);
     expect(find.text('nov 2026'),findsOneWidget);
     expect(find.byType(SingleChildScrollView),findsOneWidget);
-    await tester.tap(find.text('sep 2026'));
+    await tester.tap(find.text('sept 2026'));
     expect(picked,[DateTime(2026,9)]);
     expect(tester.takeException(),isNull);
   });
