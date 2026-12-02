@@ -67,7 +67,7 @@ void main() {
     final section = File('${root}widgets/profile_section_card.dart').readAsStringSync();
     expect(appearance, isNot(contains("ValueKey('appearance_card_preview')")));
     expect(appearance, contains('Brightness.dark'));
-    expect(appearance, contains('appFontFamilyName(entry.$1)'));
+    expect(appearance, contains(r'appFontFamilyName(entry.$1)'));
     expect(appearance, isNot(contains('boxShadow: colors.shadows')));
     expect(device, contains('ProfileSectionCard('));
     expect(device, isNot(contains('class _SectionCard')));
