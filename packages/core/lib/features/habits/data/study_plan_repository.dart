@@ -28,6 +28,15 @@ class StudyPlanRepository {
     return result;
   }
 
+  // Runtime draft has no private text and is excluded from general backups.
+  String _draftKey(String enrollmentId,int stepIndex)=>'runtime::study_draft:$enrollmentId:$stepIndex';
+  ({int seconds,bool read,String? habitId}) loadDraft(String enrollmentId,int stepIndex){
+    final raw=_box.get(_draftKey(enrollmentId,stepIndex));
+    if(raw is! Map)return (seconds:0,read:false,habitId:null);
+    return (seconds:((raw['seconds'] as num?)?.toInt()??0).clamp(0,86400).toInt(),read:raw['read']==true,habitId:raw['habitId'] is String?raw['habitId'] as String:null);
+  }
+  Future<void> saveDraft(String enrollmentId,int stepIndex,{required int seconds,required bool read,String? habitId})=>_box.put(_draftKey(enrollmentId,stepIndex),{'seconds':seconds.clamp(0,86400).toInt(),'read':read,'habitId':habitId});
+  Future<void> clearDraft(String enrollmentId,int stepIndex)=>_box.delete(_draftKey(enrollmentId,stepIndex));
   Future<void> save(StudyPlanEnrollment enrollment) {
     return _box.put(
       '$enrollmentPrefix${enrollment.id}',

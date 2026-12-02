@@ -34,10 +34,12 @@ abstract final class HabitIntegrityPolicy {
     (!t.sourceReference.startsWith('template:focus:')&&t.sourceReference!='template:breathing'&&t.sourceReference!='template:personal_pause'&&
       !(t.title=='Pausa de recuperación'&&t.category=='Recuperación'));
 
-  static bool pending(HabitTask task, Iterable<HabitTaskCompletion> rows, DateTime now) =>
-    HabitScheduleService.isDueOn(task,now) &&
-    !HabitScheduleService.isResolvedOn(task,rows,now) &&
-    (task.weeklyGoal==null || completedDays(task,rows,now)<task.weeklyGoal!);
+  static bool pending(HabitTask task, Iterable<HabitTaskCompletion> rows, DateTime now) {
+    final effective=task.atDate(now);
+    final actual=rows.where((c)=>!c.completedAt.isAfter(now)).toList();
+    return HabitScheduleService.isDueOn(task,now)&&!HabitScheduleService.isResolvedOn(task,actual,now)&&
+      (effective.weeklyGoal==null||completedDays(task,actual,now)<effective.weeklyGoal!);
+  }
 
   static int completedToday(Iterable<HabitTask> tasks, Iterable<HabitTaskCompletion> rows,DateTime now) {
     final actual=rows.where((c)=>!c.completedAt.isAfter(now)).toList();
@@ -73,6 +75,28 @@ abstract final class HabitIntegrityPolicy {
       if(date.isAfter(today))return null;
       final end=DateTime(date.year,date.month,date.day+1).subtract(const Duration(microseconds:1));
       return completedToday(tasks,actual,end.isAfter(now)?now:end);
+    });
+  }
+
+  static DateTime? nextReminderDate(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime now){
+    final actual=rows.where((c)=>!c.completedAt.isAfter(now)).toList();
+    final start=day(now),minute=task.reminderMinuteOfDay;
+    for(var offset=0;offset<45;offset++){
+      final date=DateTime(start.year,start.month,start.day+offset,minute~/60,minute%60);
+      if(date.isAfter(now)&&pending(task,actual,date))return date;
+    }
+    return null;
+  }
+
+  /// Calendar rows use the same denominator as the Home dashboard.
+  static List<({int completed,int pending,int skipped,int total})?> weeklySummaries(
+      Iterable<HabitTask> tasks,Iterable<HabitTaskCompletion> rows,DateTime now){
+    final start=week(now),today=day(now);
+    return List.generate(7,(i){
+      final date=DateTime(start.year,start.month,start.day+i);
+      if(date.isAfter(today))return null;
+      final end=DateTime(date.year,date.month,date.day+1).subtract(const Duration(microseconds:1));
+      return dailySummary(tasks,rows,end.isAfter(now)?now:end);
     });
   }
 

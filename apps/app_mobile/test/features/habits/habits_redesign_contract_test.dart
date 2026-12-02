@@ -11,7 +11,7 @@ void main(){
     expect(hub,isNot(contains('_documents.take(5)')));
     expect(hub,contains('PremiumCard'));
     final bible=File('lib/features/faith/presentation/pages/bible_reader_page.dart').readAsStringSync();
-    expect(bible,contains('StudyHabitsPage(faithOnly:true)'));
+    expect(bible,contains('FaithPathPage()'));
   });
   test('both native readers and protected journal channels are wired',(){
     final android=File('android/app/src/main/kotlin/com/Fernando_S_ac/gym_tracker/MainActivity.kt').readAsStringSync();

@@ -60,15 +60,67 @@ class PersonalReadingLibraryRepository {
       await file.copy(destination);
       final title=p.basenameWithoutExtension(item.name).replaceAll(RegExp(r'[_-]+'),' ').trim();
       final document=PersonalReadingDocument(id:id,title:title.isEmpty?'Libro importado':title,
-        originalFileName:item.name,localPath:destination,importedAt:DateTime.now(),fingerprint:hash,goalStartedAt:DateTime.now());
+        originalFileName:item.name,localPath:destination,importedAt:DateTime.now(),fingerprint:hash,goalKind:ReadingGoalKind.none,goalStartedAt:DateTime.now());
       try{await _save([document,...docs]);}catch(_){await File(destination).delete();rethrow;}
       return document;
+    });
+  }
+  /// The exported JSON plus its PDFs form a portable library. Never resolve
+  /// imported paths or overwrite an existing file. Missing PDFs abort before
+  /// metadata changes; duplicates are preserved rather than overwritten.
+  Future<({int imported,int duplicates})?> importLibrary()async{
+    final selected=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['json','pdf'],allowMultiple:true);
+    if(selected.isEmpty)return null;
+    final manifests=selected.where((f)=>f.name.toLowerCase().endsWith('.json')).toList();
+    if(manifests.length!=1||manifests.single.path==null)throw const FormatException('Selecciona un JSON de biblioteca y sus PDF.');
+    final manifest=File(manifests.single.path!);
+    if(await manifest.length()>10*1024*1024)throw const FormatException('El manifiesto es demasiado grande.');
+    final raw=jsonDecode(await manifest.readAsString());
+    if(raw is! List||raw.any((v)=>v is! Map))throw const FormatException('Biblioteca no válida.');
+    final files=<String,File>{},byName=<String,List<File>>{};
+    for(final item in selected.where((f)=>f.name.toLowerCase().endsWith('.pdf')&&f.path!=null)){
+      final file=File(item.path!);
+      final header=await file.openRead(0,1024).first;
+      if(!latin1.decode(header).contains('%PDF-'))throw const FormatException('Un archivo seleccionado no es PDF.');
+      final hash=(await sha256.bind(file.openRead()).first).toString();
+      files[hash]=file;byName.putIfAbsent(item.name,()=>[]).add(file);
+    }
+    return _write(()async{
+      final existing=await load(),newDocs=<PersonalReadingDocument>[],copied=<File>[];
+      final ids=existing.map((d)=>d.id).toSet();
+      final fingerprints=existing.where((d)=>!d.physical&&d.fingerprint.isNotEmpty).map((d)=>d.fingerprint).toSet();
+      var duplicates=0;
+      try{
+        final dir=await _directory();
+        for(final value in raw){
+          final book=PersonalReadingDocument.fromJson(Map<String,dynamic>.from(value as Map));
+          if(book.id.isEmpty||book.title.isEmpty)throw const FormatException('Libro no válido.');
+          if(ids.contains(book.id)||(book.fingerprint.isNotEmpty&&fingerprints.contains(book.fingerprint))){duplicates++;continue;}
+          final id=book.physical?book.id:_uuid.v4();
+          if(book.physical){
+            if(book.totalPages<1)throw const FormatException('Páginas no válidas.');
+            newDocs.add(book.copyWith(id:id,localPath:'',clearLinkedHabit:true));
+          }else{
+            final matches=byName[book.originalFileName]??const <File>[];
+            final source=book.fingerprint.isNotEmpty?files[book.fingerprint]:(matches.length==1?matches.single:null);
+            if(source==null)throw FormatException('Falta el PDF de "${book.title}".');
+            final fingerprint=(await sha256.bind(source.openRead()).first).toString();
+            if(fingerprints.contains(fingerprint)){duplicates++;continue;}
+            final file=File(p.join(dir.path,'$id.pdf'));copied.add(file);await source.copy(file.path);
+            newDocs.add(book.copyWith(id:id,localPath:file.path,fingerprint:fingerprint,clearLinkedHabit:true));
+            fingerprints.add(fingerprint);
+          }
+          ids.add(book.id);
+        }
+        await _save([...newDocs,...existing]);
+        return (imported:newDocs.length,duplicates:duplicates);
+      }catch(_){for(final file in copied){try{if(await file.exists())await file.delete();}catch(_){}}rethrow;}
     });
   }
   Future<PersonalReadingDocument> addPhysical(String title,int pages,{String author=''})=>_write(()async{
     if(title.trim().isEmpty||pages<1)throw ArgumentError('Título y páginas requeridos');
     final doc=PersonalReadingDocument(id:_uuid.v4(),title:title.trim(),author:author.trim(),
-      originalFileName:'',localPath:'',physical:true,importedAt:DateTime.now(),totalPages:pages,goalStartedAt:DateTime.now());
+      originalFileName:'',localPath:'',physical:true,importedAt:DateTime.now(),totalPages:pages,goalKind:ReadingGoalKind.none,goalStartedAt:DateTime.now());
     await _save([doc,...await load()]);
     return doc;
   });
@@ -88,7 +140,7 @@ class PersonalReadingLibraryRepository {
   }
   Future<PersonalReadingDocument?> checkpoint(String id,{required int page,required int totalPages,required ReadingSession session})=>
     update(id,(d)=>d.copyWith(currentPage:page.clamp(1,totalPages>0?totalPages:1000000).toInt(),totalPages:totalPages,
-      lastReadAt:DateTime.now(),sessions:[...d.sessions.where((s)=>s.id!=session.id),if(session.seconds>0)session]));
+      lastReadAt:session.seconds>0||page!=d.currentPage?DateTime.now():d.lastReadAt,sessions:[...d.sessions.where((s)=>s.id!=session.id),if(session.seconds>0||session.pagesAdvanced>0)session]));
   Future<void> rename(String id,String title)async{
     if(title.trim().isEmpty)return;
     await update(id,(d)=>d.copyWith(title:title.trim()));
@@ -97,11 +149,11 @@ class PersonalReadingLibraryRepository {
     final docs=await load();
     final match=docs.where((d)=>d.id==document.id).firstOrNull;
     if(match==null)return;
+    await _save(docs.where((d)=>d.id!=document.id).toList());
     if(!match.physical){
       final file=File(match.localPath);
       if(await file.exists())await file.delete();
     }
-    await _save(docs.where((d)=>d.id!=document.id).toList());
   });
   Future<void> _save(List<PersonalReadingDocument> docs)async{
     final prefs=await SharedPreferences.getInstance();

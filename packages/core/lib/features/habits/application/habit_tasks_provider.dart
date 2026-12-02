@@ -1,3 +1,4 @@
+import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/habit_task.dart';
 import 'habit_integrity_policy.dart';
@@ -41,11 +42,11 @@ final habitTasksProvider =
 
 class HabitTasksNotifier extends Notifier<HabitTasksState> {
   static const Uuid _uuid = Uuid();
-  late final HabitTaskRepository _repository;
+  HabitTaskRepository get _repository=>ref.read(habitTaskRepositoryProvider);
 
   @override
   HabitTasksState build() {
-    _repository = ref.watch(habitTaskRepositoryProvider);
+    ref.watch(habitTaskRepositoryProvider);
     return _load();
   }
 
@@ -75,7 +76,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     String notes = '',
     String sourceReference = '',
     int? weeklyGoal,
-    double? targetQuantity,String quantityUnit='',
+    double? targetQuantity,String quantityUnit='',String group='',bool pinned=false,
   }) async {
     final now = DateTime.now();
     final task = HabitTask(
@@ -97,7 +98,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
       sourceReference: sourceReference,
       weeklyGoal: weeklyGoal?.clamp(1,7).toInt(),
       targetQuantity:targetQuantity!=null&&targetQuantity.isFinite&&targetQuantity>0?targetQuantity:null,
-      quantityUnit:quantityUnit.trim(),
+      quantityUnit:quantityUnit.trim(),group:group.trim(),pinned:pinned,
     );
     await _repository.saveTask(task);
     refresh();
@@ -149,13 +150,13 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> updateTask(HabitTask task) async {
-    final next=task.copyWith(updatedAt: DateTime.now());
+    final now=DateTime.now();
+    final previous=_repository.getTask(task.id);
+    if(previous?.source==HabitTaskSource.coach)throw StateError('Gestiona esta tarea desde Coach');
+    final next=previous==null?task.copyWith(updatedAt:now):task.copyWith(updatedAt:now).preservingScheduleOf(previous,now);
     await _repository.saveTask(next);
-    if(next.source!=HabitTaskSource.coach&&next.reminderEnabled){
-      final ok=await HabitTaskNotificationService.scheduleNext(next,requestPermissionIfNeeded:false);
-      if(!ok)await _repository.saveTask(next.copyWith(reminderEnabled:false));
-    }
     refresh();
+    await _reconcileReminder(next);
   }
 
   Future<bool> setReminder({
@@ -180,10 +181,12 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
 
     final updated = task.copyWith(
       reminderEnabled: true,
-      scheduledAt: scheduledAt ?? task.scheduledAt,
+      reminderMinute:scheduledAt==null?task.reminderMinuteOfDay:scheduledAt.toLocal().hour*60+scheduledAt.toLocal().minute,
       updatedAt: DateTime.now(),
     );
-    final scheduled = await HabitTaskNotificationService.scheduleNext(updated);
+    if(task.faithSpecific&&ref.read(userExperienceProfileProvider).value?.faithEnabled!=true)return false;
+    final from=HabitIntegrityPolicy.nextReminderDate(updated,_repository.getCompletions(taskId:taskId),DateTime.now());
+    final scheduled=from==null?await HabitTaskNotificationService.requestPermission():await HabitTaskNotificationService.scheduleNext(updated,from:from);
     await _repository.saveTask(
       updated.copyWith(
         reminderEnabled: scheduled,
@@ -199,12 +202,23 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     if (task == null || task.source == HabitTaskSource.coach) return;
     if(_repository.getActiveStudyTimer()?.taskId==taskId)throw StateError('Finaliza o descarta la sesión activa primero');
     await HabitTaskNotificationService.cancel(taskId);
-    await _repository.saveTask(task.copyWith(reminderEnabled:false));
-    await _repository.archiveTask(
-      taskId,
-      updatedAt: DateTime.now(),
-    );
+    final now=DateTime.now();
+    await _repository.saveTask(task.copyWith(reminderEnabled:false,archived:true,updatedAt:now).preservingScheduleOf(task,now));
     refresh();
+  }
+
+  Future<void> _completionTail=Future.value();
+  Future<T> _serializeCompletion<T>(Future<T> Function() operation){
+    final next=_completionTail.then((_)=>operation());
+    _completionTail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return next;
+  }
+
+  Future<void> restoreArchivedTask(String id)async{
+    final task=_repository.getTask(id);
+    if(task==null||!task.archived||task.source==HabitTaskSource.coach)return;
+    final now=DateTime.now();
+    await _repository.saveTask(task.copyWith(archived:false,reminderEnabled:false,updatedAt:now).preservingScheduleOf(task,now));refresh();
   }
 
   Future<HabitTaskCompletion> completeTask({
@@ -215,27 +229,57 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     DateTime? completedAt,
     String? completionId,
     double? quantity,
-  }) async {
+    String activityKind='',
+  }) => _serializeCompletion(() async {
     final time=completedAt ?? DateTime.now();
     final task=_repository.getTask(taskId);
     if(task==null || task.archived) throw StateError('Hábito no disponible');
+    if(time.isAfter(DateTime.now()))throw ArgumentError('No se puede registrar una actividad futura');
+    if(task.faithSpecific&&ref.read(userExperienceProfileProvider).value?.faithEnabled!=true)throw StateError('Contenido de fe desactivado');
     if(quantity!=null&&(!quantity.isFinite||quantity<=0))throw ArgumentError('Cantidad inválida');
     final existing=_repository.getCompletions(taskId:taskId);
+    if(completionId!=null){
+      final prior=_repository.getCompletions().where((r)=>r.id==completionId).firstOrNull;
+      if(prior!=null){if(prior.taskId!=taskId)throw StateError('La sesión ya está vinculada a otro hábito');return prior;}
+    }
+    final effective=task.atDate(time);
+    final simpleChecklist=effective.type==HabitTaskType.checklist&&effective.targetMinutes==0&&effective.targetQuantity==null;
     for(final row in existing){
-      if(row.id==completionId || (task.type==HabitTaskType.checklist && HabitIntegrityPolicy.day(row.completedAt)==HabitIntegrityPolicy.day(time))) return row;
+      if(row.id==completionId || (simpleChecklist && HabitIntegrityPolicy.day(row.completedAt)==HabitIntegrityPolicy.day(time))) return row;
     }
     final completion = HabitTaskCompletion(
-      id: completionId ?? (task.type==HabitTaskType.checklist ? 'daily:${taskId}:${HabitIntegrityPolicy.day(time).toIso8601String()}' : _uuid.v4()),
+      id: completionId ?? (simpleChecklist ? 'daily:${taskId}:${HabitIntegrityPolicy.day(time).toIso8601String()}' : _uuid.v4()),
       taskId: taskId,
       completedAt: time,
       minutesSpent: minutesSpent.clamp(0, 1440).toInt(),
+      targetMinutesAtRecord:HabitScheduleService.targetMinutesOn(task,existing,time),
+      targetQuantityAtRecord:HabitScheduleService.targetQuantityOn(task,existing,time),
       quantity:quantity,
+      activityKind:activityKind,
       note: note.trim(),
       status: status,
     );
     await _repository.saveCompletion(completion);
     refresh();
+    await _reconcileReminder(task);
+    if(Hive.isBoxOpen(HiveBoxes.gamification)){try{await ref.read(gamificationProvider.notifier).reconcileGrowth();}catch(_){}}
     return completion;
+  });
+
+  /// Keep opt-in separate from the next effective notification. A satisfied
+  /// weekly goal defers the next reminder until a new eligible day.
+  Future<void> _reconcileReminder(HabitTask task,{bool? faithEnabled})async{
+    if(task.source==HabitTaskSource.coach||!task.reminderEnabled)return;
+    try{
+      final enabled=faithEnabled??ref.read(userExperienceProfileProvider).value?.faithEnabled??false;
+      await HabitTaskNotificationService.cancel(task.id);
+      if(task.archived||(task.faithSpecific&&!enabled))return;
+      final from=HabitIntegrityPolicy.nextReminderDate(task,_repository.getCompletions(taskId:task.id),DateTime.now());
+      if(from!=null)await HabitTaskNotificationService.scheduleNext(task,from:from,requestPermissionIfNeeded:false);
+    }catch(_){/* A persisted activity must not be rolled back by OS notification failure. */}
+  }
+  Future<void> reconcileAllReminders({bool? faithEnabled})async{
+    for(final task in _repository.getTasks(includeArchived:true)){await _reconcileReminder(task,faithEnabled:faithEnabled);}
   }
 
   final Set<String> _homeWrites = {};
@@ -248,7 +292,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
       final task = _repository.getTask(taskId);
       final profile = ref.read(userExperienceProfileProvider).value;
       if (task == null || task.archived || task.type != HabitTaskType.checklist ||
-          task.targetMinutes != 0 || task.source == HabitTaskSource.coach ||
+          task.targetMinutes != 0 || task.targetQuantity!=null || task.source == HabitTaskSource.coach ||
           profile?.habitsEnabled != true || (task.faithSpecific && profile?.faithEnabled != true) ||
           !HabitScheduleService.isDueOn(task, now)) {
         throw StateError('Este hábito se gestiona en Hábitos y lectura.');
@@ -267,7 +311,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
         for (final completion in matches) {
           await _repository.deleteCompletion(completion.id);
         }
-        refresh();
+        refresh();await _reconcileReminder(task);
       }
     } finally {
       _homeWrites.remove(taskId);
@@ -275,8 +319,11 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> undoCompletion(String completionId) async {
+    final row=_repository.getCompletions().where((c)=>c.id==completionId).firstOrNull;
+    final task=row==null?null:_repository.getTask(row.taskId);
+    if(task?.source==HabitTaskSource.coach)return;
     await _repository.deleteCompletion(completionId);
-    refresh();
+    refresh();if(task!=null)await _reconcileReminder(task);
   }
 
   List<HabitTaskCompletion> completionsFor(String taskId) {

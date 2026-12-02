@@ -1,3 +1,4 @@
+import 'package:core/core/services/core_preferences.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:core/features/faith/application/daily_verse_provider.dart';
 import 'package:core/features/faith/application/bible_init_provider.dart';
@@ -40,73 +41,44 @@ class BibleReaderState {
 }
 
 class BibleReaderNotifier extends AsyncNotifier<BibleReaderState> {
+  int _request=0;
+  static const _bookKey='stk_bible_reader_book',_chapterKey='stk_bible_reader_chapter';
   @override
   Future<BibleReaderState> build() async {
-    // React to DB initialization — rebuild when ready
-    final initState = ref.watch(bibleInitProvider);
-    if (!initState.isReady) {
-      return BibleReaderState(isLoading: initState.status == BibleDbStatus.loading);
-    }
-
-    final repo = ref.read(bibleRepositoryProvider);
-    final books = await repo.getBooks();
-    
-    if (books.isEmpty) {
-      return BibleReaderState(isLoading: false);
-    }
-    
-    final selectedBook = books.first;
-    final chapters = await repo.getChapters(selectedBook);
-    final selectedChapter = chapters.isNotEmpty ? chapters.first : 1;
-    final verses = await repo.getVerses(selectedBook, selectedChapter);
-
-    return BibleReaderState(
-      books: books,
-      selectedBook: selectedBook,
-      chapters: chapters,
-      selectedChapter: selectedChapter,
-      verses: verses,
-      isLoading: false,
-    );
+    _request++;
+    final enabled=ref.watch(faithModuleEnabledProvider);
+    final init=ref.watch(bibleInitProvider);
+    if(!enabled||!init.isReady)return BibleReaderState(isLoading:enabled&&init.status==BibleDbStatus.loading);
+    final repo=ref.read(bibleRepositoryProvider);
+    final books=await repo.getBooks();
+    if(books.isEmpty)return BibleReaderState(isLoading:false);
+    String? savedBook;int? savedChapter;
+    try{final prefs=await CorePreferences.getInstance();savedBook=prefs.getString(_bookKey);savedChapter=prefs.getInt(_chapterKey);}catch(_){}
+    final book=books.contains(savedBook)?savedBook!:books.first;
+    final chapters=await repo.getChapters(book);
+    final chapter=chapters.contains(savedChapter)?savedChapter!:chapters.firstOrNull;
+    final verses=chapter==null?const <Verse>[]:await repo.getVerses(book,chapter);
+    return BibleReaderState(books:books,selectedBook:book,chapters:chapters,selectedChapter:chapter,verses:verses,isLoading:false);
   }
-
-  Future<void> selectBook(String book) async {
-    // Capture current state BEFORE overwriting with loading
-    final current = state.value ?? BibleReaderState();
-    state = const AsyncValue.loading();
-    final repo = ref.read(bibleRepositoryProvider);
-    
-    final chapters = await repo.getChapters(book);
-    final selectedChapter = chapters.isNotEmpty ? chapters.first : 1;
-    final verses = await repo.getVerses(book, selectedChapter);
-
-    state = AsyncValue.data(current.copyWith(
-      selectedBook: book,
-      chapters: chapters,
-      selectedChapter: selectedChapter,
-      verses: verses,
-      isLoading: false,
-    ));
+  Future<void> _select(String book,int? chapter)async{
+    final current=state.value;
+    if(current==null||!current.books.contains(book)||!ref.read(faithModuleEnabledProvider))return;
+    final request=++_request;
+    state=const AsyncValue.loading();
+    try{
+      final repo=ref.read(bibleRepositoryProvider);
+      final chapters=await repo.getChapters(book);
+      final selected=chapters.contains(chapter)?chapter:chapters.firstOrNull;
+      final verses=selected==null?const <Verse>[]:await repo.getVerses(book,selected);
+      if(request!=_request||!ref.read(faithModuleEnabledProvider))return;
+      state=AsyncValue.data(BibleReaderState(books:current.books,selectedBook:book,chapters:chapters,selectedChapter:selected,verses:verses,isLoading:false));
+      if(selected!=null){try{final prefs=await CorePreferences.getInstance();if(request==_request){await prefs.setString(_bookKey,book);await prefs.setInt(_chapterKey,selected);}}catch(_){}}
+    }catch(error,stack){if(request==_request)state=AsyncValue.error(error,stack);}
   }
-
-  Future<void> selectChapter(int chapter) async {
-    // Capture current state BEFORE overwriting with loading
-    final current = state.value ?? BibleReaderState();
-    state = const AsyncValue.loading();
-    final repo = ref.read(bibleRepositoryProvider);
-    
-    if (current.selectedBook == null) {
-      state = AsyncValue.data(current.copyWith(isLoading: false));
-      return;
-    }
-
-    final verses = await repo.getVerses(current.selectedBook!, chapter);
-
-    state = AsyncValue.data(current.copyWith(
-      selectedChapter: chapter,
-      verses: verses,
-      isLoading: false,
-    ));
+  Future<void> selectBook(String book)=>_select(book,null);
+  Future<void> selectChapter(int chapter)async{
+    final book=state.value?.selectedBook;
+    if(book!=null)await _select(book,chapter);
   }
 }
 

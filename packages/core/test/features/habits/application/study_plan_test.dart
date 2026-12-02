@@ -65,4 +65,13 @@ void main() {
       expect(StudyPlanCatalog.byId('missing'), isNull);
     });
   });
+  test('new introductory plans retain stable ordered session indices',(){
+    final intro=StudyPlanCatalog.byId('first_steps_with_god_v1')!;
+    expect(intro.steps.length,14);
+    expect(StudyPlanCatalog.byId('john_full_v1')?.steps.length,21);
+    expect(StudyPlanCatalog.byId('bible_story_v1')?.steps.length,30);
+    for(final plan in StudyPlanCatalog.plans){
+      expect(plan.steps.map((s)=>s.index).toList(),List.generate(plan.steps.length,(i)=>i));
+    }
+  });
 }

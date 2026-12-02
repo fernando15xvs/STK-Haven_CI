@@ -1,3 +1,5 @@
+import 'package:core/features/habits/application/habit_tasks_provider.dart';
+import 'package:core/features/habits/application/habit_study_timer_provider.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
@@ -35,8 +37,15 @@ class UserExperienceProfileNotifier
   }
 
   Future<void> updateProfile(UserExperienceProfile profile) async {
+    final previousFaith=state.value?.faithEnabled;
     await _repository.saveProfile(profile);
     state = AsyncValue.data(profile);
+    if(previousFaith!=profile.faithEnabled&&Hive.isBoxOpen(HiveBoxes.habitTasks)){
+      final tasks=ref.read(habitTasksProvider);
+      final active=ref.read(habitStudyTimerProvider);
+      if(!profile.faithEnabled&&active!=null&&tasks.tasks.any((t)=>t.id==active.taskId&&t.faithSpecific)){try{await ref.read(habitStudyTimerProvider.notifier).pause();}catch(_){}}
+      await ref.read(habitTasksProvider.notifier).reconcileAllReminders(faithEnabled:profile.faithEnabled);
+    }
   }
 
   /// Single editor save. Merge only changed editor-owned fields; do not

@@ -4,6 +4,7 @@ class HabitScheduleService {
   const HabitScheduleService._();
 
   static bool isDueOn(HabitTask task, DateTime instant) {
+    task=task.atDate(instant);
     if (task.archived) return false;
 
     final date = _dateOnly(instant);
@@ -43,10 +44,17 @@ class HabitScheduleService {
     Iterable<HabitTaskCompletion> completions,
     DateTime instant,
   ) {
+    task=task.atDate(instant);
     final date = _dateOnly(instant);
-    if(task.targetQuantity!=null&&task.targetQuantity!>0){
-      return quantityOn(task,completions,instant)>=task.targetQuantity!;
-    }
+    final daily=completedRecordsOn(task,completions,instant);
+    if(daily.isEmpty)return false;
+    final quantityTarget=targetQuantityOn(task,daily,instant);
+    if(quantityTarget!=null&&quantityTarget>0)return quantityOn(task,completions,instant)>=quantityTarget;
+    // Preserve the meaning of legacy records. The first new record fixes
+    // the day's goal so editing a habit cannot rewrite that day's evidence.
+    if(daily.any((c)=>c.targetMinutesAtRecord==null))return true;
+    final target=daily.first.targetMinutesAtRecord!;
+    if(target>0)return daily.fold<int>(0,(total,c)=>total+c.minutesSpent)>=target;
     return completions.any(
       (completion) =>
           completion.taskId == task.id &&
@@ -55,8 +63,22 @@ class HabitScheduleService {
     );
   }
 
+  static List<HabitTaskCompletion> completedRecordsOn(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime instant){
+    final seen=<String>{};
+    final records=rows.where((c)=>c.taskId==task.id&&c.status==HabitTaskCompletionStatus.completed&&_sameDate(_dateOnly(c.completedAt),_dateOnly(instant))).toList()
+      ..sort((a,b){final order=a.completedAt.compareTo(b.completedAt);return order==0?a.id.compareTo(b.id):order;});
+    return records.where((c)=>seen.add(c.id)).toList();
+  }
+  static int minutesOn(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime instant)=>
+    completedRecordsOn(task,rows,instant).fold<int>(0,(total,c)=>total+c.minutesSpent);
+  static int targetMinutesOn(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime instant){
+    final records=completedRecordsOn(task,rows,instant);
+    return records.isEmpty?task.atDate(instant).targetMinutes:records.first.targetMinutesAtRecord??task.atDate(instant).targetMinutes;
+  }
+
+  static double? targetQuantityOn(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime instant){final records=completedRecordsOn(task,rows,instant);return records.isEmpty?task.atDate(instant).targetQuantity:records.first.targetMinutesAtRecord!=null?records.first.targetQuantityAtRecord:records.first.targetQuantityAtRecord??task.atDate(instant).targetQuantity;}
   static double quantityOn(HabitTask task,Iterable<HabitTaskCompletion> rows,DateTime instant)=>
-    rows.where((c)=>c.taskId==task.id&&c.status==HabitTaskCompletionStatus.completed&&_sameDate(_dateOnly(c.completedAt),_dateOnly(instant)))
+    completedRecordsOn(task,rows,instant)
       .fold<double>(0,(sum,c)=>sum+((c.quantity??0).isFinite&&(c.quantity??0)>0?(c.quantity??0):0));
 
   static bool isResolvedOn(
@@ -92,6 +114,21 @@ class HabitScheduleService {
     required Iterable<HabitTaskCompletion> completions,
     required DateTime today,
   }) {
+    if(task.atDate(today).weeklyGoal!=null){
+      final actual=completions.where((c)=>!c.completedAt.isAfter(today)).toList();
+      var start=_dateOnly(today);start=DateTime(start.year,start.month,start.day-start.weekday+1);
+      int count(DateTime monday)=>List.generate(7,(i)=>DateTime(monday.year,monday.month,monday.day+i)).where((d)=>isDueOn(task,d)&&isCompletedOn(task,actual,d)).length;
+      int streak=0;
+      if(count(start)>=(task.atDate(today).weeklyGoal??7))streak++;
+      for(var i=0;i<520;i++){
+        start=DateTime(start.year,start.month,start.day-7);
+        if(DateTime(start.year,start.month,start.day+6).isBefore(_dateOnly(task.createdAt)))break;
+        final goal=task.atDate(DateTime(start.year,start.month,start.day+6)).weeklyGoal;
+        if(goal==null||count(start)<goal)break;
+        streak++;
+      }
+      return streak;
+    }
     if (task.recurrence == HabitRecurrenceType.once) {
       return isCompletedOn(task, completions, today) ? 1 : 0;
     }
@@ -105,6 +142,7 @@ class HabitScheduleService {
     }
 
     for (var guard = 0; guard < 3660; guard++) {
+      if(cursor.isBefore(_dateOnly(task.createdAt)))break;
       if (!isDueOn(task, cursor)) {
         cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
         continue;

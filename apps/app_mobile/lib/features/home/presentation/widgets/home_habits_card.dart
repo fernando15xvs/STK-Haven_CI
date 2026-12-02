@@ -50,7 +50,7 @@ class _HomeHabitsCardState extends ConsumerState<HomeHabitsCard>{
           if(rows.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:12),
             child:Text('Sin hábitos previstos para hoy. Puedes crear los tuyos.')),
           for(final task in rows.take(3))
-            if(task.type==HabitTaskType.checklist && task.targetMinutes==0 &&
+            if(task.type==HabitTaskType.checklist && task.targetMinutes==0 && task.targetQuantity==null &&
                 task.source!=HabitTaskSource.coach &&
                 (!HabitScheduleService.isResolvedOn(task,completions,widget.now)||done(task)))
               CheckboxListTile(contentPadding:EdgeInsets.zero,

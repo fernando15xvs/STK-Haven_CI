@@ -61,4 +61,20 @@ void main(){
     expect((local['completion::a'] as Map)['note'],'private');
     expect(result.containsKey('runtime::timer'),isFalse);
   });
+  test('next reminder skips fulfilled flexible week and preserves due date',(){
+    final t=task.copyWith(reminderMinute:20*60+30);
+    final rows=[HabitTaskCompletion(id:'a',taskId:t.id,completedAt:monday),
+      HabitTaskCompletion(id:'b',taskId:t.id,completedAt:DateTime(2026,11,24,10))];
+    final restored=HabitTask.fromJson(t.toJson());
+    expect(restored.reminderMinuteOfDay,1230);
+    expect(restored.scheduledAt,task.scheduledAt);
+    expect(HabitIntegrityPolicy.nextReminderDate(restored,rows,DateTime(2026,11,24,11)),DateTime(2026,11,30,20,30));
+  });
+  test('schedule revisions retain previous targets after a later edit',(){
+    final old=task.copyWith(targetMinutes:15);
+    final edit=DateTime(2026,11,25);
+    final next=HabitTask.fromJson(old.copyWith(targetMinutes:40).preservingScheduleOf(old,edit).toJson());
+    expect(next.atDate(DateTime(2026,11,24)).targetMinutes,15);
+    expect(next.atDate(edit).targetMinutes,40);
+  });
 }

@@ -1,3 +1,7 @@
+import 'package:core/domain/models/habit_task.dart';
+import 'package:core/domain/models/personal_reading_document.dart';
+import 'package:core/features/habits/application/habit_schedule_service.dart';
+import 'package:core/features/habits/data/habit_task_repository.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -26,7 +30,11 @@ class GamificationNotifier extends Notifier<GamificationState> {
   GamificationState build() {
     final saved=ref.watch(gamificationRepositoryProvider).getGamificationState();
     // Historical medals are derived from dated evidence; XP is never replayed.
-    return recognizeHistory(saved,Hive.isBoxOpen(HiveBoxes.history)?ref.read(workoutHistoryProvider):const [],DateTime.now());
+    final now=DateTime.now();
+    final workout=recognizeHistory(saved,Hive.isBoxOpen(HiveBoxes.history)?ref.read(workoutHistoryProvider):const [],now);
+    if(!Hive.isBoxOpen(HiveBoxes.habitTasks))return workout;
+    final habits=HabitTaskRepository(Hive.box<dynamic>(HiveBoxes.habitTasks));
+    return recognizeGrowth(workout,habits.getTasks(includeArchived:true),habits.getCompletions(),null,now);
   }
 
   static bool eligibleSet(WorkoutSet set)=>set.completed&&!set.warmup&&set.recordedOutcome==null&&
@@ -50,6 +58,42 @@ class GamificationNotifier extends Notifier<GamificationState> {
     for(final n in [4,12,26,52]){milestone('weeks_$n','Constancia · $n semanas','Registra actividad válida en $n semanas distintas; no tienen que ser consecutivas.',n,weeks.values.toList());}
     return current.copyWith(achievements:List.unmodifiable(known.values));
   }
+
+  /// Recognition is based on activity only. No XP, faith, private text,
+  /// emotional ratings, wellbeing interventions or coach data are evaluated.
+  static GamificationState recognizeGrowth(GamificationState current,Iterable<HabitTask> tasks,Iterable<HabitTaskCompletion> rows,Iterable<PersonalReadingDocument>? books,DateTime now){
+    final known={for(final a in current.achievements)a.id:a};
+    final eligible={for(final t in tasks.where((t)=>!t.faithSpecific&&t.source!=HabitTaskSource.coach&&t.type!=HabitTaskType.reflection&&!t.sourceReference.startsWith('template:focus:')&&t.category!='Sueño'&&t.category!='Recuperación'&&t.category!='Enfoque'&&t.category!='Fe'))t.id:t};
+    final actual=rows.where((r)=>r.status==HabitTaskCompletionStatus.completed&&!r.completedAt.isAfter(now)).toList()..sort((a,b)=>a.completedAt.compareTo(b.completedAt));
+    final days=<DateTime,DateTime>{};
+    for(final r in actual){
+      final task=eligible[r.taskId];if(task==null)continue;
+      final local=r.completedAt.toLocal(),day=DateTime(local.year,local.month,local.day);
+      final evidence=actual.where((c)=>!c.completedAt.isAfter(r.completedAt));
+      if(HabitScheduleService.isCompletedOn(task,evidence,r.completedAt))days.putIfAbsent(day,()=>r.completedAt);
+    }
+    void milestone(String id,String title,String description,int target,List<DateTime> evidence){
+      if(known[id]?.isUnlocked==true)return;
+      known[id]=Achievement(id:id,title:title,description:description,progress:(evidence.length/target).clamp(0.0,1.0).toDouble(),unlockedAt:evidence.length>=target?evidence[target-1]:null);
+    }
+    for(final n in [7,30])milestone('habit_days_$n','Hábitos · $n días','Completa al menos un hábito personal en $n días distintos, no necesariamente consecutivos.',n,days.values.toList());
+    if(books!=null){
+      final dates=<DateTime,DateTime>{},seen=<String>{};
+      final sessions=books.expand((d)=>d.sessions).where((s)=>s.seconds>=60&&!s.startedAt.isAfter(now)&&s.id.isNotEmpty).toList()..sort((a,b)=>a.startedAt.compareTo(b.startedAt));
+      void add(DateTime date){final local=date.toLocal();dates.putIfAbsent(DateTime(local.year,local.month,local.day),()=>date);}
+      for(final s in sessions){if(seen.add(s.id))add(s.startedAt);}
+      for(final r in actual){final t=eligible[r.taskId];if(t?.type==HabitTaskType.readingTimer&&r.minutesSpent>0&&!(r.id.startsWith('reading:')&&seen.contains(r.id.substring(8))))add(r.completedAt);}
+      final sorted=dates.values.toList()..sort();
+      for(final n in [7,30])milestone('reading_days_$n','Lectura · $n días','Registra lectura real en $n días distintos.',n,sorted);
+    }
+    return current.copyWith(achievements:List.unmodifiable(known.values));
+  }
+  Future<void> reconcileGrowth({Iterable<PersonalReadingDocument>? books})=>_serialize(()async{
+    if(!Hive.isBoxOpen(HiveBoxes.habitTasks))return;
+    final habits=HabitTaskRepository(Hive.box<dynamic>(HiveBoxes.habitTasks));
+    final next=recognizeGrowth(state,habits.getTasks(includeArchived:true),habits.getCompletions(),books,DateTime.now());
+    await _repository.saveGamificationState(next);state=next;
+  });
 
   Future<void> setFavoriteAchievement(String? id) => _serialize(() async {
     if(id!=null&&!state.achievements.any((a)=>a.id==id&&a.isUnlocked))throw ArgumentError('Medalla no desbloqueada');

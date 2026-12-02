@@ -73,4 +73,15 @@ void main() {
       expect(restored.runningSince, start);
     });
   });
+  test('Pomodoro cycle and rest configuration survive pause and restore',(){
+    final now=DateTime(2026,12,1,12);
+    final timer=HabitStudyTimerState(taskId:'focus',sessionId:'id',targetSeconds:1800,updatedAt:now,runningSince:now,focusMode:true,focusMinutes:30,breakMinutes:8,cycle:2,totalCycles:4,focusTaskId:'reading',isBreak:false);
+    final restored=HabitStudyTimerState.fromJson(timer.pause(now.add(const Duration(minutes:5))).toJson());
+    expect(restored.cycle,2);
+    expect(restored.totalCycles,4);
+    expect(restored.breakMinutes,8);
+    expect(restored.focusTaskId,'reading');
+    expect(restored.accumulatedSeconds,300);
+    expect(restored.isRunning,isFalse);
+  });
 }

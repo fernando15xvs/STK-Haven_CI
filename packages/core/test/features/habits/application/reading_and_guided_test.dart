@@ -42,4 +42,14 @@ void main(){
     expect(restored.focusMode,isTrue);
     expect(restored.elapsedSecondsAt(now.add(const Duration(minutes:5))),240);
   });
+  test('optional reading goal and collection round trip without losing annotations',(){
+    final updated=PersonalReadingDocument.fromJson(doc.copyWith(goalKind:ReadingGoalKind.pages,goalAmount:12,collection:'Aprendizaje',archived:true,linkedHabitId:'habit').toJson());
+    expect(updated.goalKind,ReadingGoalKind.pages);
+    expect(updated.goalAmount,12);
+    expect(updated.collection,'Aprendizaje');
+    expect(updated.archived,isTrue);
+    expect(updated.linkedHabitId,'habit');
+    expect(updated.pageNotes,doc.pageNotes);
+    expect(updated.copyWith(clearLinkedHabit:true).linkedHabitId,isNull);
+  });
 }

@@ -160,6 +160,22 @@ void main() {
       );
     });
 
+    test('new timed records accumulate and preserve the first recorded goal',(){
+      final task=weekly().copyWith(targetMinutes:10);
+      HabitTaskCompletion record(String id,int minutes)=>HabitTaskCompletion(id:id,taskId:task.id,completedAt:monday,minutesSpent:minutes,targetMinutesAtRecord:10);
+      final first=record('a',6),second=record('b',4);
+      expect(HabitScheduleService.isCompletedOn(task,[first],monday),isFalse);
+      expect(HabitScheduleService.minutesOn(task,[first,first],monday),6);
+      expect(HabitScheduleService.isCompletedOn(task,[first,second],monday),isTrue);
+      expect(HabitScheduleService.isCompletedOn(task.copyWith(targetMinutes:25),[first,second],monday),isTrue);
+      expect(HabitScheduleService.isCompletedOn(task,[HabitTaskCompletion(id:'legacy',taskId:task.id,completedAt:monday)],monday),isTrue);
+      expect(HabitTaskCompletion.fromJson(first.toJson()).targetMinutesAtRecord,10);
+    });
+    test('flexible streak counts fulfilled weeks, not consecutive days',(){
+      final task=weekly().copyWith(weeklyGoal:2);
+      final rows=[for(final day in [0,3,7,11])HabitTaskCompletion(id:'d$day',taskId:task.id,completedAt:monday.add(Duration(days:day)))];
+      expect(HabitScheduleService.currentStreak(task:task,completions:rows,today:monday.add(const Duration(days:15))),2);
+    });
     test('archived tasks are never due', () {
       final task = weekly().copyWith(archived: true);
 

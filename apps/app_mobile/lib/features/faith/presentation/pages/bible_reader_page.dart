@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
-import 'package:gym_tracker/features/habits/presentation/pages/study_habits_page.dart';
+import 'faith_path_page.dart';
+import 'package:core/features/faith/application/bible_init_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -12,6 +13,8 @@ class BibleReaderPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if(!ref.watch(faithModuleEnabledProvider))return Scaffold(appBar:AppBar(title:const Text('La Biblia')),body:const Center(child:Text('Contenido de fe desactivado.')));
+    final init=ref.watch(bibleInitProvider);
     final stateAsync = ref.watch(bibleReaderProvider);
 
     return Scaffold(
@@ -23,15 +26,15 @@ class BibleReaderPage extends ConsumerWidget {
         actions:[IconButton(tooltip:'Mis reflexiones', icon:const Icon(Icons.bookmarks_outlined),
           onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const ReflectionHistoryPage()))),
           IconButton(tooltip:'Planes de estudio bíblico',icon:const Icon(Icons.library_books_outlined),
-          onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const StudyHabitsPage(faithOnly:true))))],
+          onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const FaithPathPage())))],
       ),
       body: stateAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) =>
-            Center(child: Text('Error: $err', style: AppTypography.bodyMedium)),
+        error: (_, __) => Center(child: TextButton(onPressed:()=>ref.invalidate(bibleReaderProvider),child:const Text('No se pudo cargar el capítulo. Reintentar'))),
         data: (state) {
           if (state.isLoading)
             return const Center(child: CircularProgressIndicator());
+          if(!init.isReady)return Center(child:TextButton(onPressed:()=>ref.read(bibleInitProvider.notifier).initialize(),child:const Text('Preparar Biblia')));
           if (state.books.isEmpty) {
             return Center(
               child: Text(

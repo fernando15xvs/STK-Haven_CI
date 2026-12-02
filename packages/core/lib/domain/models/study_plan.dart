@@ -3,12 +3,16 @@ class StudyPlanStep {
   final String title;
   final String reference;
   final int targetMinutes;
+  final String context;
+  final String question;
+  final String application;
 
   const StudyPlanStep({
     required this.index,
     required this.title,
     required this.reference,
     this.targetMinutes = 10,
+    this.context='',this.question='',this.application='',
   });
 }
 

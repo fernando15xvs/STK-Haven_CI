@@ -65,10 +65,11 @@ class MobileHabitTaskNotificationService {
     );
     if (dueDates.isEmpty) return false;
 
-    final preferred = task.scheduledAt?.toLocal();
-    final hour = preferred?.hour ?? 9;
-    final minute = preferred?.minute ?? 0;
+    final hour = task.reminderMinuteOfDay ~/ 60;
+    final minute = task.reminderMinuteOfDay % 60;
     final dates=<int,tz.TZDateTime>{};
+    final deferred=task.weeklyGoal!=null||(from!=null&&from.difference(DateTime.now()).inDays>=1);
+    var oneShotCount=0;
     for (final day in dueDates) {
       final candidate = tz.TZDateTime(
         tz.local,
@@ -79,6 +80,7 @@ class MobileHabitTaskNotificationService {
         minute,
       );
       if (candidate.isAfter(tz.TZDateTime.now(tz.local))) {
+        if(deferred){dates[8+oneShotCount]=candidate;oneShotCount++;if(oneShotCount>=7||task.recurrence==HabitRecurrenceType.once)break;continue;}
         final slot=task.recurrence==HabitRecurrenceType.weekly&&task.weeklyGoal==null?candidate.weekday:0;
         dates.putIfAbsent(slot,()=>candidate);
         if(slot==0)break;
@@ -109,7 +111,7 @@ class MobileHabitTaskNotificationService {
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents:
+      matchDateTimeComponents: deferred?null:
           task.recurrence == HabitRecurrenceType.daily
               ? DateTimeComponents.time
               : task.recurrence==HabitRecurrenceType.weekly
@@ -124,7 +126,7 @@ class MobileHabitTaskNotificationService {
     if (kIsWeb) return;
     await initialize();
     await _plugin.cancel(id: _notificationId(taskId));
-    for(var day=1;day<=7;day++){
+    for(var day=1;day<=14;day++){
       await _plugin.cancel(id:_notificationId('$taskId:weekday:$day'));
     }
   }

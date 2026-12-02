@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/layout/mobile_content_frame.dart';
 import '../../../ai/presentation/pages/ai_chat_page.dart';
-import '../../../faith/presentation/pages/bible_reader_page.dart';
+import '../../../faith/presentation/pages/faith_path_page.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
 import '../../../nutrition/presentation/pages/nutrition_intelligence_page_mobile.dart';
 import '../../../progress/presentation/pages/progress_page.dart';
@@ -370,8 +370,8 @@ class _FloatingMenuButtonState extends State<_FloatingMenuButton>
                         if (widget.faithEnabled) ...[
                           QuickAccessOption(
                             icon: Icons.menu_book,
-                            label: 'La Biblia',
-                            onTap: () => _openPage(const BibleReaderPage()),
+                            label: 'Mi camino de fe',
+                            onTap: () => _openPage(const FaithPathPage()),
                           ),
                           QuickAccessOption(
                             icon: Icons.auto_awesome,

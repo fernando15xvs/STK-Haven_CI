@@ -16,7 +16,7 @@ class Achievement {
   });
 
   bool get isUnlocked => unlockedAt != null;
-  String get category=>id.startsWith('sessions_')?'Entrenamiento':id.startsWith('weeks_')||id=='streak_3'?'Constancia':id=='first_pr'?'Superación':'Trayectoria';
+  String get category=>id.startsWith('habit_days_')?'Hábitos':id.startsWith('reading_days_')?'Lectura':id.startsWith('sessions_')?'Entrenamiento':id.startsWith('weeks_')||id=='streak_3'?'Constancia':id=='first_pr'?'Superación':'Trayectoria';
   String? get tier=>switch(id){'sessions_10'||'weeks_4'=>'Bronce','sessions_25'||'weeks_12'=>'Plata','sessions_100'||'weeks_26'=>'Oro','sessions_250'||'weeks_52'=>'Platino',_=>null};
 
   Achievement copyWith({

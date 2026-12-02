@@ -399,6 +399,9 @@ jobs:
       - name: Test Inicio layout, verse, recovery and activity
         working-directory: apps/app_mobile
         run: flutter test test/features/home
+      - name: Habits, reading and faith regression tests
+        working-directory: apps/app_mobile
+        run: flutter test test/features/habits test/features/faith
       # These 13 x 2 synthetic Flutter renders are for visual inspection,
       # NOT evidence of QA on an iPhone or Android device.
       - name: Upload anatomy detail visual QA (13 contours x light/dark)
