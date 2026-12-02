@@ -19,6 +19,20 @@ void main(){
     expect(c.dx,lessThan(size.width));
     expect(a.dx,greaterThan(0));
   });
+  test('side chart retains missing endpoint dates and bounded zoom',(){
+    final first=DateTime(2026,10,1);
+    final last=DateTime(2026,10,21);
+    final geometry=ProgressTimelineGeometry([
+      (date:DateTime(2026,10,6),value:30.0),
+      (date:DateTime(2026,10,16),value:40.0),
+    ],leftInset:50,rangeStart:first,rangeEnd:last);
+    const size=Size(300,180);
+    final a=geometry.at(0,size),b=geometry.at(1,size);
+    expect(a.dx,closeTo(50+236*.25,.001));
+    expect(b.dx,closeTo(50+236*.75,.001));
+    expect(ProgressTimelineGeometry.chartWidth(300,500,zoomed:true),4200);
+    expect(ProgressTimelineGeometry.chartWidth(300,500,zoomed:false),300);
+  });
   test('single and flat observations have safe positions',(){
     final geometry=ProgressTimelineGeometry([
       (date:DateTime(2026,11,1),value:40.0),

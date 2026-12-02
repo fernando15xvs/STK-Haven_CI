@@ -7,6 +7,8 @@ class BodyMeasurementRepository {
 
   BodyMeasurementRepository(this._box);
 
+  Stream<BoxEvent> watchChanges() => _box.watch();
+
   List<BodyMeasurement> getAllMeasurements() {
     return _box.values.map((h) => h.toDomain()).toList()
       ..sort((a,b){final date=b.date.compareTo(a.date);return date==0?b.id.compareTo(a.id):date;}); // descending

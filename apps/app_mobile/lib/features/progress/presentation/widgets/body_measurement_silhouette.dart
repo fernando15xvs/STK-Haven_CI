@@ -1,3 +1,4 @@
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'dart:math' as math;
 
@@ -527,10 +528,10 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
   int? _months;
   @override
   Widget build(BuildContext context) {
-    if(widget.live)return Consumer(builder:(context,ref,_)=>_build(context,ref.watch(bodyMeasurementProvider)));
-    return _build(context,widget.measurements);
+    if(widget.live)return Consumer(builder:(context,ref,_)=>_build(context,ref.watch(bodyMeasurementProvider),ref.watch(settingsProvider).weightUnit));
+    return _build(context,widget.measurements,widget.weightUnit);
   }
-  Widget _build(BuildContext context,List<BodyMeasurement> measurements){
+  Widget _build(BuildContext context,List<BodyMeasurement> measurements,WeightUnit weightUnit){
     final metric=widget.metric;
     final now=DateTime.now();
     final monthEnd=_months==null?null:DateTime(now.year,now.month-_months!+1,0).day;
@@ -538,8 +539,8 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
     final value=SilhouetteMeasurementData.latest(measurements,metric);
     final progress=MeasurementProgress(measurements,metric,asOf:now,from:from);
     final ui=AppUiTokens.of(context);
-    double display(double v)=>metric==MeasurementMetric.weight?WeightConverter.displayWeight(v,widget.weightUnit):v;
-    final unit=metric==MeasurementMetric.weight?widget.weightUnit.label:metric.unit;
+    double display(double v)=>metric==MeasurementMetric.weight?WeightConverter.displayWeight(v,weightUnit):v;
+    final unit=metric==MeasurementMetric.weight?weightUnit.label:metric.unit;
     String format(double? v)=>v==null?'Sin registro':'${display(v).toStringAsFixed(1).replaceAll('.',',')} $unit';
     String delta(double? v)=>v==null?'Sin comparación':display(v).abs()<.05?'Sin cambio':'${v>0?'+':''}${format(v)}';
     final chartPoints=progress.points.map((p)=>MeasurementPoint(p.date,display(p.value))).toList();
@@ -726,13 +727,13 @@ class _MeasurementHistoryChart extends StatefulWidget {
 }
 
 class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
-  int? _selectedIndex;
+  DateTime? _selectedDate;
 
   @override
   Widget build(BuildContext context) {
     final points = widget.points;
-    final index = (_selectedIndex ?? (points.length - 1))
-        .clamp(0, points.length - 1).toInt();
+    final match=points.indexWhere((p)=>p.date==_selectedDate);
+    final index=match<0?points.length-1:match;
     final selected = points[index];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -743,8 +744,8 @@ class _MeasurementHistoryChartState extends State<_MeasurementHistoryChart> {
             leftInset:ProgressTimelineGeometry.leftInsetFor(context));
           return GestureDetector(
             behavior:HitTestBehavior.opaque,
-            onTapDown:(details)=>setState(()=>_selectedIndex=geometry.nearest(
-              details.localPosition,Size(limits.maxWidth,150))),
+            onTapUp:(details)=>setState(()=>_selectedDate=points[geometry.nearest(
+              details.localPosition,Size(limits.maxWidth,150))].date),
             child:SizedBox(height:150,width:limits.maxWidth,
               child:CustomPaint(
                 key:const Key('measurement_detail_chart'),

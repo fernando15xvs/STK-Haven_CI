@@ -1,3 +1,4 @@
+import 'package:core/core/services/backup_service.dart';
 import '../services/measurement_reminder_service.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
@@ -36,7 +37,13 @@ class BodyMeasurementNotifier extends Notifier<List<BodyMeasurement>> {
   @override
   List<BodyMeasurement> build() {
     _repository = ref.watch(bodyMeasurementRepositoryProvider);
-    return _repository.getAllMeasurements();
+    // Observe independent writes, not only mutations from this notifier.
+    final repository=_repository;
+    final sub=repository.watchChanges().listen((_) {
+      if (!BackupService.isRestoreInProgress) state=repository.getAllMeasurements();
+    });
+    ref.onDispose(sub.cancel);
+    return repository.getAllMeasurements();
   }
 
   Future<String?> saveMeasurement(BodyMeasurement measurement) => _serialize(() async {

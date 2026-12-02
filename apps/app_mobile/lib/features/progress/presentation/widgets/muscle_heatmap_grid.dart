@@ -1,6 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
-import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:core/features/progress/application/muscle_balance_calculator.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
@@ -29,8 +28,6 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
   @override
   Widget build(BuildContext context) {
     final history = ref.watch(workoutHistoryProvider);
-    final exercises = ref.watch(exerciseListProvider);
-    final period = ref.watch(timeFilterProvider);
     final now = ref.watch(progressObservationClockProvider);
     final hasHistory=history.any((s)=>isRecordedTrainingActivityAsOf(s,now));
     if(!hasHistory){
@@ -41,12 +38,7 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
           features:const ['Series directas','Trabajo indirecto','Frecuencia muscular']),
       ]);
     }
-    final report = MuscleBalanceCalculator.calculate(
-      history: history,
-      exercises: exercises,
-      from: period.startDateAt(now),
-      now: now,
-    );
+    final report = ref.watch(muscleBalanceReportProvider);
 
     final activeGroups = report.groups.where((g) => g.directSets > 0).toList();
     final inactiveGroups = report.groups.where((g) => g.directSets == 0).toList();

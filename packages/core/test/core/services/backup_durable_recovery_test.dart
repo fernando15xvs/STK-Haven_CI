@@ -1,3 +1,7 @@
+import 'package:core/features/progress/application/body_measurement_provider.dart';
+import 'package:core/features/progress/application/progress_analytics_cache.dart';
+import 'package:core/features/workout/application/providers/personal_record_provider.dart';
+import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'dart:io';
 
 import 'package:core/core/services/backup_service.dart';
@@ -74,6 +78,49 @@ void main() {
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
+  });
+
+  test('progress providers refresh independent writes and restored records', () async {
+    final body=Hive.box<HiveBodyMeasurement>(HiveBoxes.bodyMeasurements);
+    final history=Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    final prs=Hive.box<HivePersonalRecord>(HiveBoxes.personalRecords);
+    final date=DateTime(2025,10,1);
+    await body.put('original',HiveBodyMeasurement(id:'original',date:date,weightKg:74,heightCm:175));
+    await history.put('original',originalWorkout('original'));
+    final service=BackupService();
+    final backup=service.validateBackup(service.createBackup());
+    final container=ProviderContainer();
+    addTearDown(container.dispose);
+    final bodySub=container.listen(bodyMeasurementProvider,(_,__) {});
+    final prSub=container.listen(personalRecordRepositoryProvider,(_,__) {});
+    final trendSub=container.listen(progressAnalyticsCacheProvider,(_,__) {});
+    addTearDown(bodySub.close);
+    addTearDown(prSub.close);
+    addTearDown(trendSub.close);
+    const request=ExerciseAnalyticsRequest('press');
+    expect(container.read(bodyMeasurementProvider).single.weightKg,74);
+    expect(container.read(progressAnalyticsCacheProvider).trend(request).sessionCount,1);
+    final oldPr=container.read(personalRecordRepositoryProvider);
+    await prs.put('record',HivePersonalRecord(id:'record',workoutSessionId:'original',
+      exerciseId:'press',exerciseNameSnapshot:'Press',type:HivePRType.maxWeight,
+      previousValue:0,newValue:50,achievedAt:date));
+    await body.put('original',HiveBodyMeasurement(id:'original',date:date,weightKg:76,heightCm:175));
+    await history.put('extra',originalWorkout('extra'));
+    await Future<void>.delayed(Duration.zero);
+    await container.pump();
+    expect(container.read(bodyMeasurementProvider).single.weightKg,76);
+    expect(container.read(personalRecordRepositoryProvider),isNot(same(oldPr)));
+    expect(container.read(personalRecordRepositoryProvider).getAllPRs(),hasLength(1));
+    expect(container.read(progressAnalyticsCacheProvider).trend(request).sessionCount,2);
+    await service.restoreBackup(backup.parsedData!,schemaVersion:backup.schemaVersion!);
+    // Production local/cloud restore invalidates these same dependencies.
+    container.invalidate(bodyMeasurementProvider);
+    container.invalidate(workoutHistoryProvider);
+    container.invalidate(personalRecordRepositoryProvider);
+    await container.pump();
+    expect(container.read(bodyMeasurementProvider).single.weightKg,74);
+    expect(container.read(personalRecordRepositoryProvider).getAllPRs(),isEmpty);
+    expect(container.read(progressAnalyticsCacheProvider).trend(request).sessionCount,1);
   });
 
   test('F: appearance survives real Hive restart and backup restore without data loss', () async {

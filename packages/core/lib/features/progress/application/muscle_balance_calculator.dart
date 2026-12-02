@@ -2,7 +2,17 @@ import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/canonical_muscle_projection.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
-import 'progress_metrics_service.dart' show isRecordedWorkingSet, hasRecordedTrainingActivity;
+import 'progress_metrics_service.dart' show isRecordedWorkingSet, hasRecordedTrainingActivity, timeFilterProvider, progressObservationClockProvider, TimeFilterExtension;
+import 'package:riverpod/riverpod.dart';
+import 'package:core/features/exercises/application/providers/exercise_provider.dart';
+import 'package:core/features/workout/application/workout_history_provider.dart';
+
+/// Shared computed report. UI toggles never recalculate the history.
+final muscleBalanceReportProvider = Provider.autoDispose<MuscleBalanceReport>((ref) {
+  final now=ref.watch(progressObservationClockProvider);
+  return MuscleBalanceCalculator.calculate(history:ref.watch(workoutHistoryProvider),
+    exercises:ref.watch(exerciseListProvider),from:ref.watch(timeFilterProvider).startDateAt(now),now:now);
+});
 
 /// Read-only training distribution based exclusively on completed working sets.
 /// Indirect exposure is a *separate estimate* based on the stored classification
