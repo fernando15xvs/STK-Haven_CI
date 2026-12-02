@@ -188,7 +188,7 @@ class _FaithStudySessionPageState extends ConsumerState<FaithStudySessionPage> w
         PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(step.reference,style:AppTypography.headlineSmall),
           const Text('Reina-Valera 1909',style:TextStyle(fontStyle:FontStyle.italic)),
-          if(!init.isReady)TextButton(onPressed:init.status==BibleDbStatus.loading?null:()=>ref.read(bibleInitProvider.notifier).initialize(),child:Text(init.status==BibleDbStatus.loading?'Preparando Biblia…':'Preparar Biblia')),
+          if(!init.isReady)TextButton(onPressed:init.status==BibleDbStatus.loading?null:()=>ref.read(bibleInitProvider.notifier).initialize(),child:Text(init.status==BibleDbStatus.loading?'Preparando Biblia…':'Preparar Biblia'))
           else passage.when(loading:()=>const LinearProgressIndicator(),error:(_,__)=>TextButton(onPressed:()=>ref.invalidate(studyPassageProvider(step.reference)),child:const Text('Reintentar pasaje')),data:(rows)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[for(final verse in rows)Padding(padding:EdgeInsets.only(top:ui.itemGap),child:Text('${verse.verse}  ${verse.text}'))])),
           CheckboxListTile(contentPadding:EdgeInsets.zero,value:_read,onChanged:ready&&!_busy?(v){setState(()=>_read=v??false);unawaited(_persistDraft());}:null,title:const Text('He leído el pasaje')),
         ])),
