@@ -73,26 +73,50 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget);
       }
-      // No preview; OLED belongs only to the effective dark theme.
-      expect(find.text('VISTA PREVIA'),findsNothing);
-      await tester.scrollUntilVisible(find.text('Relieve sutil en tarjetas'),200,scrollable:find.byType(Scrollable));
-      expect(find.text('Negro puro OLED'),findsNothing);
-      await tester.scrollUntilVisible(find.text('Oscuro'),-250,scrollable:find.byType(Scrollable));
-      await tester.tap(find.text('Oscuro'));
+      // scrollUntilVisible can stop as soon as a lazy child is built,
+      // even if its tap target is still below the viewport. Always reveal
+      // the exact control and settle before tapping it.
+      Future<void> reveal(Finder target, double delta) async {
+        await tester.scrollUntilVisible(
+          target, delta, scrollable: find.byType(Scrollable),
+        );
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+      }
+
+      expect(find.text('VISTA PREVIA'), findsNothing);
+      final relief = find.widgetWithText(SwitchListTile, 'Relieve sutil en tarjetas');
+      final oled = find.widgetWithText(SwitchListTile, 'Negro puro OLED');
+      await reveal(relief, 200);
+      expect(oled, findsNothing);
+
+      await reveal(find.text('Oscuro'), -250);
+      await tester.tap(find.text('Oscuro').hitTestable());
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Negro puro OLED'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.tap(find.text('Negro puro OLED'));
+      expect(container.read(settingsProvider).appearance.mode, AppThemeMode.dark);
+      await reveal(oled, 200);
+      await tester.tap(oled.hitTestable());
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).appearance.oledBlack, true);
-      await tester.scrollUntilVisible(find.text('Claro'),-250,scrollable:find.byType(Scrollable));
-      await tester.tap(find.text('Claro'));await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Relieve sutil en tarjetas'),200,scrollable:find.byType(Scrollable));
-      expect(find.text('Negro puro OLED'),findsNothing);
-      expect(container.read(settingsProvider).appearance.oledBlack,true);
+
+      await reveal(find.text('Claro'), -250);
+      await tester.tap(find.text('Claro').hitTestable());
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).appearance.mode, AppThemeMode.light);
+      await reveal(relief, 200);
+      expect(oled, findsNothing);
+      expect(container.read(settingsProvider).appearance.oledBlack, true);
+
+      // Returning to dark must restore the previous preference, not reset it.
+      await reveal(find.text('Oscuro'), -250);
+      await tester.tap(find.text('Oscuro').hitTestable());
+      await tester.pumpAndSettle();
+      await reveal(oled, 200);
+      expect(tester.widget<SwitchListTile>(oled).value, isTrue);
+      await tester.tap(oled.hitTestable());
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).appearance.oledBlack, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
