@@ -56,7 +56,7 @@ class _FaithPathPageState extends ConsumerState<FaithPathPage>{
         AppFilterField<int>(label:'Desde capítulo',value:first,options:[for(final n in chapters)DropdownMenuItem(value:n,child:Text('$n'))],onChanged:(v){if(v!=null)change((){first=v;if(last<first)last=first;});}),
         AppFilterField<int>(label:'Hasta capítulo',value:last,options:[for(final n in chapters.where((n)=>n>=first))DropdownMenuItem(value:n,child:Text('$n'))],onChanged:(v){if(v!=null)change(()=>last=v);}),
       ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Crear plan'))])));
-      if(ok==true&&mounted){await ref.read(studyPlanEnrollmentsProvider.notifier).enroll(StudyPlanCatalog.customId(book,first,last));}
+      if(ok==true&&mounted&&ref.read(faithModuleEnabledProvider)){await ref.read(studyPlanEnrollmentsProvider.notifier).enroll(StudyPlanCatalog.customId(book,first,last));}
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo crear el recorrido.')));}
     finally{if(mounted)setState(()=>_busy=false);}
   }
@@ -179,7 +179,7 @@ class _FaithStudySessionPageState extends ConsumerState<FaithStudySessionPage> w
     final state=ref.watch(habitTasksProvider);
     final now=DateTime.now();
     final candidates=state.tasks.where((t)=>t.faithSpecific&&t.source!=HabitTaskSource.coach&&t.targetMinutes>0&&HabitIntegrityPolicy.pending(t,state.completions,now)).toList();
-    final ready=passage.value?.isNotEmpty==true;
+    final ready=init.isReady&&passage.hasValue&&!passage.isLoading&&!passage.hasError&&passage.value?.isNotEmpty==true;
     return Scaffold(appBar:AppBar(title:Text(widget.plan.title)),body:ListView(
       padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
         Text('Sesión ${widget.stepIndex+1} de ${widget.plan.steps.length}',style:AppTypography.labelMedium),
@@ -203,7 +203,7 @@ class _FaithStudySessionPageState extends ConsumerState<FaithStudySessionPage> w
         SizedBox(height:ui.sectionGap),
         PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           TextButton.icon(onPressed:ready&&!_busy?_toggle:null,icon:Icon(_watch.isRunning?Icons.pause:Icons.play_arrow),label:Text(_watch.isRunning?'Pausar registro de tiempo':_seconds>0?'Continuar registro de tiempo':'Registrar tiempo de estudio')),
-          if(candidates.isNotEmpty)AppFilterField<String>(label:'Vincular tiempo a hábito',value:candidates.any((t)=>t.id==_habit)?_habit:'',options:[const DropdownMenuItem(value:'',child:Text('Sin vincular')),for(final t in candidates)DropdownMenuItem(value:t.id,child:Text(t.title))],onChanged:_busy?null:(v)=>setState(()=>_habit=v==''?null:v)),
+          if(candidates.isNotEmpty)AppFilterField<String>(label:'Vincular tiempo a hábito',value:candidates.any((t)=>t.id==_habit)?_habit:'',options:[const DropdownMenuItem(value:'',child:Text('Sin vincular')),for(final t in candidates)DropdownMenuItem(value:t.id,child:Text(t.title))],onChanged:_busy?null:(v){setState(()=>_habit=v==''?null:v);unawaited(_persistDraft());}),
           if(_seconds>0)Text('${_seconds~/60} min ${_seconds%60} s registrados'),
           const Text('Solo se registran minutos reales. La oración y las notas son opcionales.'),
         ])),

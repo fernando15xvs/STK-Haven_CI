@@ -1,5 +1,6 @@
 import 'package:core/features/faith/data/bible_database.dart';
 import 'package:test/test.dart';
+import 'package:core/features/faith/data/bible_repository.dart';
 
 class _BibleSpy implements BibleDatabaseBackend {
   String? lastBook;
@@ -43,7 +44,21 @@ class _BibleSpy implements BibleDatabaseBackend {
   }
 }
 
+class _NumberedBibleSpy extends _BibleSpy implements BibleNumberedVerseBackend {
+  @override
+  Future<List<Map<String, Object?>>> getNumberedVersesRaw(String book, int chapter) async => [
+    {'versiculo': 1, 'texto': 'Uno'},
+    {'versiculo': 3, 'texto': 'Tres'},
+  ];
+}
+
 void main() {
+  test('numbered backend preserves gaps rather than relabeling verses', () async {
+    BibleDatabase.installBackend(_NumberedBibleSpy());
+    addTearDown(() => BibleDatabase.installBackend(null));
+    final rows = await BibleRepository(BibleDatabase.instance).getVerses('Juan', 1);
+    expect(rows.map((row) => row.verse), [1, 3]);
+  });
   tearDown(() => BibleDatabase.installBackend(null));
 
   test('Core cannot pretend on-device scripture is initialized without Mobile', () async {

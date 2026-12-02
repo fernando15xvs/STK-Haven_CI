@@ -26,6 +26,19 @@ void main(){
     expect(await DeviceDataOwnership.canPublish('b'),isTrue);
     expect(await DeviceDataOwnership.canPublish('a'),isFalse);
   });
+  test('concurrent claims cannot overwrite a previously confirmed owner', () async {
+    final results = await Future.wait([
+      DeviceDataOwnership.confirm('a', stillCurrent: () => true),
+      DeviceDataOwnership.confirm('b', stillCurrent: () => true),
+    ]);
+    expect(results, [true, false]);
+    expect(await DeviceDataOwnership.owner(), 'a');
+  });
+  test('a session change during claim does not leave a new association', () async {
+    var checks = 0;
+    expect(await DeviceDataOwnership.confirm('a', stillCurrent: () => ++checks == 1), isFalse);
+    expect(await DeviceDataOwnership.owner(), isNull);
+  });
   test('recovery marker persists until password change or signout',()async{
     expect(await AuthRecoveryStore.read(),isNull);
     await AuthRecoveryStore.record('a');

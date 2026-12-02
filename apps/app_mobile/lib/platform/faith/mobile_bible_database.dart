@@ -4,9 +4,10 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:core/features/faith/data/bible_public_domain_source.dart';
 
-class MobileBibleDatabase implements BibleDatabaseBackend {
+class MobileBibleDatabase implements BibleDatabaseBackend, BibleNumberedVerseBackend {
   static final MobileBibleDatabase instance = MobileBibleDatabase._init();
   static Database? _database;
+  Future<bool>? _initialization;
 
   MobileBibleDatabase._init();
 
@@ -40,50 +41,75 @@ class MobileBibleDatabase implements BibleDatabaseBackend {
 
   Future<bool> initializeDatabaseFromInternet(
     Function(String) onStatusChange,
-  ) async {
-    final db = await instance.database;
-    final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM versiculos'),
-    );
+  ) {
+    return _initialization ??= _initialize(onStatusChange).whenComplete(() {
+      _initialization = null;
+    });
+  }
 
-    if (count != null && count > 0) return true;
-
+  Future<bool> _initialize(Function(String) onStatusChange) async {
     try {
+      final db = await instance.database;
+      // Older builds could leave a partly populated database after an interrupted
+      // import. Preserve complete caches; retry incomplete ones transactionally.
+      final bookCount = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(DISTINCT libro) FROM versiculos'),
+      );
+      final lastVerse = Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COUNT(*) FROM versiculos WHERE libro = ? AND capitulo = ? AND versiculo = ?',
+        ['Apocalipsis', 22, 21],
+      ));
+      final duplicates = await db.rawQuery(
+        'SELECT 1 FROM versiculos GROUP BY libro, capitulo, versiculo HAVING COUNT(*) > 1 LIMIT 1',
+      );
+      if (bookCount == 66 && lastVerse == 1 && duplicates.isEmpty) return true;
+
       final rows = await BiblePublicDomainSource.loadAll(
         onStatusChange: onStatusChange,
       );
+      if (rows.map((row) => row.book).toSet().length != 66 ||
+          !rows.any((row) => row.book == 'Apocalipsis' && row.chapter == 22 && row.verse == 21)) {
+        throw StateError('La fuente bíblica está incompleta.');
+      }
       onStatusChange('Guardando ${BiblePublicDomainSource.translationName}…');
-
-      var batch = db.batch();
-      var batchCount = 0;
-      for (final row in rows) {
-        batch.insert('versiculos', {
-          'libro': row.book,
-          'capitulo': row.chapter,
-          'versiculo': row.verse,
-          'texto': row.text,
-        });
-        batchCount++;
-        if (batchCount >= 1000) {
-          await batch.commit(continueOnError: true);
-          batch = db.batch();
-          batchCount = 0;
-          await Future<void>.delayed(Duration.zero);
+      await db.transaction((txn) async {
+        await txn.delete('versiculos');
+        var batch = txn.batch();
+        var batchCount = 0;
+        for (final row in rows) {
+          batch.insert('versiculos', {
+            'libro': row.book,
+            'capitulo': row.chapter,
+            'versiculo': row.verse,
+            'texto': row.text,
+          });
+          if (++batchCount >= 1000) {
+            await batch.commit(noResult: true);
+            batch = txn.batch();
+            batchCount = 0;
+          }
         }
-      }
-
-      if (batchCount > 0) {
-        await batch.commit(continueOnError: true);
-      }
-      debugPrint(
-        'Bible database initialized with '
-        '${BiblePublicDomainSource.translationName}',
-      );
+        if (batchCount > 0) await batch.commit(noResult: true);
+      });
       return true;
     } catch (error) {
       debugPrint('Error opening Bible database: $error');
       return false;
     }
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> getNumberedVersesRaw(
+    String book, int chapter,
+  ) async {
+    final db = await instance.database;
+    return db.query(
+      'versiculos',
+      columns: ['versiculo', 'texto'],
+      where: 'libro = ? AND capitulo = ?',
+      whereArgs: [book, chapter],
+      orderBy: 'versiculo ASC',
+    );
   }
 
   Future<List<String>> getBooks() async {

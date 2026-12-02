@@ -58,6 +58,12 @@ void main() {
       expect(row.text, 'EN el principio era el Verbo.');
     });
 
+    test('rejects zero chapter or verse numbers', () {
+      for (final title in ['Juan 0:1', 'Juan 1:0']) {
+        expect(BiblePublicDomainSource.parseEntry({'title': title, 'content': 'Texto'}), isNull);
+      }
+    });
+
     test('uses two pinned source candidates for first-load resilience', () {
       final candidates = BiblePublicDomainSource.sourceCandidatesForBook(43);
 

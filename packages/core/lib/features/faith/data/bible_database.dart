@@ -10,6 +10,13 @@ abstract class BibleDatabaseBackend {
   Future<Map<String, Object?>?> getRandomVerseRaw(List<String> keywords);
 }
 
+/// Optional capability for backends that preserve the source verse numbers.
+abstract class BibleNumberedVerseBackend {
+  Future<List<Map<String, Object?>>> getNumberedVersesRaw(
+    String book, int chapter,
+  );
+}
+
 /// Holds no native database; Mobile installs the existing on-device SQLite backend.
 ///
 /// Production keeps the same `biblia_v4.db` file and table definitions.
@@ -37,6 +44,16 @@ class BibleDatabase {
   Future<List<String>> getVersesRaw(String book, int chapter) =>
       _backend?.getVersesRaw(book, chapter)
       ?? Future<List<String>>.value(const []);
+
+  Future<List<Map<String, Object?>>?> getNumberedVersesRaw(
+    String book, int chapter,
+  ) async {
+    final backend = _backend;
+    if (backend is BibleNumberedVerseBackend) {
+      return (backend as BibleNumberedVerseBackend).getNumberedVersesRaw(book, chapter);
+    }
+    return null;
+  }
 
   Future<List<Map<String, Object?>>> getRandomVersesRaw(int count) {
     if (count < 1 || count > 48) throw ArgumentError.value(count);

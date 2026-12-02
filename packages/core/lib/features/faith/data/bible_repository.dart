@@ -15,6 +15,15 @@ class BibleRepository {
   }
 
   Future<List<Verse>> getVerses(String book, int chapter) async {
+    final numbered = await database.getNumberedVersesRaw(book, chapter);
+    if (numbered != null) {
+      return numbered.map((row) => Verse(
+        book: book,
+        chapter: chapter,
+        verse: row['versiculo'] as int,
+        text: row['texto'] as String,
+      )).toList();
+    }
     final rawVerses = await database.getVersesRaw(book, chapter);
     return rawVerses.asMap().entries.map((e) {
       return Verse(

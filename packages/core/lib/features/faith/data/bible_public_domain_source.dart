@@ -115,6 +115,10 @@ class BiblePublicDomainSource {
     if (rows.isEmpty) {
       throw FormatException('El libro $id no contiene versículos válidos.');
     }
+    final unique = rows.map((row) => '${row.book}:${row.chapter}:${row.verse}').toSet();
+    if (unique.length != rows.length || rows.map((row) => row.book).toSet().length != 1) {
+      throw FormatException('El libro $id contiene referencias duplicadas o mezcladas.');
+    }
     return rows;
   }
 
@@ -127,7 +131,7 @@ class BiblePublicDomainSource {
     final book = match.group(1)!.trim();
     final chapter = int.tryParse(match.group(2)!);
     final verse = int.tryParse(match.group(3)!);
-    if (book.isEmpty || chapter == null || verse == null) return null;
+    if (book.isEmpty || chapter == null || verse == null || chapter < 1 || verse < 1) return null;
 
     final text = _plainText(content);
     if (text.isEmpty) return null;
