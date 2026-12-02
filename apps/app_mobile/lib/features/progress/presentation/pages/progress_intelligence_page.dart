@@ -473,7 +473,9 @@ class _ExerciseInsightCard extends StatelessWidget {
     // The main Progreso list is a directory, not a second performance page.
     // Keep full charts, dates, records and history in the focused route.
     if (compact) {
-      return ListTile(
+      return PremiumCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
           key: ValueKey('progress_exercise_${entry.exercise.id}'),
           contentPadding: EdgeInsets.symmetric(
             horizontal: AppUiTokens.of(context).cardPadding, vertical: 2),
@@ -481,17 +483,18 @@ class _ExerciseInsightCard extends StatelessWidget {
           onTap: onOpenPerformance == null
               ? null
               : () => onOpenPerformance!(entry.exercise),
-          leading: const Icon(Icons.insights_outlined),
+          leading: Icon(Icons.insights_outlined, color: AppColors.of(context).primary),
           title: Text(
             entry.exercise.name,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           subtitle: Text(
-            '${_date(latest.date)} · '
+            '${_date(latest.date)} · ${entry.exercise.muscleGroup}\n'
             '${trend.current1RM > 0 ? 'e1RM ${ProgressChartStyle.measurement(WeightConverter.displayWeight(trend.current1RM,unit),unit)}' : 'Sin e1RM'}',
-            maxLines: 2,
+            maxLines: 3,
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
+        ),
       );
     }
 
@@ -948,15 +951,13 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
           ]),
           const SizedBox(height:6),
           LayoutBuilder(builder:(context,constraints){
-            final chartWidth = _zoomed
-              ? math.max(constraints.maxWidth, math.min(4200.0, values.length*44.0+80))
-              : constraints.maxWidth;
+            final chartWidth = ProgressTimelineGeometry.chartWidth(constraints.maxWidth, values.length, zoomed:_zoomed);
             final geometry=ProgressTimelineGeometry(values,
               leftInset:ProgressTimelineGeometry.leftInsetFor(context));
             final plot=Column(children:[
               GestureDetector(
                 behavior:HitTestBehavior.opaque,
-                onTapDown:(event){
+                onTapUp:(event){
                   final index=geometry.nearest(event.localPosition,
                     Size(chartWidth,180));
                   setState(()=>_selectedSessionId=plotted[index].sessionId);
@@ -1146,12 +1147,20 @@ class _SideComparison extends StatelessWidget {
   }
 }
 
-class _SideTrend extends StatelessWidget {
+class _SideTrend extends StatefulWidget {
   const _SideTrend({required this.trend,required this.unit});
   final ExerciseProgressTrend trend;
   final WeightUnit unit;
   @override
+  State<_SideTrend> createState()=>_SideTrendState();
+}
+
+class _SideTrendState extends State<_SideTrend>{
+  bool _zoomed=false;
+  @override
   Widget build(BuildContext context){
+    final trend=widget.trend;
+    final unit=widget.unit;
     final sessions=trend.sessions;
     if(!sessions.any((s)=>s.leftEstimated1RM!=null||s.rightEstimated1RM!=null))return const Text('Sin estimaciones por lado para graficar.');
     final indices=ExerciseProgressCalculator.chartSampleIndices(sessions.map((s)=>math.max(s.leftEstimated1RM??0,s.rightEstimated1RM??0)).toList(),trend.chartPointLimit);
@@ -1165,20 +1174,31 @@ class _SideTrend extends StatelessWidget {
     if(points.isEmpty)return const Text('Sin estimaciones por lado en la muestra.');
     final colors=AppColors.of(context);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Evolución de e1RM por lado',style:AppTypography.labelMedium),
+      Row(children:[Expanded(child:Text('Evolución de e1RM por lado',style:AppTypography.labelMedium)),
+        if(chosen.length>1) IconButton(key:const ValueKey('progress_side_chart_zoom'),
+          tooltip:_zoomed?'Ver comparación completa':'Ampliar comparación',
+          onPressed:()=>setState(()=>_zoomed=!_zoomed),icon:Icon(_zoomed?Icons.zoom_out:Icons.zoom_in)),
+      ]),
       Wrap(spacing:AppSpacing.md,children:[
         Text('━ Izquierda',style:AppTypography.bodySmall.copyWith(color:colors.primary)),
         Text('┄ Derecha',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
       ]),
-      SizedBox(height:170,child:Semantics(label:'e1RM por lado en ${unit.label}. Las líneas tienen la misma escala. Los huecos son datos ausentes.',
-        child:CustomPaint(painter:SideProgressTimelinePainter(
-          geometry:ProgressTimelineGeometry(points,leftInset:ProgressTimelineGeometry.leftInsetFor(context)),
-          left:left,right:right,lineColor:colors.primary,otherColor:colors.textSecondary,
-          gridColor:ProgressChartStyle.gridColor(context),surface:colors.surface,
-          axisStyle:ProgressChartStyle.axisText(context),scaler:MediaQuery.textScalerOf(context),
-        )))),
-      Row(children:[Expanded(child:Text(_ExerciseInsightCard._date(chosen.first.date),style:AppTypography.labelSmall)),
-        if(chosen.length>1)Expanded(child:Text(_ExerciseInsightCard._date(chosen.last.date),textAlign:TextAlign.end,style:AppTypography.labelSmall))]),
+      LayoutBuilder(builder:(context,limits){
+        final width=ProgressTimelineGeometry.chartWidth(limits.maxWidth,chosen.length,zoomed:_zoomed);
+        final plot=SizedBox(width:width,child:Column(children:[
+          SizedBox(height:170,width:width,child:Semantics(label:'e1RM por lado en ${unit.label}. Las líneas tienen la misma escala. Los huecos son datos ausentes.',
+            child:CustomPaint(key:const ValueKey('progress_side_chart_plot'),painter:SideProgressTimelinePainter(
+              geometry:ProgressTimelineGeometry(points,leftInset:ProgressTimelineGeometry.leftInsetFor(context),
+                rangeStart:chosen.first.date,rangeEnd:chosen.last.date),
+              left:left,right:right,lineColor:colors.primary,otherColor:colors.textSecondary,
+              gridColor:ProgressChartStyle.gridColor(context),surface:colors.surface,
+              axisStyle:ProgressChartStyle.axisText(context),scaler:MediaQuery.textScalerOf(context),
+            )))),
+          Row(children:[Expanded(child:Text(_ExerciseInsightCard._date(chosen.first.date),style:AppTypography.labelSmall)),
+            if(chosen.length>1)Expanded(child:Text(_ExerciseInsightCard._date(chosen.last.date),textAlign:TextAlign.end,style:AppTypography.labelSmall))]),
+        ]));
+        return _zoomed?SingleChildScrollView(key:const ValueKey('progress_side_chart_scroll'),scrollDirection:Axis.horizontal,child:plot):plot;
+      }),
     ]);
   }
 }

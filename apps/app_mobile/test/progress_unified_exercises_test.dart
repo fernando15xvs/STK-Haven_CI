@@ -730,6 +730,7 @@ void main() {
     expect(find.text('Izquierda'),findsOneWidget);
     expect(find.text('Derecha'),findsOneWidget);
     expect(find.text('Evolución de e1RM por lado'),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_side_chart_plot')),findsOneWidget);
     expect(find.text('— Sin dato registrado por lado'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });

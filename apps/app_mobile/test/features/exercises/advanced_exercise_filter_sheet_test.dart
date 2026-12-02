@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/core/constants/curated_exercise_catalog.dart';
 import 'package:core/features/exercises/application/exercise_library_filter.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ void main() {
     await tester.tap(find.text('Abrir filtros'));
     await tester.pumpAndSettle();
     expect(find.text('Filtros avanzados'), findsOneWidget);
+    expect(find.byType(AppFilterField<ExerciseMovementCategory?>),findsOneWidget);
 
     await tester.tap(find.byKey(const Key('facet_movement')));
     await tester.pumpAndSettle();

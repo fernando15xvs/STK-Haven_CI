@@ -86,11 +86,13 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
         if (report.groups.any((group) =>
             group.canonicalGroupId == null &&
             (group.directSets > 0 || group.estimatedSecondarySets > 0))) ...[
-          const SizedBox(height: 10),
-          const Text(
-            'Hay etiquetas antiguas por clasificar. Se muestran por separado '
-            'sin asignarlas a un músculo específico ni alterar tus registros.',
-          ),
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Icon(Icons.info_outline,color:colors.textSecondary),
+            SizedBox(width:AppUiTokens.of(context).itemGap),
+            const Expanded(child:Text('Hay etiquetas antiguas por clasificar. Se muestran por separado '
+              'sin asignarlas a un músculo específico ni alterar tus registros.')),
+          ])),
         ],
         SizedBox(height:AppUiTokens.of(context).itemGap),
         SwitchListTile.adaptive(
@@ -231,7 +233,10 @@ class _MuscleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final contribution = muscle.directExerciseSets.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) {
+        final count=b.value.compareTo(a.value);
+        return count==0?a.key.toLowerCase().compareTo(b.key.toLowerCase()):count;
+      });
     final unclassified = muscle.canonicalGroupId == null;
     return PremiumCard(
       padding: EdgeInsets.zero,

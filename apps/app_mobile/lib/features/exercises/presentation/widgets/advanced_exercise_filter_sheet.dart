@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/constants/curated_exercise_catalog.dart';
 import 'package:core/features/exercises/application/exercise_library_filter.dart';
@@ -84,14 +85,12 @@ class _AdvancedExerciseFilterSheetState
                     style: Theme.of(context).textTheme.titleLarge),
                 if (_unified) ...[
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
+                  AppFilterField<String>(
                     key: const Key('library_equipment'),
-                    isExpanded: true,
-                    initialValue: widget.equipmentOptions!.contains(_equipment)
+                    value: widget.equipmentOptions!.contains(_equipment)
                         ? _equipment : ExerciseLibraryFilter.allOption,
-                    decoration: const InputDecoration(labelText: 'Equipo',
-                        border: OutlineInputBorder(), isDense: true),
-                    items: [
+                    label: 'Equipo',
+                    options: [
                       for (final item in widget.equipmentOptions!)
                         DropdownMenuItem(value: item, child: Text(item,
                             overflow: TextOverflow.ellipsis)),
@@ -100,12 +99,11 @@ class _AdvancedExerciseFilterSheetState
                         _equipment = value ?? ExerciseLibraryFilter.allOption),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<ExerciseLateralityFilter>(
+                  AppFilterField<ExerciseLateralityFilter>(
                     key: const Key('library_laterality'),
-                    isExpanded: true, initialValue: _laterality,
-                    decoration: const InputDecoration(labelText: 'Ejecución',
-                        border: OutlineInputBorder(), isDense: true),
-                    items: const [
+                    value: _laterality,
+                    label: 'Ejecución',
+                    options: const [
                       DropdownMenuItem(value: ExerciseLateralityFilter.all,
                           child: Text('Todos')),
                       DropdownMenuItem(value: ExerciseLateralityFilter.unilateral,
@@ -158,16 +156,11 @@ class _AdvancedExerciseFilterSheetState
                   'activar un filtro que requiera clasificación.',
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<ExerciseMovementCategory?>(
-                  key: const Key('facet_movement'),
-                  initialValue: _movement,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Patrón de movimiento',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: [
+                AppFilterField<ExerciseMovementCategory?>(
+                    key: const Key('facet_movement'),
+                    value: _movement,
+                    label: 'Patrón de movimiento',
+                    options: [
                     const DropdownMenuItem<ExerciseMovementCategory?>(
                       value: null, child: Text('Todos los patrones'),
                     ),
@@ -183,16 +176,11 @@ class _AdvancedExerciseFilterSheetState
                   onChanged: (value) => setState(() => _movement = value),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<ExerciseMechanics?>(
-                  key: const Key('facet_mechanics'),
-                  initialValue: _mechanics,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de trabajo',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: [
+                AppFilterField<ExerciseMechanics?>(
+                    key: const Key('facet_mechanics'),
+                    value: _mechanics,
+                    label: 'Tipo de trabajo',
+                    options: [
                     const DropdownMenuItem<ExerciseMechanics?>(
                       value: null, child: Text('Todos los tipos'),
                     ),
@@ -204,16 +192,11 @@ class _AdvancedExerciseFilterSheetState
                   onChanged: (value) => setState(() => _mechanics = value),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: const Key('facet_difficulty'),
-                  initialValue: _difficulty,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Nivel técnico orientativo',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: const [
+                AppFilterField<String>(
+                    key: const Key('facet_difficulty'),
+                    value: _difficulty,
+                    label: 'Nivel técnico orientativo',
+                    options: const [
                     DropdownMenuItem(
                       value: ExerciseLibraryFilter.allOption,
                       child: Text('Todos los niveles'),

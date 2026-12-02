@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -501,17 +503,20 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
   int? _year;
   MeasurementMetric? _metric;
   bool _deleting=false;
+  bool _confirmingDelete=false;
   @override
   void initState(){super.initState();_metric=widget.initialMetric;}
 
   Future<void> _delete(BodyMeasurement record) async{
-    if(_deleting)return;
+    if(_deleting||_confirmingDelete)return;
+    _confirmingDelete=true;
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('¿Eliminar este registro?'),
       content:const Text('Se eliminará únicamente el registro seleccionado.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Conservar')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Eliminar'))],
     ));
+    _confirmingDelete=false;
     if(confirmed!=true||!mounted||_deleting)return;
     setState(()=>_deleting=true);
     try{
@@ -548,7 +553,12 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
               for(final m in MeasurementMetric.values)DropdownMenuItem<MeasurementMetric?>(value:m,child:Text(m.label,overflow:TextOverflow.ellipsis))],
             onChanged:(v)=>setState(()=>_metric=v)),
         ])),
-        Expanded(child:records.isEmpty?const Center(child:Text('No hay registros con estos filtros.')):
+        Expanded(child:records.isEmpty?ListView(padding:ui.pageInsets(),children:[
+          AppEmptyState(icon:Icons.history_outlined,title:all.isEmpty?'Todavía no hay medidas':'Sin coincidencias',
+            description:all.isEmpty?'Registra una medida para consultar su evolución.':'No hay registros con estos filtros.',
+            actionLabel:all.isEmpty?'Nueva medida':'Restablecer filtros',
+            onAction:all.isEmpty?()=>_BodyMeasurementPageState._showAddMeasurementModal(context):()=>setState((){_year=null;_metric=null;})),
+        ]):
           ListView.builder(padding:ui.pageInsets(),itemCount:records.length,itemBuilder:(ctx,i){
             final row=records[i];
             final d=row.date.toLocal();
@@ -559,8 +569,8 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
               if(prior==null||d.year!=prior.year||d.month!=prior.month)
                 Padding(padding:EdgeInsets.symmetric(vertical:ui.itemGap),
                   child:Text(AppDateText.monthYear(d),style:AppTypography.headlineSmall)),
-              ListTile(key:ValueKey('measurement_record_${row.id}'),
-                contentPadding:EdgeInsets.zero,
+              PremiumCard(padding:EdgeInsets.zero,child:ListTile(key:ValueKey('measurement_record_${row.id}'),
+                contentPadding:ui.compactCardInsets,
                 title:Text(AppDateText.medium(d)),
                 subtitle:Text(_metric!=null?value(_metric!,_metric!.value(row)!):'${fields.length} medidas · ${details.take(2).join(' · ')}'),
                 onTap:()=>BottomActionSheet.show<void>(context:context,title:AppDateText.full(d),
@@ -574,8 +584,8 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
                     PopupMenuDivider(height:1),
                     PopupMenuItem(value:'delete',child:AppMenuLabel(icon:Icons.delete_outline,label:'Eliminar registro',destructive:true)),
                   ]),
-              ),
-              const Divider(height:1),
+              )),
+              SizedBox(height:ui.itemGap),
             ]);
           })),
       ])));

@@ -4,19 +4,23 @@ import 'progress_chart_style.dart';
 
 /// One time-based projection is used by both painting and touch selection.
 class ProgressTimelineGeometry {
-  ProgressTimelineGeometry(this.points,{required this.leftInset})
+  ProgressTimelineGeometry(this.points,{required this.leftInset,this.rangeStart,this.rangeEnd})
     :bounds=ProgressChartStyle.bounds(points.map((p)=>p.value));
   final List<({DateTime date,double value})> points;
   final double leftInset;
+  final DateTime? rangeStart,rangeEnd;
   final ProgressChartBounds bounds;
+  static double chartWidth(double viewport,int pointCount,{required bool zoomed}) =>
+      zoomed ? math.max(viewport,math.min(4200.0,pointCount*44.0+80)) : viewport;
   static double leftInsetFor(BuildContext context) => (MediaQuery.textScalerOf(context).scale(12)*4.2).clamp(44.0,88.0).toDouble();
   static const rightInset=14.0;
   static const verticalInset=18.0;
-  double get span => ProgressChartStyle.elapsedDays(points.last.date,points.first.date);
+  DateTime get _first => rangeStart??points.first.date;
+  double get span => ProgressChartStyle.elapsedDays(rangeEnd??points.last.date,_first);
   Offset at(int index,Size size){
     final dx=math.max(1.0,size.width-leftInset-rightInset);
     final dy=math.max(1.0,size.height-verticalInset*2);
-    final fraction=span<=0?0.5:ProgressChartStyle.elapsedDays(points[index].date,points.first.date)/span;
+    final fraction=span<=0?0.5:ProgressChartStyle.elapsedDays(points[index].date,_first)/span;
     final y=(points[index].value-bounds.minY)/(bounds.maxY-bounds.minY);
     return Offset(leftInset+fraction*dx,verticalInset+(1-y)*dy);
   }
