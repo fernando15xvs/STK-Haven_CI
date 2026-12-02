@@ -105,6 +105,23 @@ jobs:
             test "${#existing[@]}" -eq 1
             cmp supabase/pending/stk_coach_secure_completion.sql "${existing[0]}"
           fi
+      - name: Generate pending cloud backup allowance migration with pinned CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          existing=(supabase/migrations/*_stk_cloud_backup_allowances.sql)
+          if [ "${#existing[@]}" -eq 0 ]; then
+            # Distinct timestamp from the preceding generated Coach migration.
+            sleep 1
+            supabase migration new stk_cloud_backup_allowances
+            generated=(supabase/migrations/*_stk_cloud_backup_allowances.sql)
+            test "${#generated[@]}" -eq 1
+            cp supabase/pending/stk_cloud_backup_allowances.sql "${generated[0]}"
+          else
+            test "${#existing[@]}" -eq 1
+            cmp supabase/pending/stk_cloud_backup_allowances.sql "${existing[0]}"
+          fi
       - name: Stage post-Roadmap 2 migrations for upgrade test
         run: |
           mkdir -p /tmp/stk-post-roadmap2-migrations
@@ -239,6 +256,13 @@ jobs:
         with:
           name: stk-coach-secure-migration
           path: supabase/migrations/*_stk_coach_secure_completion.sql
+          if-no-files-found: error
+          retention-days: 14
+      - name: Export validated cloud backup allowance migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: stk-cloud-backup-allowance-migration
+          path: supabase/migrations/*_stk_cloud_backup_allowances.sql
           if-no-files-found: error
           retention-days: 14
       - name: Stop isolated Supabase
