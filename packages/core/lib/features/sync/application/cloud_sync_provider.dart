@@ -1,3 +1,5 @@
+import 'package:core/features/sync/application/cloud_backup_allowance_provider.dart';
+import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/core/services/supabase_client_gateway.dart';
 import 'dart:convert';
 
@@ -96,6 +98,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
 
     ref.listen(appIdentityProvider, (previous, next) {
       final sessionChanged =
+          previous?.signedIn != next.signedIn ||
           previous?.sessionKind != next.sessionKind ||
           previous?.userId != next.userId ||
           previous?.email != next.email;
@@ -107,7 +110,10 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         clearEmail: next.email == null,
         // Metadata fetched for the previous UID cannot remain visible.
         clearRemoteUpdatedAt: true,
+        clearMessage:true,
+        isError:false,
       );
+      if(next.signedIn)Future.microtask(refreshRemoteMetadata);
     });
 
     Future.microtask(refreshRemoteMetadata);
@@ -231,6 +237,9 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       isError: false,
     );
     try {
+      if(!await DeviceDataOwnership.canPublish(userId)){
+        _fail('Revisa la asociación de los datos locales desde Cuenta STK Haven antes de subirlos.');return false;
+      }
       await ref.read(settingsProvider.notifier).flushPendingWrites();
       final backupString = _backupService.createBackup();
       final decoded = jsonDecode(backupString);
@@ -238,7 +247,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         throw const FormatException('Backup local inválido.');
       }
 
-      if (!_sameCloudSession(userId, token)) {
+      if (!await DeviceDataOwnership.canPublish(userId) || !_sameCloudSession(userId, token)) {
         _fail('La cuenta cambió antes de subir la copia.');
         return false;
       }
@@ -254,6 +263,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         return false;
       }
       ref.read(settingsProvider.notifier).setCloudSyncEnabled(true);
+      ref.invalidate(cloudBackupAllowanceProvider);
       state = state.copyWith(
         signedIn: true,
         email: identity.email,
@@ -263,6 +273,15 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         isError: false,
       );
       return true;
+    } on PostgrestException catch(error){
+      ref.invalidate(cloudBackupAllowanceProvider);
+      _fail(switch(error.message){
+        'STK_BACKUP_QUOTA_EXCEEDED'=>'Alcanzaste el límite de subidas de tu cuenta. Puedes descargar tu última copia.',
+        'STK_BACKUP_SIZE_EXCEEDED'=>'La copia supera el tamaño permitido. Tus datos siguen en el dispositivo.',
+        'STK_BACKUP_ACCESS_REQUIRED'=>'Tu cuenta no tiene una autorización activa para subir copias.',
+        _=>'No se pudo subir la copia. Verifica tu conexión.',
+      });
+      return false;
     } catch (_) {
       _fail('No se pudo subir la copia. Verifica internet y configuración de Supabase.');
       return false;
@@ -316,7 +335,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       }
 
       // Preview the exact validated payload, never re-download after approval.
-      if (confirmPreview != null && !await confirmPreview(validation.parsedData!)) {
+      if (confirmPreview == null || !await confirmPreview(validation.parsedData!)) {
         state = state.copyWith(operation: CloudSyncOperation.idle);
         return false;
       }
@@ -335,6 +354,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         return false;
       }
       await ref.read(settingsProvider.notifier).flushPendingWrites();
+      await DeviceDataOwnership.beginRestore();
       await _backupService.restoreBackup(
         validation.parsedData!,
         schemaVersion:
@@ -350,6 +370,9 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
       await BackupActivityService.markRestored(source: 'nube');
       _invalidateRestoredState();
+      if(!_sameCloudSession(userId,token))throw StateError('La cuenta cambió.');
+      await DeviceDataOwnership.markRestored(userId);
+      if(!_sameCloudSession(userId,token))throw StateError('La cuenta cambió.');
 
       final updatedRaw = row['updated_at']?.toString();
       ref.read(settingsProvider.notifier).setCloudSyncEnabled(true);

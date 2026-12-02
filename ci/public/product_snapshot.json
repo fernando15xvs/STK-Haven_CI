@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "source_repository": "fernando15xvs/STK-Haven",
-  "source_commit": "f341714286cf90b8a437ff653ba25522c6873b9f",
-  "product_file_count": 1756,
+  "source_commit": "fabad604b1570b4b2281a315937378beea1e1ea7",
+  "product_file_count": 1764,
   "product_roots": {
     ".gitignore": {
       "mode": "100644",
@@ -17,12 +17,12 @@
     "apps": {
       "mode": "040000",
       "type": "tree",
-      "sha": "d25417424b4e2eda4bbe90e12902b1a179a0669a"
+      "sha": "2e9fb99244ed40c7040a7af2375c47a78b0e7f13"
     },
     "packages": {
       "mode": "040000",
       "type": "tree",
-      "sha": "047804e33051aca0d6d7b9aa6eae6eae53e471fb"
+      "sha": "779f433bd22349235840ce728081bfd2dec37c6a"
     },
     "pubspec.lock": {
       "mode": "100644",
@@ -42,7 +42,7 @@
     "supabase": {
       "mode": "040000",
       "type": "tree",
-      "sha": "6a77a1bde0b5cd15a097dfb88ed43d7d785cab8b"
+      "sha": "0e603816ce50a4cc3faee871255da60d734563ae"
     },
     "tools": {
       "mode": "040000",

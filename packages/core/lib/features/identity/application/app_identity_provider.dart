@@ -1,3 +1,5 @@
+import 'package:core/core/services/core_preferences.dart';
+import 'package:core/features/identity/domain/auth_form_validation.dart';
 import 'package:core/core/services/supabase_client_gateway.dart';
 import 'dart:async';
 
@@ -6,6 +8,28 @@ import 'package:core/domain/models/user_experience_profile.dart';
 import 'package:core/features/identity/application/app_identity_rules.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:supabase/supabase.dart';
+
+/// Recovery state survives a process restart; never store tokens/passwords.
+abstract final class AuthRecoveryStore {
+  static const key='stk_pending_auth_recovery_v1';
+  static Future<void> _tail=Future<void>.value();
+  static Future<void> record(String? userId){
+    final result=_tail.then((_)async{
+      final ok=await (await CorePreferences.getInstance()).setString(key,userId??'');
+      if(!ok)throw StateError('Recovery state not saved');
+    });
+    _tail=result.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return result;
+  }
+  static Future<String?> read()async{
+    await _tail;
+    final value=(await CorePreferences.getInstance()).getString(key);
+    return value==null||value.isEmpty?null:value;
+  }
+}
+
+/// Early mobile bootstrap hands off a recovery event received before the UI.
+final initialRecoveryUserIdProvider = Provider<String?>((ref) => null);
 
 final appIdentityProvider =
     NotifierProvider<AppIdentityNotifier, AppIdentityState>(
@@ -21,18 +45,23 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
   AppIdentityState build() {
     _authSubscription?.cancel();
     _authSubscription = _client.auth.onAuthStateChange.listen((event) {
-      _applyUser(event.session?.user);
-    });
+      final recovery=event.event==AuthChangeEvent.passwordRecovery;
+      if(recovery||event.event==AuthChangeEvent.signedOut)unawaited(AuthRecoveryStore.record(recovery?event.session?.user.id:null).catchError((Object _){}));
+      _applyUser(event.session?.user,recovery:recovery);
+    },onError:(Object _,StackTrace __){});
     ref.onDispose(() => _authSubscription?.cancel());
 
-    return _stateForUser(_client.auth.currentUser);
+    final user=_client.auth.currentUser;
+    final initial=_stateForUser(user);
+    final recovery=ref.read(initialRecoveryUserIdProvider);
+    return initial.copyWith(recoveryRequired:recovery!=null&&recovery==user?.id);
   }
 
   Future<bool> signIn({
     required String email,
     required String password,
   }) async {
-    if (state.busy) return false;
+    if (state.busy || state.recoveryRequired || state.signedIn) return false;
     state = state.copyWith(
       operation: AppIdentityOperation.signingIn,
       clearMessage: true,
@@ -66,8 +95,9 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
   Future<bool> signUp({
     required String email,
     required String password,
+    String? redirectTo,
   }) async {
-    if (state.busy) return false;
+    if (state.busy || state.recoveryRequired || state.signedIn) return false;
     state = state.copyWith(
       operation: AppIdentityOperation.signingUp,
       clearMessage: true,
@@ -79,6 +109,7 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
       final response = await _client.auth.signUp(
         email: email.trim(),
         password: password,
+        emailRedirectTo:redirectTo,
       );
       final user = response.user;
       if (user == null) {
@@ -106,6 +137,25 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
     }
   }
 
+  Future<bool> requestPasswordRecovery({required String email,String? redirectTo})async{
+    if(state.busy||state.recoveryRequired||state.signedIn||AuthFormValidation.email(email)!=null)return false;
+    state=state.copyWith(operation:AppIdentityOperation.recoveringPassword,clearMessage:true,isError:false);
+    try{await _client.auth.resetPasswordForEmail(AuthFormValidation.normalizeEmail(email),redirectTo:redirectTo);
+      state=state.copyWith(operation:AppIdentityOperation.idle,message:'Si existe una cuenta, recibirás instrucciones para recuperar el acceso. Revisa también spam.');return true;
+    }catch(_){_fail('No se pudo enviar el correo. Inténtalo más tarde.');return false;}
+  }
+
+  Future<bool> completePasswordRecovery(String password)async{
+    final uid=state.userId;
+    if(!state.recoveryRequired||state.busy||uid==null||_client.auth.currentUser?.id!=uid||AuthFormValidation.signUpPassword(password)!=null)return false;
+    state=state.copyWith(operation:AppIdentityOperation.updatingPassword,clearMessage:true,isError:false);
+    try{await _client.auth.updateUser(UserAttributes(password:password));
+      await AuthRecoveryStore.record(null);
+      if(!ref.mounted||_client.auth.currentUser?.id!=uid||state.userId!=uid)return false;
+      state=_stateForUser(_client.auth.currentUser).copyWith(message:'Contraseña actualizada.');return true;
+    }catch(_){if(ref.mounted&&state.userId==uid)_fail('No se pudo actualizar la contraseña. Solicita otro enlace si ha caducado.');return false;}
+  }
+
   Future<void> signOut() async {
     if (state.busy) return;
     state = state.copyWith(
@@ -128,7 +178,7 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
     required Set<UserCapability> capabilities,
   }) async {
     final user = _client.auth.currentUser;
-    if (!_isPermanent(user)) {
+    if (user==null||!_isPermanent(user)||state.recoveryRequired) {
       _fail('Se necesita una cuenta permanente.');
       return false;
     }
@@ -149,27 +199,26 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
               AppIdentityRules.capabilityNames(capabilities),
         },
       );
-      await refreshOwnProfile();
+      if(!ref.mounted||_client.auth.currentUser?.id!=user.id||state.recoveryRequired)return false;
+      if(!await refreshOwnProfile())return false;
+      if(!ref.mounted||_client.auth.currentUser?.id!=user.id)return false;
       state = state.copyWith(
         message: 'Perfil de cuenta sincronizado.',
         isError: false,
       );
       return true;
     } on PostgrestException {
-      _fail(
-        'El perfil cloud todavía no está disponible. '
-        'La migración de Roadmap 3 debe estar aplicada primero.',
-      );
+      if(ref.mounted&&_client.auth.currentUser?.id==user.id)_fail('El perfil de cuenta todavía no está disponible.');
       return false;
     } catch (_) {
-      _fail('No se pudo sincronizar el perfil de cuenta.');
+      if(ref.mounted&&_client.auth.currentUser?.id==user.id)_fail('No se pudo sincronizar el perfil de cuenta.');
       return false;
     }
   }
 
   Future<bool> refreshOwnProfile() async {
     final user = _client.auth.currentUser;
-    if (!_isPermanent(user)) return false;
+    if (user==null||!_isPermanent(user)||state.recoveryRequired) return false;
 
     state = state.copyWith(
       operation: AppIdentityOperation.refreshingProfile,
@@ -181,13 +230,14 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
       final profile = await _client
           .from('stk_user_profiles')
           .select('display_name')
-          .eq('user_id', user!.id)
+          .eq('user_id', user.id)
           .maybeSingle();
       final rows = await _client
           .from('stk_user_capabilities')
           .select('capability')
           .eq('user_id', user.id);
 
+      if(!ref.mounted||_client.auth.currentUser?.id!=user.id||state.recoveryRequired)return false;
       state = state.copyWith(
         sessionKind: AppSessionKind.permanent,
         userId: user.id,
@@ -202,6 +252,7 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
       );
       return true;
     } on PostgrestException {
+      if(!ref.mounted||_client.auth.currentUser?.id!=user.id||state.recoveryRequired)return false;
       state = state.copyWith(
         operation: AppIdentityOperation.idle,
         remoteProfileAvailable: false,
@@ -211,6 +262,7 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
       );
       return false;
     } catch (_) {
+      if(!ref.mounted||_client.auth.currentUser?.id!=user.id||state.recoveryRequired)return false;
       state = state.copyWith(
         operation: AppIdentityOperation.idle,
         isError: false,
@@ -226,11 +278,17 @@ class AppIdentityNotifier extends Notifier<AppIdentityState> {
     }
   }
 
-  void _applyUser(User? user) {
+  void _applyUser(User? user,{bool recovery=false}) {
     final next = _stateForUser(user);
-    state = next.copyWith(
-      message: state.message,
-      isError: state.isError,
+    final same=next.userId!=null&&next.userId==state.userId;
+    final operation=state.operation;
+    final authenticating=operation==AppIdentityOperation.signingIn||operation==AppIdentityOperation.signingUp||operation==AppIdentityOperation.signingOut;
+    state = (same?state:next).copyWith(
+      sessionKind:next.sessionKind,email:next.email,clearEmail:next.email==null,
+      recoveryRequired:recovery||(same&&state.recoveryRequired),
+      operation: same||authenticating?operation:AppIdentityOperation.idle,
+      message:same||authenticating?state.message:null,
+      isError:(same||authenticating)&&state.isError,
     );
   }
 

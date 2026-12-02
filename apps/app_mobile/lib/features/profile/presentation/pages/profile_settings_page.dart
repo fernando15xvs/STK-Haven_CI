@@ -4,8 +4,8 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
-import 'package:core/features/identity/application/app_identity_provider.dart';
-import 'package:gym_tracker/features/identity/presentation/cloud_auth_page.dart';
+import 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
+export 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:gym_tracker/features/coach/presentation/pages/coach_connections_page.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/personalization_settings_page.dart';
@@ -110,25 +110,3 @@ class ProfileSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Account entry only. Existing authentication and backup operations remain
-/// in their current owners until the account/services delivery.
-class AccountEntryPage extends ConsumerWidget{
-  const AccountEntryPage({super.key});
-  @override
-  Widget build(BuildContext context,WidgetRef ref){
-    final identity=ref.watch(appIdentityProvider);
-    final ui=AppUiTokens.of(context);
-    void open(Widget page)=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>page));
-    return Scaffold(appBar:AppBar(title:const Text('Cuenta STK Haven')),body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
-      ActionNavigationGroup(children:[
-        if(identity.signedIn)ActionNavigationTile(icon:Icons.account_circle_outlined,title:identity.email??'Cuenta conectada',subtitle:'Sesión iniciada',compact:true,onTap:()=>open(const BackupStatusPage()))
-        else ...[
-          ActionNavigationTile(icon:Icons.login,title:'Iniciar sesión',compact:true,onTap:()=>open(const CloudAuthPage())),
-          ActionNavigationTile(icon:Icons.person_add_alt_1,title:'Crear cuenta',compact:true,onTap:()=>open(const CloudAuthPage(initialMode:CloudAuthMode.signUp))),
-        ],
-      ]),
-      SizedBox(height:ui.itemGap),
-      Text(identity.signedIn?'Gestiona tus copias desde Datos y sincronización.':'Puedes entrenar sin cuenta. Iniciar sesión no sube ni reemplaza tus datos locales automáticamente.',style:AppTypography.bodySmall),
-    ]));
-  }
-}

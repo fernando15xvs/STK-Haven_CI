@@ -1,3 +1,4 @@
+import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'dart:async';
 import 'package:core/core/services/supabase_client_gateway.dart';
 import 'package:core/domain/models/coach_client_progress.dart';
@@ -85,6 +86,7 @@ class CoachProgressNotifier extends Notifier<CoachProgressState> {
   }) async {
     final identity = ref.read(appIdentityProvider);
     if (!identity.signedIn) return false;
+    if(!await DeviceDataOwnership.canPublish(identity.userId)||!ref.mounted||ref.read(appIdentityProvider).userId!=identity.userId||!ref.read(appIdentityProvider).signedIn)return false;
     if (state.busy) {
       _queuedHistory = List<WorkoutSession>.of(history);
       state = state.copyWith(syncPending: true);

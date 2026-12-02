@@ -102,9 +102,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final signedIn = ref.watch(
       appIdentityProvider.select((identity) => identity.signedIn),
     );
-    final coachProAccess = signedIn
-        ? ref.watch(coachProEntitlementProvider).value?.accessActive ?? false
-        : false;
+    final entitlement=signedIn?ref.watch(coachProEntitlementProvider):null;
+    final coachProAccess=entitlement!=null&&!entitlement.isLoading&&!entitlement.hasError&&(entitlement.value?.accessActive??false);
     final coachEnabled = coachCapability || coachProAccess;
 
     return PrimaryTabSafeArea(child: Scaffold(

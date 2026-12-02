@@ -1,3 +1,4 @@
+import 'package:core/features/identity/application/app_identity_provider.dart';
 import 'dart:async';
 
 import 'package:core/core/config/supabase_config.dart';
@@ -73,7 +74,13 @@ Future<void> bootstrapMobileApp({
     publishableKey: SupabaseConfig.publishableKey,
   );
   CoreSupabaseClient.installClient(Supabase.instance.client);
+  String? recoveryUserId;
+  final earlyAuth=Supabase.instance.client.auth.onAuthStateChange.listen((event){
+    if(event.event==AuthChangeEvent.passwordRecovery){recoveryUserId=event.session?.user.id;unawaited(AuthRecoveryStore.record(recoveryUserId).catchError((Object _){}));}
+    else if(event.event==AuthChangeEvent.signedOut){recoveryUserId=null;unawaited(AuthRecoveryStore.record(null).catchError((Object _){}));}
+  },onError:(Object _,StackTrace __){});
 
+  try{final pending=await AuthRecoveryStore.read();if(pending==Supabase.instance.client.auth.currentUser?.id)recoveryUserId??=pending;}catch(_){}
   await Hive.initFlutter(); // platform initialization remains in Mobile
   await HiveDatabase.init();
 
@@ -128,6 +135,7 @@ Future<void> bootstrapMobileApp({
   runApp(
     ProviderScope(
       overrides: [
+        initialRecoveryUserIdProvider.overrideWith((ref)=>recoveryUserId),
         trainingToolPreferencesProvider.overrideWithValue(toolPreferences),
         trainingTimerNativeProvider.overrideWithValue(const MobileTrainingTimerNative()),
         workoutNativeServicesProvider.overrideWithValue(
@@ -142,6 +150,7 @@ Future<void> bootstrapMobileApp({
   // first interaction. Give the first screen a short idle window before plugin
   // registration and scheduling work begins.
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(earlyAuth.cancel());
     unawaited(
       _initializePlatformServicesBestEffort(initializePlatformServices),
     );

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
 import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
@@ -534,6 +535,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             width: double.infinity,
             child: PrimaryButton(label: 'Comenzar', onPressed: _next),
           ),
+          if(!_legalFlowRequested)TextButton(onPressed:_saving?null:()=>Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>const AccountEntryPage(returningUserOnly:true))),child:const Text('Ya tengo cuenta')),
         ],
       ),
     );

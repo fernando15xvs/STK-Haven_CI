@@ -45,10 +45,13 @@ void main() {
     expect(source, contains('_client.auth.currentUser?.id == userId'));
     expect(source, contains('_client.auth.currentSession?.accessToken == token'));
     expect(upload, contains('final token = _client.auth.currentSession?.accessToken;'));
-    expect(RegExp('_sameCloudSession\\(userId, token\\)').allMatches(upload),
-        hasLength(3));
+    expect(upload,contains('DeviceDataOwnership.canPublish(userId)'));
+    expect(RegExp('_sameCloudSession\\(userId, token\\)').allMatches(upload).length,greaterThanOrEqualTo(3));
     expect(restore, contains('_sameCloudSession(userId, token)'));
     expect(restore, contains('allowCommit: () =>'));
+    expect(restore,contains('confirmPreview == null ||'));
+    expect(restore.indexOf('DeviceDataOwnership.beginRestore()'),lessThan(restore.indexOf('await _backupService.restoreBackup(')));
+    expect(restore.indexOf('DeviceDataOwnership.markRestored(userId)'),greaterThan(restore.indexOf('await _backupService.restoreBackup(')));
     expect(restore, contains('ref.read(activeWorkoutProvider).session == null'));
   });
 

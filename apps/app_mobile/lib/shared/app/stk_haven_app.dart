@@ -1,3 +1,5 @@
+import 'package:core/features/identity/application/app_identity_provider.dart';
+import 'package:gym_tracker/features/identity/presentation/password_recovery_page.dart';
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
 import 'dart:async';
 
@@ -97,6 +99,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       });
     }
 
+    final recovery=ref.watch(appIdentityProvider.select((s)=>s.recoveryRequired));
     final appearance = ref.watch(settingsProvider.select((s) => s.appearance));
     return MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -114,7 +117,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         final savings = performanceMode == PerformanceMode.savings;
         final reduceMotion =
             reduceMotionSetting || savings || media.disableAnimations;
-        final content = child ?? const SizedBox.shrink();
+        final content = Stack(fit:StackFit.expand,children:[
+          Offstage(offstage:recovery,child:TickerMode(enabled:!recovery,child:child??const SizedBox.shrink())),
+          if(recovery)const HeroControllerScope.none(child:Navigator(onGenerateRoute:PasswordRecoveryPage.route)),
+        ]);
         // Preserve the platform's nonlinear Dynamic Type curve.
         return MediaQuery(
           data: media.copyWith(

@@ -1,16 +1,20 @@
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/features/identity/domain/auth_form_validation.dart';
-import 'package:core/features/sync/application/cloud_sync_provider.dart';
+import 'package:core/features/identity/application/app_identity_provider.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
+const mobileAuthRedirect='com.fernando.stkhaven://auth/callback';
 
 enum CloudAuthMode { signIn, signUp }
 
-/// Shared responsive entry for web, Android and iOS.
+/// Shared responsive entry for Android and iOS.
 class CloudAuthPage extends ConsumerStatefulWidget {
   final CloudAuthMode initialMode;
-  const CloudAuthPage({super.key, this.initialMode = CloudAuthMode.signIn});
+  const CloudAuthPage({super.key, this.initialMode = CloudAuthMode.signIn,this.allowRegistration=true});
+  final bool allowRegistration;
 
   @override
   ConsumerState<CloudAuthPage> createState() => _CloudAuthPageState();
@@ -21,7 +25,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  late CloudAuthMode _mode = widget.initialMode;
+  late CloudAuthMode _mode = widget.allowRegistration?widget.initialMode:CloudAuthMode.signIn;
   bool _showPassword = false;
   bool _busy = false;
   bool _feedbackError = false;
@@ -37,9 +41,10 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
     super.dispose();
   }
 
-  void _switch(CloudAuthMode mode) {
-    if (_busy || _mode == mode) return;
+  void _switch(CloudAuthMode mode,{bool afterSubmit=false}) {
+    if ((!afterSubmit&&_busy) || _mode == mode) return;
     MobileKeyboard.dismiss();
+    final email=_email.text;
     setState(() {
       _mode = mode;
       _showPassword = false;
@@ -47,6 +52,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
       _password.clear();
       _confirm.clear();
       _formKey.currentState?.reset();
+      _email.text=email;
     });
   }
 
@@ -58,21 +64,22 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
     });
     MobileKeyboard.dismiss();
     try {
-      final notifier = ref.read(cloudSyncProvider.notifier);
+      final notifier = ref.read(appIdentityProvider.notifier);
       final email = AuthFormValidation.normalizeEmail(_email.text);
       if (_signUp) {
-        await notifier.signUp(email: email, password: _password.text);
+        await notifier.signUp(email: email, password: _password.text,redirectTo:mobileAuthRedirect);
       } else {
         await notifier.signIn(email: email, password: _password.text);
       }
       if (!mounted) return;
-      final result = ref.read(cloudSyncProvider);
+      final result = ref.read(appIdentityProvider);
+      if (result.recoveryRequired) return;
       if (result.signedIn) {
         Navigator.of(context).pop(true);
         return;
       }
       if (_signUp && !result.isError) {
-        _switch(CloudAuthMode.signIn);
+        _switch(CloudAuthMode.signIn,afterSubmit:true);
       }
       setState(() {
         _feedbackError = result.isError;
@@ -108,23 +115,9 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
       _feedback = null;
     });
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        AuthFormValidation.normalizeEmail(_email.text),
-      );
-      if (!mounted) return;
-      setState(() {
-        _feedbackError = false;
-        _feedback = 'Si ese correo tiene una cuenta, recibirás '
-            'instrucciones para recuperar tu contraseña. Revisa también spam.';
-      });
-    } on AuthException {
-      if (mounted) {
-        setState(() {
-          _feedbackError = true;
-          _feedback = 'No se pudo enviar el correo de recuperación. '
-              'Inténtalo más tarde.';
-        });
-      }
+      final ok=await ref.read(appIdentityProvider.notifier).requestPasswordRecovery(email:_email.text,redirectTo:mobileAuthRedirect);
+      if(!mounted)return;
+      setState((){_feedbackError=!ok;_feedback=ref.read(appIdentityProvider).message??'No se pudo completar la solicitud.';});
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -145,105 +138,21 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final cloud = ref.watch(cloudSyncProvider);
-    final busy = _busy || cloud.busy;
+    final identity = ref.watch(appIdentityProvider);
+    final busy = _busy || identity.busy;
+    ref.listen(appIdentityProvider,(previous,next){
+      if(previous?.signedIn==true||!next.signedIn||_busy)return;
+      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&ModalRoute.of(context)?.isCurrent==true)Navigator.of(context).pop(true);});
+    });
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tu cuenta STK Haven'),
         backgroundColor: colors.surface,
       ),
-      body: LayoutBuilder(builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 820;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [colors.primaryContainer.withValues(alpha: 0.42),
-                colors.surface, colors.secondaryContainer.withValues(alpha: 0.32)],
-            ),
-          ),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: Padding(
-                  padding: SecondaryScreenInsets.scrollPadding(context, EdgeInsets.symmetric(
-                    horizontal: wide ? 32 : 18,
-                    vertical: wide ? 64 : 22,
-                  )),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(child: _hero(context, compact: false)),
-                            const SizedBox(width: 52),
-                            Expanded(child: _form(context, busy)),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _hero(context, compact: true),
-                            const SizedBox(height: 22),
-                            _form(context, busy),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _hero(BuildContext context, {required bool compact}) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: colors.primary,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Icon(Icons.fitness_center_rounded,
-              size: compact ? 28 : 38, color: colors.onPrimary),
-        ),
-        SizedBox(height: compact ? 16 : 30),
-        Text('Tu progreso, a tu manera.',
-          style: (compact ? theme.textTheme.headlineMedium
-              : theme.textTheme.displaySmall)?.copyWith(
-            fontWeight: FontWeight.w900, letterSpacing: -0.7,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text('Una cuenta para seguir tus objetivos y acceder a '
-            'tus herramientas de entrenamiento.',
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: colors.onSurfaceVariant, height: 1.5,
-          ),
-        ),
-        if (!compact) ...[
-          const SizedBox(height: 32),
-          const _FeatureLine(icon: Icons.verified_user_outlined,
-            title: 'Tu espacio personal',
-            description: 'Inicio de sesión protegido con correo y contraseña.'),
-          const SizedBox(height: 18),
-          const _FeatureLine(icon: Icons.cloud_outlined,
-            title: 'Tú decides qué sincronizar',
-            description: 'Tus copias en la nube siguen siendo manuales.'),
-          const SizedBox(height: 18),
-          const _FeatureLine(icon: Icons.phone_android_outlined,
-            title: 'Sin perder tu modo local',
-            description: 'Puedes usar STK Haven sin crear una cuenta.'),
-        ],
-      ],
+      body: SafeArea(bottom:false,child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:SingleChildScrollView(
+        keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+        padding:SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),child:_form(context,busy),
+      )))),
     );
   }
 
@@ -252,15 +161,10 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
     final colors = theme.colorScheme;
     final criteria = AuthFormValidation.passwordCriteria(_password.text);
     final strength = criteria.where((passed) => passed).length;
-    return Card(
-      elevation: 3,
-      shadowColor: colors.shadow.withValues(alpha: 0.12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
+    return PremiumCard(
+      padding:AppUiTokens.of(context).compactCardInsets,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(23, 26, 23, 24),
+        padding: EdgeInsets.zero,
         child: Form(
           key: _formKey,
           autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -280,7 +184,7 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 22),
-              Row(children: [
+              if(widget.allowRegistration)Row(children: [
                 Expanded(child: _modeButton(CloudAuthMode.signIn,
                     'Iniciar sesión', busy)),
                 const SizedBox(width: 8),
@@ -456,30 +360,5 @@ class _CloudAuthPageState extends ConsumerState<CloudAuthPage> {
       : OutlinedButton(
           onPressed: busy ? null : () => _switch(mode),
           child: Text(label),);
-  }
-}
-
-class _FeatureLine extends StatelessWidget {
-  final IconData icon;
-  final String title, description;
-  const _FeatureLine({required this.icon, required this.title,
-      required this.description});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon, color: colors.primary, size: 27),
-      const SizedBox(width: 14),
-      Expanded(child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          Text(description, style: TextStyle(color: colors.onSurfaceVariant)),
-        ],
-      )),
-    ]);
   }
 }

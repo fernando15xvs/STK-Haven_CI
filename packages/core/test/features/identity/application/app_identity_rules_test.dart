@@ -88,6 +88,12 @@ void main() {
       expect(state.isCoach, isTrue);
     });
 
+    test('password recovery does not grant normal connected access',(){
+      const state=AppIdentityState(sessionKind:AppSessionKind.permanent,userId:'u1',recoveryRequired:true);
+      expect(state.signedIn,isFalse);
+      expect(state.copyWith(operation:AppIdentityOperation.updatingPassword).recoveryRequired,isTrue);
+      expect(state.copyWith(recoveryRequired:false).signedIn,isTrue);
+    });
     test('anonymous session is never treated as signed in app identity', () {
       const state = AppIdentityState(
         sessionKind: AppSessionKind.anonymous,

@@ -1,5 +1,8 @@
+import 'package:core/features/sync/application/cloud_backup_allowance_provider.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
-import 'package:gym_tracker/features/identity/presentation/cloud_auth_page.dart';
+import 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
+import 'package:core/features/identity/application/device_data_ownership.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
 import 'package:core/core/services/backup_activity_service.dart';
 import 'package:core/core/services/backup_file_service.dart';
@@ -47,6 +50,8 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
   @override
   Widget build(BuildContext context) {
     final cloud = ref.watch(cloudSyncProvider);
+    final allowance=cloud.signedIn?ref.watch(cloudBackupAllowanceProvider):null;
+    final policy=allowance!=null&&!allowance.isLoading&&!allowance.hasError?allowance.value:null;
     final syncNotifier = ref.read(cloudSyncProvider.notifier);
     final activity = Hive.box(HiveBoxes.analyticsCache);
 
@@ -90,37 +95,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _localBusy || cloud.busy
-                                ? null
-                                : () => Navigator.of(context).push<bool>(
-                                      MaterialPageRoute<bool>(builder: (_) =>
-                                        const CloudAuthPage()),
-                                    ),
-                            icon: const Icon(Icons.login),
-                            label: const Text('Iniciar sesión'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _localBusy || cloud.busy
-                                ? null
-                                : () => Navigator.of(context).push<bool>(
-                                      MaterialPageRoute<bool>(builder: (_) =>
-                                        const CloudAuthPage(
-                                          initialMode: CloudAuthMode.signUp,
-                                        )),
-                                    ),
-                            icon: const Icon(Icons.person_add_alt_1),
-                            label: const Text('Crear cuenta'),
-                          ),
-                        ),
-                      ],
-                    ),
+                    FilledButton.icon(onPressed:_localBusy||cloud.busy?null:()=>Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>const AccountEntryPage())),icon:const Icon(Icons.person_outline),label:const Text('Gestionar cuenta')),
                   ] else ...[
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -131,22 +106,29 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
                             ? 'Todavía no hay copia en la nube.'
                             : 'Última copia: ${_formatDate(cloud.remoteUpdatedAt!)}',
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Cerrar sesión',
-                        onPressed: _localBusy || cloud.busy ? null : syncNotifier.signOut,
-                        icon: const Icon(Icons.logout),
-                      ),
+                      trailing: IconButton(tooltip:'Actualizar estado de copia',onPressed:_localBusy||cloud.busy?null:syncNotifier.refreshRemoteMetadata,icon:const Icon(Icons.refresh)),
                     ),
                     const Divider(height: 1),
                     const Text('Copias manuales: tú eliges cuándo subir o restaurar.'),
+                    if(allowance?.isLoading==true)const LinearProgressIndicator(),
+                    if(policy?.enforced==true)Text(policy!.uploadLimit==null?'Tu cuenta no tiene autorización activa de subida. Puedes restaurar tu copia.':'Subidas utilizadas: ${policy.uploadsUsed}/${policy.uploadLimit}'),
+                    if(allowance?.hasError==true)TextButton(onPressed:()=>ref.invalidate(cloudBackupAllowanceProvider),child:const Text('Comprobar límites de la cuenta')),
                     const SizedBox(height:8),
                     Row(
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: _localBusy || cloud.busy
+                            onPressed: _localBusy || cloud.busy || policy?.canUpload==false
                                 ? null
-                                : syncNotifier.uploadCurrentDevice,
+                                : () async {
+                                  final uid=ref.read(appIdentityProvider).userId;
+                                  if(!await DeviceDataOwnership.canPublish(uid)){
+                                    if(context.mounted)await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>const AccountEntryPage()));return;
+                                  }
+                                  if(!context.mounted)return;
+                                  final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('¿Subir copia?'),content:const Text('Se reemplazará la copia anterior de esta cuenta con los datos de este dispositivo.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Subir'))]));
+                                  if(approved==true&&context.mounted&&ref.read(appIdentityProvider).userId==uid)await syncNotifier.uploadCurrentDevice();
+                                },
                             icon: const Icon(Icons.cloud_upload_outlined),
                             label: const Text('Subir copia'),
                           ),
@@ -296,9 +278,9 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
                 ],
               ),
               const SizedBox(height: 14),
-              const Card(
+              const PremiumCard(
                 child: Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: EdgeInsets.zero,
                   child: Text(
                     '“Subir” hace que este dispositivo sea la copia remota de referencia. '
                     '“Restaurar” reemplaza los datos locales con la copia elegida. '
@@ -324,6 +306,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       return;
     }
 
+    final openingUser=ref.read(appIdentityProvider).userId;
     const importer = LegacyHiveImportService();
     try {
       final scan = await importer.inspect();
@@ -380,7 +363,11 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
         return;
       }
 
+      if(ref.read(appIdentityProvider).userId!=openingUser||ref.read(cloudSyncProvider).busy)return;
+      await DeviceDataOwnership.beginRestore();
+      if(!context.mounted||ref.read(appIdentityProvider).userId!=openingUser||ref.read(activeWorkoutProvider).session!=null||ref.read(cloudSyncProvider).busy)return;
       final result = await importer.importRecognized();
+      await DeviceDataOwnership.requireReview();
       if (result.imported > 0) {
         await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
         await BackupActivityService.markRestored(source: 'archivo antiguo');
@@ -464,6 +451,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
 
     try {
       await ref.read(settingsProvider.notifier).flushPendingWrites();
+      await DeviceDataOwnership.beginRestore();
       await _backupService.restoreBackup(
         parsed,
         schemaVersion: result.schemaVersion ??
@@ -475,6 +463,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       // Record a restore only after Hive/program hydration succeeds.
       await BackupActivityService.markRestored(source: 'local');
       ref.read(restoredDataInvalidatorProvider)();
+      await DeviceDataOwnership.requireReview();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

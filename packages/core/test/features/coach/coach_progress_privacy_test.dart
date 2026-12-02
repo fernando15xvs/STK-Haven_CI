@@ -1,3 +1,6 @@
+import 'package:core/core/services/core_preferences.dart';
+import 'package:core/features/identity/application/device_data_ownership.dart';
+import '../../support/in_memory_core_preferences.dart';
 import 'dart:async';
 import 'package:core/domain/models/app_identity_state.dart';
 import 'package:core/domain/models/coach_client_progress.dart';
@@ -45,6 +48,7 @@ void main() {
   late ProviderContainer container;
   late _Service service;
   setUp(() {
+    installMemoryPreferences({DeviceDataOwnership.key:'coach-a'});
     service = _Service();
     container = ProviderContainer(overrides: [
       appIdentityProvider.overrideWith(_Identity.new),
@@ -52,7 +56,7 @@ void main() {
     ]);
     container.listen(coachProgressProvider, (_, _) {});
   });
-  tearDown(() => container.dispose());
+  tearDown(() {container.dispose();CorePreferences.installFactory(null);});
   test('refresh denial removes previously shared information', () async {
     final notifier = container.read(coachProgressProvider.notifier);
     final first = notifier.loadClientProgress('client');
@@ -87,6 +91,7 @@ void main() {
   test('publication coalesces overlapping requests and retries only explicitly after failure', () async {
     final notifier = container.read(coachProgressProvider.notifier);
     final first = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
     expect(await notifier.syncOwnProgress([]), isFalse);
     expect(container.read(coachProgressProvider).syncPending, isTrue);
     service.syncRequests.first.complete();
@@ -98,10 +103,16 @@ void main() {
     expect(container.read(coachProgressProvider).syncPending, isTrue);
     expect(service.syncRequests, hasLength(2));
     final retry = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
     service.syncRequests.last.complete();
     expect(await retry, isTrue);
     expect(container.read(coachProgressProvider).syncPending, isFalse);
     expect(container.read(coachProgressProvider).lastSuccessfulSync, isNotNull);
+  });
+  test('another account cannot publish retained local history',()async{
+    (container.read(appIdentityProvider.notifier) as _Identity).change('coach-b');
+    expect(await container.read(coachProgressProvider.notifier).syncOwnProgress([]),isFalse);
+    expect(service.syncRequests,isEmpty);
   });
   test('mismatched client payload fails closed', () async {
     final request = container.read(coachProgressProvider.notifier).loadClientProgress('client');
