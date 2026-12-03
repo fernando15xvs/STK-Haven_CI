@@ -31,6 +31,7 @@ import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/next_training_session_hero.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:gym_tracker/features/routines/application/routine_card_evidence.dart';
+import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 
 class RoutinesPage extends ConsumerStatefulWidget {
   const RoutinesPage({super.key});
@@ -162,7 +163,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                       ),
                       SizedBox(height: ui.itemGap),
                       _ProgramOrganizerCard(routines: routines,
-                        onPlanning: () => _showWeeklyPlan(context, ref, visibleRoutines)),
+                        onPlanning: () => _showWeeklyPlan(context, ref)),
                       if(activeProgram==null)Padding(padding:EdgeInsets.only(top:ui.itemGap),child:OutlinedButton.icon(
                         onPressed:(){if(hasOthers){Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));}else{QuickTrainingPlanSheet.show(context,ref);}},
                         icon:const Icon(Icons.layers_outlined),label:Text(hasOthers?'Elegir programa':'Crear programa'))),
@@ -444,7 +445,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   Future<void> _showWeeklyPlan(
     BuildContext context,
     WidgetRef ref,
-    List<Routine> routines,
   ) async {
     const days = [
       'Lunes',
@@ -472,15 +472,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       }
       return;
     }
-    await BottomActionSheet.open<void>(context: context, showClose: true, builder: (sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * .72,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder:(sheetContext)=>Consumer(builder:(sheetContext,routeRef,_)=>Scaffold(
+        appBar:AppBar(title:const Text('Planificación')),
+        body:SafeArea(top:false,bottom:false,child:ListView(
+          padding: SecondaryScreenInsets.scrollPadding(sheetContext,AppUiTokens.of(sheetContext).pageInsets()),
           children: [
-            Text(
-              'Días opcionales de rutinas',
-              style: AppTypography.headlineLarge,
-            ),
+            Text('Días opcionales de rutinas',style:AppTypography.headlineSmall),
             const SizedBox(height: 4),
             Text(
               'Días opcionales cuando no hay un programa activo. Puedes mover tus rutinas.',
@@ -491,7 +488,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
             const SizedBox(height: AppSpacing.lg),
             ...List.generate(7, (index) {
               final weekday = index + 1;
-              final dayRoutines = routines
+              final dayRoutines = ProgramCatalog.independentRoutines(routeRef.watch(routineListProvider),routeRef.watch(trainingProgramListProvider))
                   .where((routine) => routine.scheduledDays.contains(weekday))
                   .toList(growable: false);
               final today = DateTime.now().weekday == weekday;
@@ -546,7 +543,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                                             tooltip: 'Mover a otro día',
                                             visualDensity: VisualDensity.compact,
                                             onPressed: () => _moveRoutineToDay(
-                                              sheetContext, ref, routine, weekday,
+                                              sheetContext, routeRef, routine, weekday,
                                             ),
                                             icon: const Icon(Icons.swap_horiz, size: 20),
                                           ),
@@ -561,9 +558,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
               );
             }),
           ],
-        ),
-      ),
-    );
+        )),
+      ))));
   }
 
   Future<void> _moveRoutineToDay(
@@ -649,7 +645,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     }
 
     final messenger = ScaffoldMessenger.of(planContext);
-    Navigator.of(planContext).pop();
     messenger.showSnackBar(
       SnackBar(
         content: Text('“${routine.name}” se movió a ${days[destination - 1]}.'),

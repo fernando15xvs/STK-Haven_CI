@@ -26,6 +26,57 @@ void main() {
     exercises: [WorkoutExercise(exerciseId: 'e', exerciseNameSnapshot: 'E',
       muscleGroupSnapshot: 'Torso', sets: [WorkoutSet(weight: 10, reps: 8, completed: complete)])]);
 
+  test('Wednesday advance and retrospective link preserve Thursday rest and rotation',(){
+    final mon=DateTime(2026,11,23,10),tue=DateTime(2026,11,24,10),wed=DateTime(2026,11,25,10),thu=DateTime(2026,11,26,12);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(trainingWeekdays:{1,2,4,5,6});
+    var p=ProgramAdaptationPolicy.prepare(base,const [],mon);
+    WorkoutSession real(String id,String routine,DateTime start,{bool complete=true})=>WorkoutSession(
+      id:id,routineId:routine,routineNameSnapshot:routine,startedAt:start,finishedAt:start.add(const Duration(hours:1)),
+      durationSeconds:3600,exercises:[WorkoutExercise(exerciseId:'e',exerciseNameSnapshot:'E',muscleGroupSnapshot:'Torso',
+        sets:[WorkoutSet(weight:10,reps:8,completed:complete)])]);
+    for(final (id,routine,date) in [('mon','A',mon),('tue','B',tue)]){
+      p=ProgramAdaptationPolicy.bind(p,const [],id,routine,date);
+      p=ProgramRotationCoordinator.reconcile(p,[real(id,routine,date)]);
+    }
+    final third=slots(p)[2];
+    final advanced=ProgramAdaptationPolicy.advance(p,const [],third.id,wed,DateTime(2026,11,26));
+    expect(view(advanced,wed).nextSuggestion!.date,DateTime(2026,11,25));
+    expect(advanced.adaptation!.unavailableDays,contains(DateTime(2026,11,26)));
+    expect(advanced.completions.length,2);
+    final reserved=ProgramAdaptationPolicy.bind(advanced,const [],'advanced','C',wed,slotId:third.id);
+    expect(reserved.completions.length,2);
+    final finished=ProgramRotationCoordinator.reconcile(reserved,[real('advanced','C',wed)]);
+    expect(view(finished,thu).completed,3);
+    expect(view(finished,thu).nextSuggestion!.routineId,'D');
+    expect(view(finished,thu).nextSuggestion!.date,DateTime(2026,11,27));
+    expect(()=>ProgramAdaptationPolicy.advance(p,const [],third.id,wed,DateTime(2026,11,27)),throwsStateError);
+    final session=real('wed','C',wed);
+    p=ProgramAdaptationPolicy.bind(p,const [],session.id,'C',wed,independent:true);
+    expect(view(p,thu).completed,2);
+    expect(ProgramAdaptationPolicy.canLinkRecorded(p,third,session,thu,[p]),isTrue);
+    expect(ProgramAdaptationPolicy.canLinkRecorded(p,third,real('partial','C',wed,complete:false),thu,[p]),isFalse);
+    final other=base.copyWith(completions:[ProgramCompletion(workoutSessionId:session.id,routineId:'C',completedAt:session.finishedAt,rotationIndex:2,programWeek:1)]);
+    expect(ProgramAdaptationPolicy.canLinkRecorded(p,third,session,thu,[other]),isFalse);
+    final dismissed=ProgramAdaptationPolicy.dismissRecorded(p,const [],session.id,thu);
+    expect(TrainingProgram.fromJson(dismissed.toJson()).adaptation!.dismissedRecordedWorkoutIds,contains(session.id));
+    expect(ProgramAdaptationPolicy.canLinkRecorded(dismissed,third,session,thu,[dismissed]),isTrue);
+    final linked=ProgramAdaptationPolicy.linkRecorded(p,const [],third.id,session,thu,[p],restDay:DateTime(2026,11,26));
+    expect(view(linked,thu).completed,3);
+    expect(view(linked,thu).nextSuggestion!.routineId,'D');
+    expect(view(linked,thu).nextSuggestion!.date,DateTime(2026,11,27));
+    expect(linked.trainingWeekdays,base.trainingWeekdays);
+    expect(linked.completions.last.completedAt,session.finishedAt);
+    expect(ProgramAdaptationPolicy.linkRecorded(linked,const [],third.id,session,thu,[linked]).completions.length,3);
+    final restored=TrainingProgram.fromJson(linked.toJson());
+    expect(slots(restored)[2].retrospective,isTrue);
+    final undone=ProgramAdaptationPolicy.unlinkRecorded(restored,const [],third.id,thu);
+    expect(view(undone,thu).completed,2);
+    expect(undone.adaptation!.bindings[session.id],'');
+    expect(undone.adaptation!.dismissedRecordedWorkoutIds,contains(session.id));
+    expect(undone.adaptation!.unavailableDays,contains(DateTime(2026,11,26)));
+    expect(ProgramRotationCoordinator.reconcile(undone,[session]).completions.length,2);
+  });
+
   test('omission does not create completion and repeated routines have distinct identities', () {
     final p = prepared(plan());
     expect(slots(p).map((o) => o.id).toSet().length, 5);

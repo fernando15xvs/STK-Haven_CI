@@ -8,10 +8,12 @@ class AppWeekdaySelector extends StatelessWidget {
     super.key,
     required this.selectedDays,
     required this.onDayTapped,
+    this.compactReadOnly=false,
   });
 
   final Set<int> selectedDays;
   final ValueChanged<int>? onDayTapped;
+  final bool compactReadOnly;
 
   static const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   static const fullNames = [
@@ -21,6 +23,14 @@ class AppWeekdaySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if(compactReadOnly&&onDayTapped==null){
+      final colors=AppColors.of(context);
+      return Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xs,children:[
+        for(var i=0;i<labels.length;i++) Semantics(label:fullNames[i],selected:selectedDays.contains(i+1),
+          child:Chip(label:Text(labels[i]),avatar:Icon(selectedDays.contains(i+1)?Icons.check:Icons.remove,size:16),
+            backgroundColor:selectedDays.contains(i+1)?colors.primaryFaded:colors.surface)),
+      ]);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final gap = AppUiTokens.of(context).itemGap.clamp(4.0,8.0).toDouble();

@@ -10,6 +10,11 @@ import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/features/programs/application/program_adaptation_policy.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
+import 'package:core/domain/models/settings_state.dart';
+import 'package:core/features/programs/application/program_rotation_coordinator.dart';
+import 'package:core/features/programs/application/program_week_plan.dart';
+import 'package:gym_tracker/features/programs/presentation/widgets/adaptive_planning_sheet.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/recent_workout_details.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
@@ -212,7 +217,121 @@ Future<void> _pumpTrain(
 
 }
 
+final _retroNow=DateTime(2026,12,3,12);
+final _retroSessions=List<WorkoutSession>.generate(3,(i){
+  final start=DateTime(2026,11,30+i,9);
+  return WorkoutSession(id:'retro-$i',routineId:'r$i',routineNameSnapshot:'Rutina $i',
+    startedAt:start,finishedAt:start.add(const Duration(minutes:108)),durationSeconds:6480,
+    exercises:const [WorkoutExercise(exerciseId:'e',exerciseNameSnapshot:'Ejercicio histórico',muscleGroupSnapshot:'Torso',
+      sets:[WorkoutSet(weight:10,reps:8,completed:true)])]);
+});
+class _RecordedHistory extends WorkoutHistoryNotifier {
+  @override
+  List<WorkoutSession> build()=>_retroSessions;
+}
+class _RecordedPrograms extends TrainingProgramListNotifier {
+  @override
+  List<TrainingProgram> build(){
+    final start=DateTime(2026,11,30);
+    var plan=ProgramAdaptationPolicy.prepare(TrainingProgram(id:'retro-plan',name:'STK',routineIds:['r0','r1','r2','r3'],
+      createdAt:start,startedAt:start,scheduleMode:ProgramScheduleMode.continuous,targetSessionsPerWeek:5,
+      trainingWeekdays:{1,2,4,5,6}),_routines,_retroSessions.first.startedAt);
+    for(final session in _retroSessions.take(2)){
+      plan=ProgramAdaptationPolicy.bind(plan,_routines,session.id,session.routineId!,session.startedAt);
+      plan=ProgramRotationCoordinator.reconcile(plan,[session]);
+    }
+    final independent=_retroSessions.last;
+    return [ProgramAdaptationPolicy.bind(plan,_routines,independent.id,independent.routineId!,independent.startedAt,independent:true)];
+  }
+  @override
+  Future<TrainingProgram> linkRecordedWorkout(String programId,String slotId,String workoutId,
+      {DateTime? restDay,required DateTime expectedWeek}) async {
+    final plan=state.single;
+    expect(programId,plan.id);
+    expect(expectedWeek,TrainingProgram.localWeekStart(_retroNow));
+    final session=ref.read(workoutHistoryProvider).singleWhere((s)=>s.id==workoutId);
+    final updated=ProgramAdaptationPolicy.linkRecorded(plan,_routines,slotId,session,_retroNow,state,restDay:restDay);
+    state=[updated];
+    return updated;
+  }
+}
+
 void main() {
+  testWidgets('full-screen planning links Wednesday history and preserves Thursday rest',(tester) async {
+    tester.view.physicalSize=const Size(390,844);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      trainingProgramListProvider.overrideWith(_RecordedPrograms.new),
+      activeTrainingProgramProvider.overrideWith((ref)=>ref.watch(trainingProgramListProvider).first),
+      routineListProvider.overrideWith(_Routines.new),
+      workoutHistoryProvider.overrideWith(_RecordedHistory.new),
+      activeWorkoutProvider.overrideWith(_NoWorkout.new),
+      trainingDayClockProvider.overrideWith((ref)=>_retroNow),
+    ],child:MaterialApp(theme:AppearanceTheme.build(const AppearanceSettings(),Brightness.light),
+      home:Scaffold(body:Builder(builder:(context)=>TextButton(onPressed:()=>AdaptivePlanningSheet.show(context),
+        child:const Text('Abrir planificación')))))));
+    await tester.tap(find.text('Abrir planificación'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar,'Planificación'),findsOneWidget);
+    expect(find.text('2/5 sesiones'),findsOneWidget);
+    await tester.ensureVisible(find.text('Vincular al programa'));
+    await tester.tap(find.text('Vincular al programa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vincular entrenamiento'),findsOneWidget);
+    expect(find.text('Progreso semanal: 2/5 → 3/5'),findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,isTrue);
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(find.text('3/5 sesiones'),findsOneWidget);
+    expect(find.text('Vincular al programa'),findsNothing);
+    final container=ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet)));
+    final plan=container.read(activeTrainingProgramProvider)!;
+    final projection=ProgramWeekPlan.calculate(program:plan,routines:_routines,now:_retroNow);
+    expect(projection.nextSuggestion!.routineId,'r3');
+    expect(projection.nextSuggestion!.date,DateTime(2026,12,4));
+    expect(plan.trainingWeekdays,{1,2,4,5,6});
+    expect(container.read(workoutHistoryProvider).length,3);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('historical detail excludes preparation from effective count and uses saved outcomes',(tester) async {
+    tester.view.physicalSize=const Size(320,780);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final session=WorkoutSession(id:'history-detail',routineId:'r0',routineNameSnapshot:'Rutina histórica',
+      startedAt:DateTime(2026,12,2,9),finishedAt:DateTime(2026,12,2,10,48),durationSeconds:6480,
+      notes:'Nota guardada',exercises:const [
+        WorkoutExercise(exerciseId:'removed',exerciseNameSnapshot:'Ejercicio histórico',muscleGroupSnapshot:'Torso',
+          sets:[
+            WorkoutSet(weight:5,reps:5,completed:true,setType:WorkoutSetType.warmup),
+            WorkoutSet(weight:10,reps:8,completed:true,rir:2),
+            WorkoutSet(weight:10,reps:0,completed:false,recordedOutcome:'skipped'),
+          ]),
+      ]);
+    await tester.pumpWidget(MaterialApp(theme:AppearanceTheme.build(const AppearanceSettings(),Brightness.dark),
+      builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(2)),child:child!),
+      home:Scaffold(body:Builder(builder:(context)=>TextButton(onPressed:()=>RecentWorkoutDetails.show(context,session,WeightUnit.kg),
+        child:const Text('Abrir detalle'))))));
+    await tester.tap(find.text('Abrir detalle'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar,'Detalle de entrenamiento'),findsOneWidget);
+    expect(find.text('1 h 48 min'),findsOneWidget);
+    expect(find.text('1/2'),findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Ejercicio histórico'),200);
+    await tester.tap(find.text('Ejercicio histórico'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Omitida'),150);
+    expect(find.text('Omitida'),findsOneWidget);
+    expect(find.textContaining('RIR 2'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Abrir detalle'),findsOneWidget);
+  });
+
   setUpAll(() async => initializeDateFormatting('es'));
 
   testWidgets('new independent user sees one clear entry and can create a program without routines',(tester) async {
@@ -249,8 +368,7 @@ void main() {
     await _pumpTrain(tester,clock:DateTime(2026,11,26,9));
     await tester.tap(find.byKey(const ValueKey('train_open_planning')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Adaptar planificación'));
-    await tester.tap(find.text('Adaptar planificación'));
+    await tester.tap(find.byKey(const ValueKey('adaptive_open_actions')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('No puedo entrenar hoy'));
     await tester.tap(find.text('No puedo entrenar hoy'));
@@ -430,11 +548,11 @@ void main() {
     await _pumpTrain(tester);
     await tester.tap(find.byKey(const ValueKey('train_open_planning')));
     await tester.pumpAndSettle();
-    expect(find.text('Planificación flexible'), findsOneWidget);
+    expect(find.widgetWithText(AppBar,'Planificación flexible'), findsOneWidget);
     expect(find.text('Orden de rotación'), findsOneWidget);
     expect(find.byKey(const ValueKey('adaptive_week_progress')), findsOneWidget);
     expect(find.byKey(const ValueKey('adaptive_next_week')), findsOneWidget);
-    expect(find.text('Adaptar planificación'), findsOneWidget);
+    expect(find.byKey(const ValueKey('adaptive_open_actions')), findsOneWidget);
     expect(find.text('Lunes'), findsNothing);
     expect(find.text('Descanso'), findsNothing);
     expect(tester.takeException(), isNull);

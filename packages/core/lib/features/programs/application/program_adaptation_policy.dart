@@ -4,6 +4,7 @@ import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/programs/application/program_schedule_projector.dart';
 import 'package:core/features/programs/application/program_week_plan.dart';
+import 'package:core/features/workout/application/todays_workout_status.dart';
 
 /// Deterministic, pure Dart exception engine. Commands return a new program;
 /// the caller persists it before the UI acknowledges success.
@@ -409,6 +410,108 @@ class ProgramAdaptationPolicy {
     if (i < 0) throw StateError('La sesión no se puede recuperar.');
     rows[i] = rows[i].copyWith(status: PlanOccurrenceStatus.pending);
     return _replace(p, rows);
+  }
+
+  /// Advance only the currently offered occurrence, without editing weekdays.
+  /// The original day is optional temporary unavailability, not a completion.
+  static TrainingProgram advance(TrainingProgram program, Iterable<Routine> routines,
+      String slotId, DateTime now, DateTime expectedDate, {bool restOriginal = true}) {
+    final p = prepare(program, routines, now);
+    final today = day(now), original = day(expectedDate);
+    final row = p.adaptation!.occurrences[_index(p, slotId)];
+    final next = nextOccurrence(p, routines, now);
+    if (!p.isActive || next?.id != slotId || scheduledOpportunity(p,routines,row,now) != original ||
+        !original.isAfter(today) || TrainingProgram.localWeekStart(original) != p.adaptation!.week ||
+        p.adaptation!.routinePausedAt(row.routineId,now) ||
+        p.adaptation!.unavailableDays.contains(today) ||
+        p.completions.any((c)=>day(c.completedAt)==today)) {
+      throw StateError('La sesión ya no se puede adelantar a hoy.');
+    }
+    var result = recover(p,routines,slotId,now);
+    if (restOriginal) {
+      result = result.copyWith(adaptation:result.adaptation!.copyWith(
+        unavailableDays:{...result.adaptation!.unavailableDays,original}.toList()..sort()));
+    }
+    return result;
+  }
+
+  static bool _claimed(TrainingProgram program, String workoutId) =>
+      program.completions.any((c)=>c.workoutSessionId==workoutId) ||
+      (program.adaptation?.bindings[workoutId]?.isNotEmpty ?? false) ||
+      (program.adaptation?.occurrences.any((o)=>o.workoutId==workoutId) ?? false);
+
+  /// Read-only candidate check. Same-week correction only, using stored IDs
+  /// and complete effective sets. Independent history is never auto-attributed.
+  static bool canLinkRecorded(TrainingProgram prepared, PlanOccurrence row,
+      WorkoutSession session, DateTime now, Iterable<TrainingProgram> programs) {
+    final state=prepared.adaptation;
+    if(!prepared.isActive || state==null || !_pending(row) || row.week!=state.week ||
+        state.week!=TrainingProgram.localWeekStart(now) ||
+        !current(prepared).any((o)=>o.id==row.id&&o.routineId==row.routineId&&_pending(o)) ||
+        state.bindings.containsValue(row.id) || session.routineId!=row.routineId ||
+        !prepared.routineIds.contains(row.routineId) ||
+        session.startedAt.isBefore(prepared.startedAt) ||
+        (prepared.sequenceEffectiveAt!=null && session.startedAt.isBefore(prepared.sequenceEffectiveAt!)) ||
+        session.finishedAt.isBefore(session.startedAt) || session.finishedAt.isAfter(now) ||
+        TrainingProgram.localWeekStart(session.finishedAt)!=state.week ||
+        state.routinePausedAt(row.routineId,session.startedAt) ||
+        prepared.completions.any((c)=>day(c.completedAt)==day(session.finishedAt)) ||
+        _claimed(prepared,session.id) || programs.any((p)=>_claimed(p,session.id)))return false;
+    return TodaysWorkoutStatus.isComplete(session);
+  }
+
+  static TrainingProgram linkRecorded(TrainingProgram program, Iterable<Routine> routines,
+      String slotId, WorkoutSession session, DateTime now, Iterable<TrainingProgram> programs,
+      {DateTime? restDay}) {
+    final p=prepare(program,routines,now);
+    final state=p.adaptation!;
+    // A repeated identical request is harmless, not a second completion.
+    if(state.bindings[session.id]==slotId && p.completions.any((c)=>c.workoutSessionId==session.id))return p;
+    final index=_index(p,slotId);
+    final row=state.occurrences[index];
+    final target=ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p,routines);
+    if(p.completionsInLocalWeek(now).where((c)=>!c.completedAt.isAfter(now)).length>=target ||
+        !canLinkRecorded(p,row,session,now,programs))throw StateError('El entrenamiento no se puede vincular.');
+    final days={...state.unavailableDays};
+    if(restDay!=null){
+      final rest=day(restDay);
+      final planned=scheduledOpportunity(p,routines,row,now);
+      if(rest!=planned || !rest.isAfter(day(session.finishedAt)) ||
+          rest.isBefore(day(now)) || TrainingProgram.localWeekStart(rest)!=state.week ||
+          p.completions.any((c)=>day(c.completedAt)==rest))throw StateError('El día de descanso cambió.');
+      days.add(rest);
+    }
+    final rows=state.occurrences.toList();
+    rows[index]=row.copyWith(retrospective:true);
+    final linked=p.copyWith(adaptation:state.copyWith(occurrences:rows,
+      bindings:{...state.bindings,session.id:slotId},unavailableDays:days.toList()..sort(),
+      dismissedRecordedWorkoutIds:state.dismissedRecordedWorkoutIds.where((id)=>id!=session.id).toList()));
+    return reconcile(linked,[session]);
+  }
+
+  static TrainingProgram dismissRecorded(TrainingProgram program, Iterable<Routine> routines,
+      String workoutId, DateTime now) {
+    final p=prepare(program,routines,now), state=p.adaptation!;
+    if(state.dismissedRecordedWorkoutIds.contains(workoutId))return p;
+    return p.copyWith(adaptation:state.copyWith(dismissedRecordedWorkoutIds:[...state.dismissedRecordedWorkoutIds,workoutId]));
+  }
+
+  /// Undo only an explicitly retrospective current-week attribution.
+  /// Keep the independent workout and explicit availability preferences.
+  static TrainingProgram unlinkRecorded(TrainingProgram program, Iterable<Routine> routines,
+      String slotId, DateTime now) {
+    final p=prepare(program,routines,now), state=p.adaptation!;
+    final rows=state.occurrences.toList();
+    final i=rows.indexWhere((o)=>o.id==slotId&&o.week==state.week&&!o.archived&&
+      o.status==PlanOccurrenceStatus.completed&&o.retrospective);
+    if(i<0)throw StateError('No se puede corregir esta vinculación.');
+    final id=rows[i].workoutId;
+    if(id==null||state.bindings[id]!=slotId)throw StateError('Vinculación no disponible.');
+    rows[i]=rows[i].copyWith(status:PlanOccurrenceStatus.pending,clearWorkoutId:true,retrospective:false);
+    return _syncPendingCursor(p.copyWith(
+      completions:List.unmodifiable(p.completions.where((c)=>c.workoutSessionId!=id)),
+      adaptation:state.copyWith(occurrences:rows,bindings:{...state.bindings,id:''},
+        dismissedRecordedWorkoutIds:{...state.dismissedRecordedWorkoutIds,id}.toList())));
   }
 
   static TrainingProgram bind(TrainingProgram program, Iterable<Routine> routines,

@@ -4,7 +4,7 @@ enum PlanOccurrenceStatus { pending, completed, omitted, expired }
 class PlanOccurrence {
   const PlanOccurrence({required this.id, required this.week, required this.routineId,
     this.date, this.notBefore, this.status = PlanOccurrenceStatus.pending,
-    this.workoutId, this.archived = false});
+    this.workoutId, this.archived = false, this.retrospective = false});
   final String id;
   final DateTime week;
   final String routineId;
@@ -13,21 +13,24 @@ class PlanOccurrence {
   final PlanOccurrenceStatus status;
   final String? workoutId;
   final bool archived;
+  final bool retrospective;
 
   PlanOccurrence copyWith({DateTime? week, DateTime? date, bool clearDate = false,
       DateTime? notBefore, bool clearNotBefore = false,
-      PlanOccurrenceStatus? status, String? workoutId, bool? archived}) => PlanOccurrence(
+      PlanOccurrenceStatus? status, String? workoutId, bool? archived,
+      bool clearWorkoutId = false, bool? retrospective}) => PlanOccurrence(
     id: id, week: week ?? this.week, routineId: routineId,
     date: clearDate ? null : date ?? this.date,
     notBefore: clearNotBefore ? null : notBefore ?? this.notBefore,
-    status: status ?? this.status, workoutId: workoutId ?? this.workoutId,
-    archived: archived ?? this.archived);
+    status: status ?? this.status, workoutId: clearWorkoutId ? null : workoutId ?? this.workoutId,
+    archived: archived ?? this.archived, retrospective: retrospective ?? this.retrospective);
   Map<String, dynamic> toJson() => {
     'id': id, 'week': week.toIso8601String(), 'routineId': routineId,
     if (date != null) 'date': date!.toIso8601String(),
     if (notBefore != null) 'notBefore': notBefore!.toIso8601String(),
     'status': status.name, if (workoutId != null) 'workoutId': workoutId,
     if (archived) 'archived': true,
+    if (retrospective) 'retrospective': true,
   };
   factory PlanOccurrence.fromJson(Map<String, dynamic> json) => PlanOccurrence(
     id: json['id'] as String, week: DateTime.parse(json['week'] as String),
@@ -36,7 +39,7 @@ class PlanOccurrence {
     notBefore: DateTime.tryParse(json['notBefore']?.toString() ?? ''),
     status: PlanOccurrenceStatus.values.firstWhere((s) => s.name == json['status'],
         orElse: () => PlanOccurrenceStatus.pending), workoutId: json['workoutId'] as String?,
-    archived: json['archived'] == true);
+    archived: json['archived'] == true, retrospective: json['retrospective'] == true);
 }
 
 class PlanPause {
@@ -62,7 +65,7 @@ class PlanPause {
 class ProgramAdaptation {
   const ProgramAdaptation({required this.week, this.occurrences = const [],
     this.pauses = const [], this.bindings = const {}, this.nextSerial = 0,
-    this.nextUnallocatedRotationIndex, this.unavailableDays = const []});
+    this.nextUnallocatedRotationIndex, this.unavailableDays = const [], this.dismissedRecordedWorkoutIds = const []});
   final DateTime week;
   final List<PlanOccurrence> occurrences;
   final List<PlanPause> pauses;
@@ -74,6 +77,8 @@ class ProgramAdaptation {
   final int? nextUnallocatedRotationIndex;
   /// Civil dates the user explicitly cannot train; never consumes a slot.
   final List<DateTime> unavailableDays;
+  /// Dismissal only suppresses the suggestion, not explicit manual linking.
+  final List<String> dismissedRecordedWorkoutIds;
 
   bool programPausedAt(DateTime now) => pauses.any((p) => p.routineId == null && p.activeAt(now));
   bool routinePausedAt(String id, DateTime now) => pauses.any((p) =>
@@ -101,20 +106,22 @@ class ProgramAdaptation {
 
   ProgramAdaptation copyWith({DateTime? week, List<PlanOccurrence>? occurrences,
       List<PlanPause>? pauses, Map<String,String>? bindings, int? nextSerial,
-       int? nextUnallocatedRotationIndex, List<DateTime>? unavailableDays}) =>
+       int? nextUnallocatedRotationIndex, List<DateTime>? unavailableDays, List<String>? dismissedRecordedWorkoutIds}) =>
     ProgramAdaptation(week: week ?? this.week,
       occurrences: List.unmodifiable(occurrences ?? this.occurrences),
       pauses: List.unmodifiable(pauses ?? this.pauses),
       bindings: Map.unmodifiable(bindings ?? this.bindings),
       nextSerial: nextSerial ?? this.nextSerial,
        nextUnallocatedRotationIndex: nextUnallocatedRotationIndex ?? this.nextUnallocatedRotationIndex,
-       unavailableDays: List.unmodifiable(unavailableDays ?? this.unavailableDays));
+       unavailableDays: List.unmodifiable(unavailableDays ?? this.unavailableDays),
+       dismissedRecordedWorkoutIds: List.unmodifiable(dismissedRecordedWorkoutIds ?? this.dismissedRecordedWorkoutIds));
   Map<String,dynamic> toJson() => {'week': week.toIso8601String(),
     'occurrences': occurrences.map((o) => o.toJson()).toList(),
     'pauses': pauses.map((p) => p.toJson()).toList(),
     'bindings': bindings, 'nextSerial': nextSerial,
     if (nextUnallocatedRotationIndex != null) 'nextUnallocatedRotationIndex': nextUnallocatedRotationIndex,
-    if (unavailableDays.isNotEmpty) 'unavailableDays': unavailableDays.map((d) => d.toIso8601String()).toList()};
+    if (unavailableDays.isNotEmpty) 'unavailableDays': unavailableDays.map((d) => d.toIso8601String()).toList(),
+    if (dismissedRecordedWorkoutIds.isNotEmpty) 'dismissedRecordedWorkoutIds': dismissedRecordedWorkoutIds};
   factory ProgramAdaptation.fromJson(Map<String,dynamic> json) => ProgramAdaptation(
     week: DateTime.parse(json['week'] as String),
     occurrences: (json['occurrences'] as List? ?? const []).whereType<Map>()
@@ -125,5 +132,6 @@ class ProgramAdaptation {
     nextSerial: (json['nextSerial'] as num?)?.toInt() ?? 0,
      nextUnallocatedRotationIndex: (json['nextUnallocatedRotationIndex'] as num?)?.toInt(),
      unavailableDays: (json['unavailableDays'] as List? ?? const []).whereType<String>()
-       .map(DateTime.tryParse).whereType<DateTime>().toList());
+       .map(DateTime.tryParse).whereType<DateTime>().toList(),
+     dismissedRecordedWorkoutIds:(json['dismissedRecordedWorkoutIds'] as List? ?? const []).whereType<String>().toList());
 }

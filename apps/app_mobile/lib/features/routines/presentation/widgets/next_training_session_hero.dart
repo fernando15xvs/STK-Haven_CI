@@ -209,6 +209,11 @@ class _NextTrainingSessionHeroState
         : completed ? (session!.routineNameSnapshot.isEmpty
             ? 'Entrenamiento libre' : session.routineNameSnapshot)
         : routine!.name;
+    final attributed=completed&&session!=null&&currentProgram!=null?ProgramRotationCoordinator.reconcile(currentProgram,history):null;
+    final attribution=attributed==null||session==null?null:
+      attributed.completions.any((c)=>c.workoutSessionId==session.id)?'Vinculada al programa':
+      attributed.adaptation?.bindings[session.id]==''?'Entrenamiento independiente':
+      'Sin contabilizar en el programa';
     final title = rest ? (day.restReason == TrainingRestReason.goalReached ? 'SEMANA COMPLETADA' : 'RECUPERACIÓN') : completed ? 'FINALIZADO HOY'
         : running ? (stale ? 'PENDIENTE DE REVISAR' : 'SESIÓN EN CURSO')
         : 'INICIAR SESIÓN';
@@ -297,6 +302,7 @@ class _NextTrainingSessionHeroState
               if (completed && session != null)
                 Text('Completado · ${(session.durationSeconds / 60).round()} min',
                     style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+              if(attribution!=null)Text(attribution,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
             ]);
             return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               leading, const SizedBox(width: AppSpacing.sm),

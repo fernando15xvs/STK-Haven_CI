@@ -341,20 +341,55 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// Reserve a workout identity before starting its draft. Legacy plans keep
   /// their existing inference until an explicit adaptation is requested.
   Future<String?> bindWorkoutStart(String routineId, {String? occurrenceId,
-      bool independent = false}) async {
+      bool independent = false, DateTime? advanceFrom, bool restOriginal = true,
+      String? expectedProgramId, DateTime? expectedDay}) async {
     final active = _repository.getActive();
-    if (active == null) return null;
+    if (active == null) {
+      if(expectedProgramId!=null||occurrenceId!=null)throw StateError('El programa activo cambió.');
+      return null;
+    }
     final id = const Uuid().v4();
     await adaptActive((p, routines, now) {
       if (!independent && TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null) {
         throw StateError('Ya entrenaste hoy. La próxima sesión queda pendiente.');
       }
-      final prepared = ProgramAdaptationPolicy.prepare(p, routines, now);
+      if(expectedProgramId!=null && p.id!=expectedProgramId || expectedDay!=null && ProgramAdaptationPolicy.day(now)!=expectedDay)throw StateError('La planificación cambió.');
+      var prepared = ProgramAdaptationPolicy.prepare(p, routines, now);
+      if(advanceFrom!=null){
+        if(independent||occurrenceId==null)throw StateError('Sesión no válida.');
+        prepared=ProgramAdaptationPolicy.advance(prepared,routines,occurrenceId,now,advanceFrom,restOriginal:restOriginal);
+      }
       return ProgramAdaptationPolicy.bind(prepared, routines, id, routineId, now,
         slotId: occurrenceId, independent: independent);
     });
     return id;
   }
+
+  Future<TrainingProgram> linkRecordedWorkout(String programId,String slotId,String workoutId,
+      {DateTime? restDay,required DateTime expectedWeek}) => adaptActive((p,routines,now){
+    if(p.id!=programId||TrainingProgram.localWeekStart(now)!=expectedWeek)throw StateError('La planificación cambió.');
+    final matches=ref.read(workoutHistoryProvider).where((s)=>s.id==workoutId).toList();
+    if(matches.length!=1)throw StateError('El entrenamiento no está disponible.');
+    return ProgramAdaptationPolicy.linkRecorded(p,routines,slotId,matches.single,now,_repository.getAll(),restDay:restDay);
+  });
+
+  Future<TrainingProgram> dismissRecordedWorkout(String programId,String workoutId,DateTime expectedWeek) =>
+    adaptActive((p,routines,now){
+      if(p.id!=programId||TrainingProgram.localWeekStart(now)!=expectedWeek)throw StateError('La planificación cambió.');
+      final prepared=ProgramAdaptationPolicy.prepare(p,routines,now);
+      final matches=ref.read(workoutHistoryProvider).where((s)=>s.id==workoutId).toList();
+      if(matches.length!=1 || !ProgramAdaptationPolicy.current(prepared).any((row)=>
+        ProgramAdaptationPolicy.canLinkRecorded(prepared,row,matches.single,now,_repository.getAll()))) {
+        throw StateError('El entrenamiento ya no está disponible.');
+      }
+      return ProgramAdaptationPolicy.dismissRecorded(prepared,routines,workoutId,now);
+    });
+
+  Future<TrainingProgram> unlinkRecordedWorkout(String programId,String slotId,DateTime expectedWeek) =>
+    adaptActive((p,routines,now){
+      if(p.id!=programId||TrainingProgram.localWeekStart(now)!=expectedWeek)throw StateError('La planificación cambió.');
+      return ProgramAdaptationPolicy.unlinkRecorded(p,routines,slotId,now);
+    });
 
   Future<void> releaseWorkoutBinding(String workoutId) async {
     for (final program in _repository.getAll()) {

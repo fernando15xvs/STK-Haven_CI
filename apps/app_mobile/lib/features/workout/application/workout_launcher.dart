@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:core/domain/models/training_program.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/recovery/application/adaptive_recovery.dart';
@@ -107,7 +109,32 @@ class WorkoutLauncher {
     final completedToday = TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null;
     final scheduledDate = programSession?.scheduledDate;
     final future = scheduledDate != null && TrainingDayDecision.localDay(scheduledDate).isAfter(TrainingDayDecision.localDay(now));
-    if (!independent && currentProgram != null && (completedToday || (occurrenceId == null && (programSession == null || future)))) {
+    DateTime? advanceFrom;
+    bool restOriginal=true;
+    if(!independent&&!completedToday&&currentProgram!=null&&future&&
+        programSession!=null&&programSession.routine.id==routine.id&&programSession.occurrenceId!=null&&
+        scheduledDate!=null&&TrainingProgram.localWeekStart(scheduledDate)==TrainingProgram.localWeekStart(now)){
+      final choice=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(
+        builder:(ctx,update)=>AlertDialog(scrollable:true,title:const Text('Adelantar sesión'),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(routine.name),Text('Prevista: ${AppDateText.medium(scheduledDate)}'),
+            Text('Nueva fecha: ${AppDateText.medium(now)}'),
+            CheckboxListTile(contentPadding:EdgeInsets.zero,value:restOriginal,
+              title:Text('Mantener ${AppDateText.medium(scheduledDate)} como descanso'),
+              onChanged:(v)=>update(()=>restOriginal=v??true)),
+            const Text('Solo cambia esta semana. El registro contará cuando se complete.'),
+          ]),actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+            TextButton(onPressed:()=>Navigator.pop(ctx,'independent'),child:const Text('Independiente')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,'advance'),child:const Text('Adelantar sesión')),
+          ])));
+      if(choice==null||!context.mounted)return;
+      if(choice=='advance'){
+        advanceFrom=scheduledDate;
+        occurrenceId=programSession.occurrenceId;
+      }else{independent=true;occurrenceId=null;}
+    }
+    if (!independent && advanceFrom==null && currentProgram != null && (completedToday || (occurrenceId == null && (programSession == null || future)))) {
       final proceed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
         title: Text(completedToday ? 'Ya entrenaste hoy' : 'No hay sesión disponible hoy'),
         content: const Text('Puedes realizar un entrenamiento independiente sin avanzar el programa.'),
@@ -228,7 +255,10 @@ class WorkoutLauncher {
     final String? sessionId;
     try {
       sessionId = adapted || independent || occurrenceId != null
-          ? await programNotifier.bindWorkoutStart(routine.id, occurrenceId: occurrenceId, independent: independent)
+          ? await programNotifier.bindWorkoutStart(routine.id, occurrenceId: occurrenceId, independent: independent,
+              advanceFrom:advanceFrom,restOriginal:restOriginal,
+              expectedProgramId:advanceFrom==null?null:currentProgram?.id,
+              expectedDay:advanceFrom==null?null:TrainingDayDecision.localDay(now))
           : null;
     } catch (_) {
       if (context.mounted) {
