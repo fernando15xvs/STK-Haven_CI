@@ -5,46 +5,97 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/home/presentation/widgets/home_sleep_card.dart';
 
 class _SleepStub extends SleepDiaryNotifier {
+  _SleepStub(this.initial);
+  final SleepDiary initial;
+  int writes=0;
   @override
-  SleepDiary build()=>SleepDiary.empty().withGoal(480);
+  SleepDiary build()=>initial;
   @override
   Object? get storageIdentity=>null;
   @override
   Future<void> saveNight(DateTime date,int minutes,{int? quality,Object? expectedStorage})async{
-    state=state.withEntry(date,minutes);
+    writes++;state=state.withEntry(date,minutes);
   }
+  @override
+  Future<void> dismissSetup({Object? expectedStorage})async{state=state.resolveSetup();}
 }
 void main(){
-  testWidgets('quick sleep starts empty, records duration only, and closes safely at large text',(tester)async{
-    tester.view.physicalSize=const Size(320,780);
+  Future<_SleepStub> mount(WidgetTester tester,SleepDiary diary,{double width=390,double scale=1,DateTime? cardDate})async{
+    tester.view.physicalSize=Size(width,780);
     tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final now=DateTime.now();
-    await tester.pumpWidget(ProviderScope(overrides:[sleepDiaryProvider.overrideWith(_SleepStub.new)],
-      child:MaterialApp(home:MediaQuery(data:const MediaQueryData(textScaler:TextScaler.linear(2)),
-        child:Scaffold(body:HomeSleepCard(now:now))))));
-    await tester.tap(find.text('Descanso nocturno'));
+    final stub=_SleepStub(diary);
+    await tester.pumpWidget(ProviderScope(overrides:[sleepDiaryProvider.overrideWith(()=>stub)],
+      child:MaterialApp(builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(scale)),child:child!),
+        home:Scaffold(body:HomeSleepCard(now:cardDate??DateTime.now())))));
+    await tester.tap(find.byKey(const ValueKey('home_sleep_card')));
     await tester.pumpAndSettle();
-    expect(find.text('Sin duración'),findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar registro')).onPressed,isNull);
-    expect(find.text('Calidad percibida'),findsNothing);
-    final hours = find.byType(TextField).first;
-    await tester.ensureVisible(hours);
-    await tester.enterText(hours,'7');
+    return stub;
+  }
+  final save=find.byKey(const ValueKey('sleep_save'));
+  final fixedDate=find.byKey(const ValueKey('sleep_fixed_date'));
+  for(final (width,scale) in [(320.0,2.0),(390.0,1.0)]){
+    testWidgets('quick sleep records only duration, summary and editing at $width / $scale',(tester)async{
+      final stub=await mount(tester,SleepDiary.empty().withGoal(480),width:width,scale:scale);
+      expect(fixedDate,findsOneWidget);
+      expect(find.text('Gestionar sueño'),findsNothing);
+      expect(find.text('Fecha de despertar'),findsNothing);
+      expect(find.text('Calidad percibida'),findsNothing);
+      expect(find.text('Configurar sueño'),findsNothing);
+      expect(tester.widget<IconButton>(find.byTooltip('Restar Horas')).onPressed,isNull);
+      final hours=find.byType(TextField).first;
+      await tester.ensureVisible(hours);
+      await tester.enterText(hours,'25');
+      await tester.pumpAndSettle();
+      expect(find.text('Introduce entre 0 y 24 h; minutos de 0 a 59.'),findsOneWidget);
+      await tester.enterText(hours,'7');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Añadir Horas'));
+      await tester.tap(find.byTooltip('Añadir Horas'));
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sleep_saved_duration')),findsOneWidget);
+      expect(find.text('Registro guardado'),findsOneWidget);
+      expect(find.byType(TextField),findsNothing);
+      expect(stub.writes,1);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('sleep_saved_duration'))).data,'8 h 0 min');
+      await tester.ensureVisible(find.text('Editar duración'));
+      await tester.tap(find.text('Editar duración'));
+      await tester.pumpAndSettle();
+      final saveWidget=tester.widget(save);
+      expect(saveWidget is TextButton?saveWidget.onPressed:(saveWidget as FilledButton).onPressed,isNull);
+      await tester.tap(find.byTooltip('Cerrar sueño'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home_sleep_duration')),findsOneWidget);
+      expect(find.byKey(const ValueKey('sleep_saved_duration')),findsNothing);
+      expect(tester.takeException(),isNull);
+    });
+  }
+  testWidgets('initial suggestion can be dismissed and does not return after reopening',(tester)async{
+    await mount(tester,SleepDiary.empty());
+    expect(find.text('Configurar sueño'),findsOneWidget);
+    await tester.ensureVisible(find.text('Ahora no'));
+    await tester.tap(find.text('Ahora no'));
     await tester.pumpAndSettle();
-    expect(find.text('7 h 0 min'),findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Añadir Horas'));
-    await tester.tap(find.byTooltip('Añadir Horas'));
-    await tester.pumpAndSettle();
-    expect(find.text('8 h 0 min'),findsOneWidget);
+    expect(find.text('Configurar sueño'),findsNothing);
+    await tester.tap(find.byTooltip('Cerrar sueño'));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home_sleep_card')));await tester.pumpAndSettle();
+    expect(find.text('Configurar sueño'),findsNothing);
     expect(tester.takeException(),isNull);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton,'Guardar registro'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('8 h 0 min · Meta'),findsOneWidget);
-    expect(find.text('Sueño y descanso'),findsNothing);
+  });
+  testWidgets('quick open ignores stale Home date and preserves measured zero',(tester)async{
+    final now=DateTime.now();
+    final prior=DateTime(now.year,now.month,now.day-1);
+    await mount(tester,SleepDiary.empty().withEntry(now,0).withGoal(480),cardDate:prior);
+    expect(find.textContaining('Hoy ·'),findsOneWidget);
+    expect(find.byKey(const ValueKey('sleep_saved_duration')),findsOneWidget);
+    expect(find.text('0 h 0 min'),findsOneWidget);
+    expect(find.byType(TextField),findsNothing);
     expect(tester.takeException(),isNull);
   });
 }

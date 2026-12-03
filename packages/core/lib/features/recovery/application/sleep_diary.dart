@@ -9,8 +9,11 @@ class SleepDiary {
   final Map<String,int> entries;
   final int? goalMinutes;
   final Map<String,int> qualities;
-  const SleepDiary._(this.entries,this.goalMinutes,this.qualities);
-  factory SleepDiary.empty() => const SleepDiary._({},null,{});
+  final bool setupResolved;
+  const SleepDiary._(this.entries,this.goalMinutes,this.qualities,this.setupResolved);
+  factory SleepDiary.empty() => const SleepDiary._({},null,{},false);
+  bool get shouldSuggestSetup => !setupResolved && goalMinutes==null;
+  SleepDiary resolveSetup() => setupResolved?this:SleepDiary._(entries,goalMinutes,qualities,true);
 
   int? qualityFor(DateTime date) => qualities[dayKey(date)];
 
@@ -18,8 +21,9 @@ class SleepDiary {
     age >= 15 && age < 18 ? 480 : age >= 18 ? 420 : null;
   SleepDiary withQuality(DateTime date, int quality) {
     if (quality < 1 || quality > 5) throw ArgumentError('Calidad inválida.');
+    if(qualityFor(date)==quality)return this;
     return SleepDiary._(entries, goalMinutes,
-      Map.unmodifiable({...qualities, dayKey(date): quality}));
+      Map.unmodifiable({...qualities, dayKey(date): quality}),setupResolved);
   }
 
   List<int?> window(DateTime today, int days) => List.generate(days, (i) =>
@@ -43,21 +47,24 @@ class SleepDiary {
 
   SleepDiary withEntry(DateTime date,int minutes) {
     if(minutes<0 || minutes>1440) throw ArgumentError('Duración inválida.');
-    return SleepDiary._(Map.unmodifiable({...entries,dayKey(date):minutes}),goalMinutes,qualities);
+    if(minutesFor(date)==minutes)return this;
+    return SleepDiary._(Map.unmodifiable({...entries,dayKey(date):minutes}),goalMinutes,qualities,setupResolved);
   }
 
   SleepDiary withoutEntry(DateTime date) {
+    if(!entries.containsKey(dayKey(date)))return this;
     final next = Map<String,int>.from(entries)..remove(dayKey(date));
     // Deleting duration must not erase an independently recorded rating.
-    return SleepDiary._(Map.unmodifiable(next),goalMinutes,qualities);
+    return SleepDiary._(Map.unmodifiable(next),goalMinutes,qualities,setupResolved);
   }
 
   SleepDiary withGoal(int? minutes) {
     if(minutes!=null && (minutes<=0 || minutes>1440)) throw ArgumentError('Meta inválida.');
-    return SleepDiary._(entries,minutes,qualities);
+    if(minutes==goalMinutes&&setupResolved)return this;
+    return SleepDiary._(entries,minutes,qualities,true);
   }
 
-  Map<String,dynamic> toJson()=>{'entries':entries,'goalMinutes':goalMinutes,'qualities':qualities};
+  Map<String,dynamic> toJson()=>{'entries':entries,'goalMinutes':goalMinutes,'qualities':qualities,'setupResolved':setupResolved};
   factory SleepDiary.fromJson(Object? raw) {
     if(raw is! Map) return SleepDiary.empty();
     final entries=<String,int>{};
@@ -83,8 +90,30 @@ class SleepDiary {
         if (date != null && dayKey(date) == key) qualities[key] = value;
       }
     }
-    return SleepDiary._(Map.unmodifiable(entries),
-      goal is int && goal>0 && goal<=1440?goal:null,Map.unmodifiable(qualities));
+    final validGoal=goal is int && goal>0 && goal<=1440?goal:null;
+    final resolved=validGoal!=null || (raw['setupResolved'] is bool
+      ? raw['setupResolved']==true : entries.isNotEmpty||qualities.isNotEmpty);
+    return SleepDiary._(Map.unmodifiable(entries),validGoal,Map.unmodifiable(qualities),resolved);
+  }
+}
+
+/// Duration draft: absence and an explicit zero are different values.
+abstract final class SleepDurationDraft {
+  static bool isEmpty(String hours,String minutes)=>hours.isEmpty&&minutes.isEmpty;
+  static int? parse(String hours,String minutes,{bool goal=false}) {
+    if(isEmpty(hours,minutes))return null;
+    final h=hours.isEmpty?0:int.tryParse(hours);
+    final m=minutes.isEmpty?0:int.tryParse(minutes);
+    if(h==null||m==null||h<0||h>24||m<0||m>59||h*60+m>1440)return null;
+    final total=h*60+m;
+    return goal&&total==0?null:total;
+  }
+  static int? step(String hours,String minutes,int delta,{bool goal=false}) {
+    final empty=isEmpty(hours,minutes);
+    if(empty&&delta<=0)return null;
+    final current=empty?0:parse(hours,minutes);
+    if(current==null)return null;
+    return (current+delta).clamp(goal?1:0,1440).toInt();
   }
 }
 
@@ -114,8 +143,9 @@ class SleepDiaryNotifier extends Notifier<SleepDiary> {
     final lease=RecoveryStorageLease(repo.box);
     final task=_pending.then((_)async{
       if(!ref.mounted||!lease.matches(_repository.box))throw StateError('La cuenta cambió.');
-      final next=change(repo.read());
-      await repo.save(next);
+      final previous=repo.read();
+      final next=change(previous);
+      if(!identical(previous,next))await repo.save(next);
       if(ref.mounted&&lease.matches(_repository.box))state=next;
     });
     _pending=task.then<void>((_) {},onError:(Object _,StackTrace __){});
@@ -134,5 +164,7 @@ class SleepDiaryNotifier extends Notifier<SleepDiary> {
     _mutate((diary)=>diary.withoutEntry(date),expectedStorage:expectedStorage);
   Future<void> setGoal(int? minutes,{Object? expectedStorage}) =>
     _mutate((diary)=>diary.withGoal(minutes),expectedStorage:expectedStorage);
+  Future<void> dismissSetup({Object? expectedStorage}) =>
+    _mutate((diary)=>diary.resolveSetup(),expectedStorage:expectedStorage);
   void refresh()=>state=_repository.read();
 }
