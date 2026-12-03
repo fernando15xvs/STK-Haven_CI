@@ -1,8 +1,10 @@
 import 'package:core/features/programs/application/program_catalog.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/add_program_routines_page.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'dart:async';
+import 'package:uuid/uuid.dart';
 import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
 import 'package:core/features/programs/application/training_day_decision.dart';
 import 'package:core/features/programs/application/program_plan_insights.dart';
@@ -115,18 +117,23 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     final hasOthers=programs.any((p)=>!p.isTemplate&&p.id!=activeProgram?.id) ||
       (activeProgram!=null&&ProgramCatalog.independentRoutines(routines,programs).isNotEmpty);
     final featuredRoutineId = day.featuredRoutineId;
-    final eligibleRoutines = visibleRoutines
-        .where((routine) => routine.id != featuredRoutineId)
-        .toList(growable: false);
+    final eligibleRoutines = visibleRoutines;
+    final following = activeProgram == null ? null : ProgramWeekPlan.following(
+      program: ProgramRotationCoordinator.reconcile(activeProgram, history),
+      routines: routines, now: now,
+      afterOccurrenceId: day.kind == TrainingDayKind.ready
+          ? (nextProgramSession?.occurrenceId ?? plan?.nextSuggestion?.occurrenceId)
+          : null,
+    );
     List<String> musclesFor(Routine routine) =>
         RoutineMuscleSummary.primaryLabels(routine, exerciseMap);
     // A single pass over history replaces repeated per-card calculations.
     final usageByRoutine = RoutineCardEvidence.fromHistory(
-      history, asOf: now,
+      history, asOf: now, routines: routines,
     );
 
     void createRoutine() {
-      if(activeProgram!=null){TrainingProgramsPage.addRoutines(context,ref,activeProgram);return;}
+      if(activeProgram!=null){AddProgramRoutinesPage.show(context,ref,activeProgram);return;}
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const CreateRoutinePage()),
@@ -158,8 +165,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         historyByRoutine: usageByRoutine,
                         musclesFor: musclesFor,
                         decision: day,
-                        routineMenu: (routine) => _routineMenu(context, ref, routine),
-                        completedRoutineMenu: (routine) => _routineMenu(context, ref, routine, completed: true),
                       ),
                       SizedBox(height: ui.itemGap),
                       _ProgramOrganizerCard(routines: routines,
@@ -172,7 +177,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         final links = [
                           _TrainingQuickLink(
                             key: const ValueKey('train_open_manage'),
-                            label: 'Gestionar programa', icon: Icons.tune_rounded,
+                            label: 'Programas', icon: Icons.layers_outlined,
                             onTap: () => _showTrainingManagement(context),
                           ),
                           _TrainingQuickLink(
@@ -234,11 +239,11 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                     key: ValueKey('train_routine_${routine.id}'),
                     routine: routine,
                     muscleGroups: muscleGroups,
-                    allowStart: !workoutActive,
+                    allowStart: !workoutActive && routine.id != featuredRoutineId,
+                    status: [if (routine.id == featuredRoutineId) 'Hoy', if (routine.id == following?.routineId) (following?.occurrenceId == null ? 'Siguiente (prevista)' : 'Siguiente')].join(' · '),
                     evidence: usageByRoutine[routine.id],
                     onStart: () => _startRoutine(context, ref, routine, day),
-                    onEdit: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => CreateRoutinePage(editingRoutine: routine))),
+                    onEdit: () => _openRoutineEditor(context, ref, routine),
                     menu: _routineMenu(context, ref, routine),
 
                   ),
@@ -278,6 +283,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       child: AppMenuLabel(icon: icon, label: label, destructive: destructive),
     );
 
+    final program = ref.watch(activeTrainingProgramProvider);
+    final linked = program?.routineIds.contains(routine.id) ?? false;
+    final isLinked = ref.watch(trainingProgramListProvider).any(
+      (p) => ProgramRoutineOrderPolicy.referencesRoutine(p, routine.id));
     return AppContextMenu<String>(
       style: IconButton.styleFrom(
         minimumSize: const Size(48, 48),
@@ -289,9 +298,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       onSelected: (action) {
         switch (action) {
           case 'edit':
-            Navigator.push(context, MaterialPageRoute(
-              builder: (_) => CreateRoutinePage(editingRoutine: routine)));
+            _openRoutineEditor(context, ref, routine);
             break;
+          case 'remove': _changeCatalog(context, ref, routine, remove: true); break;
+          case 'position': _changeCatalog(context, ref, routine, remove: false); break;
           case 'notes': _editRoutineNotes(context, ref, routine); break;
           case 'independent': _startRoutine(context, ref, routine, const TrainingDayDecision(TrainingDayKind.completed)); break;
           case 'duplicate': _duplicateRoutine(context, ref, routine); break;
@@ -303,8 +313,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         item('notes', completed ? 'Nota de rutina' : 'Nota', Icons.sticky_note_2_outlined),
         if (completed) item('independent', 'Entrenar independiente', Icons.play_circle_outline),
         item('duplicate', 'Duplicar', Icons.copy_outlined),
+        if (linked) item('position', 'Cambiar posición', Icons.swap_vert),
         const PopupMenuDivider(height: 1),
-        item('delete', 'Eliminar', Icons.delete_outline, destructive: true),
+        if (linked) item('remove', 'Quitar del programa', Icons.link_off),
+        if (!isLinked) item('delete', 'Eliminar', Icons.delete_outline, destructive: true),
       ],
     );
   }
@@ -380,12 +392,108 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     }finally{_routineActionBusy=false;}
   }
 
+  Future<void> _openRoutineEditor(BuildContext context, WidgetRef ref, Routine routine) async {
+    if (ref.read(activeWorkoutProvider).isActive) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Finaliza o descarta el entrenamiento antes de editar rutinas.')));
+      return;
+    }
+    final latest = ref.read(routineListProvider).where((r) => r.id == routine.id).firstOrNull;
+    if (latest == null) return;
+    final linked = ref.read(trainingProgramListProvider).where(
+      (p) => ProgramRoutineOrderPolicy.referencesRoutine(p, routine.id)).toList();
+    if (linked.length > 1) {
+      final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Rutina compartida'),
+        content: Text('Los cambios se aplicarán a: ${linked.map((p) => p.name).join(', ')}. Puedes duplicar la rutina para editarla por separado.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Editar'))]));
+      if (confirmed != true || !context.mounted) return;
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => CreateRoutinePage(editingRoutine: latest)));
+  }
+
+  Future<void> _changeCatalog(BuildContext context, WidgetRef ref, Routine routine,
+      {required bool remove}) async {
+    if (_routineActionBusy) return;
+    final program = ref.read(activeTrainingProgramProvider);
+    if (program == null || !program.routineIds.contains(routine.id)) return;
+    if (ref.read(activeWorkoutProvider).isActive) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Finaliza el entrenamiento antes de cambiar el programa.')));
+      return;
+    }
+    _routineActionBusy = true;
+    try {
+      final ids = List<String>.from(program.routineIds);
+      if (remove) {
+        if (ids.length == 1) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Añade otra rutina antes de retirar la última.')));
+          return;
+        }
+        if (program.fixedWeekdayRoutineIds.containsValue(routine.id) ||
+            program.repeatsWeekly && program.weeklySequence.contains(routine.id)) {
+          final edit = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+            title: const Text('Rutina asignada'),
+            content: const Text('Primero debes reasignar sus días o posiciones semanales para conservar la planificación.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Revisar programa'))]));
+          if (edit == true && context.mounted) await TrainingProgramsPage.addRoutines(context, ref, program);
+          return;
+        }
+        final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          title: Text('Quitar “${routine.name}”'),
+          content: const Text('La rutina y su historial se conservan. Si había sesiones pendientes de esta rutina, se reconstruirán las posiciones futuras del programa.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Quitar'))]));
+        if (confirm != true || !context.mounted) return;
+        ids.remove(routine.id);
+      } else {
+        final index = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
+          title: const Text('Nueva posición'),
+          children: [
+            for (var i = 0; i < ids.length; i++)
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i),
+                child: Text('Posición ${i + 1}${ids[i] == routine.id ? ' (actual)' : ''}')),
+          ]));
+        if (index == null || !context.mounted || index == ids.indexOf(routine.id)) return;
+        ids.remove(routine.id); ids.insert(index, routine.id);
+      }
+      await ref.read(trainingProgramListProvider.notifier).editActiveRoutineCatalog(
+        programId: program.id, expectedIds: program.routineIds, ids: ids);
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(remove ? 'Rutina retirada; su historial se conserva.' : 'Orden actualizado. Las sesiones ya planificadas se conservan.')));
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo modificar el programa. Revisa la planificación.')));
+    } finally { _routineActionBusy = false; }
+  }
+
   Future<void> _duplicateRoutine(BuildContext context,WidgetRef ref,Routine routine) async {
     if(_routineActionBusy)return;
     _routineActionBusy=true;
     try{
-      final copy=await ref.read(routineListProvider.notifier).duplicateRoutine(routine.id);
-      if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Se creó “${copy.name}”.')));
+      final program = ref.read(activeTrainingProgramProvider);
+      var destination = 'independent';
+      if (program != null && program.routineIds.contains(routine.id)) {
+        final choice = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+          title: const Text('Duplicar rutina'),
+          content: const Text('La copia tendrá su propia configuración. El historial original se conserva.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(ctx, 'independent'), child: const Text('Independiente')),
+            FilledButton(onPressed: ref.read(activeWorkoutProvider).isActive ? null : () => Navigator.pop(ctx, 'program'), child: Text('En ${program.name}'))]));
+        if (choice == null || !context.mounted) return;
+        destination = choice;
+      }
+      if (destination == 'program' && program != null) {
+        final latest = ref.read(routineListProvider).where((r) => r.id == routine.id).firstOrNull;
+        if (latest == null) return;
+        final copy = latest.copyWith(id: const Uuid().v4(), name: '${latest.name} (copia)', createdAt: DateTime.now());
+        await ref.read(trainingProgramListProvider.notifier).appendRoutinesToActiveProgram(
+          programId: program.id, existingIds: const [], drafts: [copy]);
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Copia añadida a ${program.name}.')));
+      } else {
+        final copy=await ref.read(routineListProvider.notifier).duplicateRoutine(routine.id);
+        if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Se creó “${copy.name}” como rutina independiente.')));
+      }
     }catch(_){
       if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo duplicar la rutina.')));
     }finally{_routineActionBusy=false;}
@@ -680,7 +788,7 @@ class _TrainingQuickLink extends StatelessWidget {
             const SizedBox(height:4),
             Text(switch(label) {
               'Biblioteca de ejercicios' => 'Biblioteca',
-              'Gestionar programa' => 'Gestión',
+              
               _ => label,
             },
               textAlign:TextAlign.center,style:AppTypography.bodySmall),
@@ -719,10 +827,11 @@ class _ProgramOrganizerCard extends ConsumerWidget {
           Icon(Icons.layers_outlined, color: colors.primary, size: 24),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (plan != null) Text('Programa activo', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
             Text(plan == null ? 'Sin programa activo' : plan.name,
                 style: AppTypography.headlineSmall),
             Text(plan == null ? 'Tus rutinas siguen disponibles.'
-                : '$mode · ${plan.scheduleMode == ProgramScheduleMode.fixed ? '' : plan.repeatsWeekly ? 'Semanal · ' : 'Rotativo · '}${insights!.targetSessionsPerWeek} sesiones/sem',
+                : '${plan.scheduleMode == ProgramScheduleMode.fixed ? 'Horario fijo' : plan.repeatsWeekly ? '$mode semanal' : plan.scheduleMode == ProgramScheduleMode.continuous ? 'Rotación continua' : 'Rotación flexible'} · ${insights!.targetSessionsPerWeek} sesiones/semana',
                 style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ])),
           IconButton(key: const ValueKey('train_open_planning'), tooltip: 'Planificación',
@@ -730,11 +839,13 @@ class _ProgramOrganizerCard extends ConsumerWidget {
         ]),
         if (plan != null && insights != null) ...[
           const SizedBox(height: AppSpacing.sm),
+          Wrap(alignment: WrapAlignment.spaceBetween, spacing: AppSpacing.sm, runSpacing: AppSpacing.xxs, children: [
+            Text(plan.durationWeeks > 0 ? 'Semana ${plan.weekAt(now)} de ${plan.durationWeeks}' : 'Semana ${plan.weekAt(now)}', style: AppTypography.bodySmall),
+            Text('${insights.completedThisWeek} de ${insights.plannedThisWeek} sesiones', style: AppTypography.bodySmall),
+          ]),
+          const SizedBox(height: AppSpacing.xs),
           LinearProgressIndicator(value: insights.weeklyCompletionRatio ?? 0,
               minHeight: 5, borderRadius: BorderRadius.circular(AppRadius.full)),
-          const SizedBox(height: AppSpacing.xs),
-          Text('Semana ${plan.weekAt(now)}/${plan.durationWeeks} · ${insights.completedThisWeek}/${insights.plannedThisWeek} sesiones',
-              style: AppTypography.bodySmall),
         ],
       ]),
     );
@@ -743,12 +854,13 @@ class _ProgramOrganizerCard extends ConsumerWidget {
 
 class _RoutineCard extends StatelessWidget {
   const _RoutineCard({super.key, required this.routine, required this.muscleGroups,
-    required this.evidence, required this.allowStart, required this.onStart,
+    required this.evidence, required this.allowStart, required this.status, required this.onStart,
     required this.onEdit, required this.menu});
   final Routine routine;
   final List<String> muscleGroups;
   final RoutineCardEvidence? evidence;
   final bool allowStart;
+  final String status;
   final VoidCallback onStart;
   final VoidCallback onEdit;
   final Widget menu;
@@ -773,7 +885,12 @@ class _RoutineCard extends StatelessWidget {
         final labels = InkWell(
           onTap: onEdit,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(routine.name, style: AppTypography.headlineSmall),
+            Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xxs,
+              crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(routine.name, style: AppTypography.headlineSmall),
+                if (status.isNotEmpty) Text(status, style: AppTypography.labelMedium.copyWith(
+                  color: status.contains('Siguiente') ? colors.primary : colors.textSecondary)),
+              ]),
             if (muscleGroups.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xxs),
               Text(muscleGroups.join(' · '),
@@ -807,8 +924,6 @@ class _EmptyState extends StatelessWidget {
     final ui=AppUiTokens.of(context);
     final colors=AppColors.of(context);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Entrenar',style:AppTypography.headlineLarge),
-      SizedBox(height:ui.sectionGap),
       Center(child:CircleAvatar(radius:38,backgroundColor:colors.primaryFaded,
         child:Icon(Icons.fitness_center,size:36,color:colors.primary))),
       SizedBox(height:ui.itemGap),

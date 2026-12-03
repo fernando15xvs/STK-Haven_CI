@@ -216,23 +216,7 @@ class _NextTrainingSessionHeroState
       'Sin contabilizar en el programa';
     final title = rest ? (day.restReason == TrainingRestReason.goalReached ? 'SEMANA COMPLETADA' : 'RECUPERACIÓN') : completed ? 'FINALIZADO HOY'
         : running ? (stale ? 'PENDIENTE DE REVISAR' : 'SESIÓN EN CURSO')
-        : 'INICIAR SESIÓN';
-    Routine? managed;
-    for (final item in widget.routines) {
-      if (item.id == day.featuredRoutineId) { managed = item; break; }
-    }
-    final menu = managed == null || rest || running ? null : completed
-        ? (widget.completedRoutineMenu ?? widget.routineMenu)?.call(managed)
-        : widget.routineMenu?.call(managed);
-    final action = day.allowsSuggestedStart
-        ? IconButton(
-            key: const ValueKey('train_start_next_session'),
-            tooltip: 'Iniciar sesión', onPressed: _opening ? null : () => _open(routine),
-            style: IconButton.styleFrom(minimumSize: const Size(48, 48),
-              fixedSize: const Size(48, 48), visualDensity: VisualDensity.standard,
-              tapTargetSize: MaterialTapTargetSize.padded),
-            color: tint, icon: const Icon(Icons.arrow_forward_rounded))
-        : null;
+        : 'SESIÓN DE HOY';
     final items = <Widget>[];
     if (day.allowsSuggestedStart && routine != null) {
       items.add(_metric(context, Icons.format_list_numbered, '${routine.exercises.length} ejercicios'));
@@ -283,9 +267,6 @@ class _NextTrainingSessionHeroState
         padding: ui.compactCardInsets,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           LayoutBuilder(builder: (context, constraints) {
-            final actions = <Widget>[if (menu != null) menu, if (action != null) action];
-            final compactHeader = constraints.maxWidth >= 260 &&
-                MediaQuery.textScalerOf(context).scale(14) <= 21;
             final leading = Container(
               width: 48, height: 48,
               decoration: BoxDecoration(
@@ -306,13 +287,7 @@ class _NextTrainingSessionHeroState
             ]);
             return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               leading, const SizedBox(width: AppSpacing.sm),
-              Expanded(child: compactHeader || actions.isEmpty ? labels : Column(
-                crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  labels,
-                  Align(alignment: Alignment.centerRight,
-                    child: Wrap(children: actions)),
-                ])),
-              if (compactHeader) ...actions,
+              Expanded(child: labels),
             ]);
           }),
           if (stale) ...[
@@ -345,6 +320,16 @@ class _NextTrainingSessionHeroState
               Wrap(spacing: ui.itemGap, runSpacing: AppSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center, children: items),
           ],
+          if (day.allowsSuggestedStart) ...[
+            SizedBox(height: ui.itemGap),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              key: const ValueKey('train_start_next_session'),
+              style: AdaptiveActionRow.filledStyle(context),
+              onPressed: _opening ? null : () => _open(routine),
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Iniciar sesión'),
+            )),
+          ],
           if (recovery != null && recovery.needsReview) ...[
             const SizedBox(height: AppSpacing.sm),
             Divider(color: colors.surfaceBorder),
@@ -356,7 +341,7 @@ class _NextTrainingSessionHeroState
                   Icon(Icons.favorite_border, color: colors.warning),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(recovery.pain ? 'Revisa tus molestias' : 'Revisar exigencia de hoy',
+                    Text(recovery.pain ? 'Revisa tus molestias' : 'Revisa tu recuperación',
                       style: AppTypography.headlineSmall.copyWith(color: colors.warning)),
                     Text(recovery.reasons.first, style: AppTypography.bodySmall),
                   ])),

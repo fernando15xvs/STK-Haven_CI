@@ -246,9 +246,9 @@ class ProgramAdaptationPolicy {
     return !date.isBefore(end) ? date : null;
   }
 
-  static PlanOccurrence? nextOccurrence(TrainingProgram program, Iterable<Routine> routines, DateTime now) {
+  static PlanOccurrence? nextOccurrence(TrainingProgram program, Iterable<Routine> routines, DateTime now, {String? excludingOccurrenceId}) {
     if (program.adaptation!.programPausedAt(now)) return null;
-    final candidates = current(program).where((o) => _pending(o) &&
+    final candidates = current(program).where((o) => _pending(o) && o.id != excludingOccurrenceId &&
       program.routineIds.contains(o.routineId) &&
       !program.adaptation!.routinePausedAt(o.routineId, now) &&
       !program.adaptation!.bindings.containsValue(o.id)).toList();

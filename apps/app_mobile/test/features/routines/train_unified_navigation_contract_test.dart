@@ -21,10 +21,10 @@ void main() {
     expect(routines, contains("'Mis rutinas'"));
     expect(routines, contains("'Rutinas del programa'"));
     expect(routines, contains('ProgramCatalog.visibleRoutines'));
-    expect(routines, contains("Text('Entrenar'"));
+    expect(routines, isNot(contains("Text('Entrenar'")));
     expect(routines, contains('Tu entrenamiento empieza aquí'));
     expect(routines, contains("tooltip: 'Planificación'"));
-    expect(routines, contains("label: 'Gestionar programa'"));
+    expect(routines, contains("label: 'Programas'"));
     expect(routines, contains("label: 'Biblioteca de ejercicios'"));
     expect(routines, contains("title: 'Administrar programas'"));
     expect(routines, contains("title: 'Plantillas'"));
@@ -32,7 +32,7 @@ void main() {
     expect(routines, isNot(contains("title: 'Plantillas de programas'")));
     expect(routines, contains('QuickTrainingPlanSheet.show(context,ref)'));
     expect(routines, contains('WorkoutLauncher.launch(context, ref, routine)'));
-    expect(hero, contains('INICIAR SESIÓN'));
+    expect(hero, contains('SESIÓN DE HOY'));
     expect(hero, contains('activeWorkoutProvider'));
     expect(hero, contains('activeWorkoutProvider.select((state) => state.session)'));
     expect(hero, contains('activeWorkoutLastActivityProvider'));
@@ -57,11 +57,12 @@ void main() {
     expect(shell, contains("label: 'Entrenar'"));
   });
 
-  test('no duplicate Start action for the routine featured in the hero', () {
+  test('full catalog with no duplicate Start action for the routine featured in the hero', () {
     final source = File(
       'lib/features/routines/presentation/pages/routines_page.dart',
     ).readAsStringSync();
     expect(source, contains('final featuredRoutineId = day.featuredRoutineId'));
+    expect(source, contains('final eligibleRoutines = visibleRoutines;'));
     expect(source, contains('routine.id != featuredRoutineId'));
     expect(source, contains('eligibleRoutines.length'));
     expect(source, contains('eligibleRoutines[index - 1]'));
@@ -71,7 +72,7 @@ void main() {
     expect(source, isNot(contains("ValueKey('train_show_all_routines')")));
     expect(source, isNot(contains('includeAdapt')));
     expect(source, isNot(contains("'Adaptar planificación'")));
-    expect(source, contains('allowStart: !workoutActive'));
+    expect(source, contains('allowStart: !workoutActive && routine.id != featuredRoutineId'));
     expect(source, contains('if (allowStart)'));
     expect(source, isNot(contains("Text('Plantillas', style: AppTypography.headlineMedium)")));
   });

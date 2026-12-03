@@ -80,6 +80,41 @@ class ProgramWeekPlan {
           ? null : nextDate));
   }
 
+  /// Read-only lookahead. Exclude the occurrence featured today, not its
+  /// routine ID (the same routine can appear in consecutive slots).
+  static ProgramNextSuggestion? following({required TrainingProgram program,
+      required Iterable<Routine> routines, required DateTime now,
+      String? afterOccurrenceId}) {
+    if (!program.isActive || program.isTemplate ||
+        (program.durationWeeks > 0 && program.weekAt(now) > program.durationWeeks)) return null;
+    final p = ProgramAdaptationPolicy.prepare(program, routines, now);
+    final state = p.adaptation!;
+    if (state.programPausedAt(now)) return null;
+    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
+    final reserved = ProgramAdaptationPolicy.current(p).where((o) =>
+      o.status == PlanOccurrenceStatus.pending && state.bindings.containsValue(o.id)).length;
+    final remaining = target - completed - reserved - (afterOccurrenceId == null ? 0 : 1);
+    if (remaining > 0) {
+      final next = ProgramAdaptationPolicy.nextOccurrence(p, routines, now,
+          excludingOccurrenceId: afterOccurrenceId);
+      if (next != null) {
+        final date = ProgramAdaptationPolicy.scheduledOpportunity(p, routines, next, now);
+        if (date == null || p.durationWeeks <= 0 || p.weekAt(date) <= p.durationWeeks) {
+          return ProgramNextSuggestion(next.routineId, occurrenceId: next.id,
+              date: p.scheduleMode == ProgramScheduleMode.flexible && next.notBefore == null ? null : date);
+        }
+      }
+    }
+    // A forecast is intentionally not a reservable occurrence.
+    final nextWeek = TrainingProgram.shiftCalendarDays(state.week, 7);
+    if (p.durationWeeks > 0 && p.weekAt(nextWeek) > p.durationWeeks) return null;
+    final ids = ProgramAdaptationPolicy.forecastNextWeek(p, routines, now);
+    if (ids.isEmpty || state.routinePausedAt(ids.first, nextWeek) ||
+        !routines.any((r) => r.id == ids.first)) return null;
+    return ProgramNextSuggestion(ids.first);
+  }
+
   static ProgramWeekPlan calculateBase({required TrainingProgram program,
       required Iterable<Routine> routines, required DateTime now}) {
     final start = TrainingProgram.localWeekStart(now);

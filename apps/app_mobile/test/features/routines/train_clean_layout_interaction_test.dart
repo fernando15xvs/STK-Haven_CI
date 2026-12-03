@@ -414,18 +414,40 @@ void main() {
           await _pumpTrain(tester, width: width, scale: scale);
           expect(find.byKey(const ValueKey('train_next_session_hero')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_start_next_session')), findsOneWidget);
-          expect(find.text('Rutina 0'), findsOneWidget);
-          expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
+          final hero = find.byKey(const ValueKey('train_next_session_hero'));
+          expect(find.descendant(of: hero, matching: find.text('Rutina 0')), findsOneWidget);
+          expect(find.descendant(of: hero, matching: find.byTooltip('Opciones de Rutina 0')), findsNothing);
           expect(find.byKey(const ValueKey('train_open_planning')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_manage')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_library')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_tools')), findsOneWidget);
+          await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
+          expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
+          expect(find.byTooltip('Iniciar Rutina 0'), findsNothing);
           expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
         },
       );
     }
   }
+
+  testWidgets('Añadir opens contextual choices and cancellation preserves program', (tester) async {
+    await _pumpTrain(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(RoutinesPage)));
+    final before = container.read(activeTrainingProgramProvider);
+    await tester.ensureVisible(find.text('Añadir'));
+    await tester.tap(find.text('Añadir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Crear nueva rutina'), findsOneWidget);
+    expect(find.text('Añadir rutina existente'), findsOneWidget);
+    expect(find.text('Usar una plantilla'), findsOneWidget);
+    expect(find.text('Editar programa'), findsNothing);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(container.read(activeTrainingProgramProvider), same(before));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('tools opens a compact sheet without starting a workout',(tester) async{
     await _pumpTrain(tester);
@@ -441,17 +463,19 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('ready hero and routine actions share one horizontal row', (tester) async {
+  testWidgets('hero has one large primary action and routine menu stays in list', (tester) async {
     await _pumpTrain(tester);
     final hero = find.byKey(const ValueKey('train_next_session_hero'));
     final menu = find.descendant(of: hero, matching: find.byTooltip('Opciones de Rutina 0'));
     final start = find.byKey(const ValueKey('train_start_next_session'));
-    expect(tester.getCenter(menu).dy, closeTo(tester.getCenter(start).dy, 1));
+    expect(menu, findsNothing);
+    expect(start, findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r1')), 160);
     final card = find.byKey(const ValueKey('train_routine_r1'));
     final cardMenu = find.descendant(of: card, matching: find.byTooltip('Opciones de Rutina 1'));
     final play = find.descendant(of: card, matching: find.byTooltip('Iniciar Rutina 1'));
     expect(tester.getCenter(cardMenu).dy, closeTo(tester.getCenter(play).dy, 1));
-    for (final control in [menu, start, cardMenu, play]) {
+    for (final control in [cardMenu, play]) {
       expect(tester.getSize(control).height, greaterThanOrEqualTo(48));
       expect(tester.getSize(control).width, greaterThanOrEqualTo(48));
     }
@@ -485,16 +509,16 @@ void main() {
     }
   }
 
-  testWidgets('every non-featured routine is reachable without an expansion button',
+  testWidgets('every routine is reachable without an expansion button',
       (tester) async {
     await _pumpTrain(tester);
-    expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
-    for (final id in ['r1', 'r2', 'r3', 'r4']) {
+    for (final id in ['r0', 'r1', 'r2', 'r3', 'r4']) {
       await tester.scrollUntilVisible(
         find.byKey(ValueKey('train_routine_$id')), 160);
       expect(find.byKey(ValueKey('train_routine_$id')), findsOneWidget);
     }
-    expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), -160);
+    expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
     expect(find.byKey(const ValueKey('train_show_all_routines')), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -502,13 +526,14 @@ void main() {
 
   testWidgets('featured routine menu contains only routine actions', (tester) async {
     await _pumpTrain(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
     await tester.tap(find.byTooltip('Opciones de Rutina 0'));
     await tester.pumpAndSettle();
-    for (final label in ['Editar', 'Nota', 'Duplicar', 'Eliminar']) {
+    for (final label in ['Editar', 'Nota', 'Duplicar', 'Quitar del programa', 'Cambiar posición']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Adaptar planificación'), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -546,7 +571,8 @@ void main() {
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
     expect(find.text('Continuar'), findsOneWidget);
     expect(find.text('Iniciar'), findsNothing);
-    expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
+    expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -557,7 +583,8 @@ void main() {
     expect(find.byKey(const ValueKey('train_view_completed')), findsOneWidget);
     expect(find.byKey(const ValueKey('train_edit_session_note')), findsOneWidget);
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
-    expect(find.byKey(const ValueKey('train_routine_r0')), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
+    expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

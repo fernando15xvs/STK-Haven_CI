@@ -73,6 +73,72 @@ class ProgramRoutineOrderPolicy {
     }
   }
 
+  /// Append only: leave allocated occurrences, pauses, bindings and historical
+  /// completions untouched. Weekly/fixed assignments are deliberately not
+  /// replaced by adding a library item.
+  static TrainingProgram appendToCatalog({required TrainingProgram existing,
+      required List<String> additions, required Iterable<Routine> routines,
+      required DateTime now}) {
+    final ids = [...existing.routineIds, ...additions];
+    if (additions.isEmpty || ids.toSet().length != ids.length ||
+        additions.any((id) => !routines.any((r) => r.id == id))) {
+      throw ArgumentError('Rutinas no válidas o duplicadas.');
+    }
+    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(existing, routines);
+    final weekdays = ProgramScheduleProjector.effectiveTrainingWeekdays(existing, routines);
+    final prepared = ProgramAdaptationPolicy.prepare(existing, routines, now);
+    return prepared.copyWith(
+      routineIds: ids,
+      targetSessionsPerWeek: target,
+      trainingWeekdays: weekdays,
+      weeklySequenceRoutineIds: existing.repeatsWeekly ? existing.weeklySequence : existing.weeklySequenceRoutineIds,
+    );
+  }
+
+  /// Catalog reorder/removal: keep all compatible existing occurrences.
+  /// If an explicit weekly/fixed assignment must change, use the full
+  /// scheduling policy with an explicit replacement instead.
+  static TrainingProgram editCatalog({required TrainingProgram existing,
+      required List<String> ids, required Iterable<Routine> routines,
+      required DateTime now}) {
+    if (ids.isEmpty || ids.toSet().length != ids.length ||
+        ids.any((id) => !existing.routineIds.contains(id))) {
+      throw ArgumentError('El programa debe conservar rutinas válidas.');
+    }
+    if (existing.fixedWeekdayRoutineIds.values.any((id) => !ids.contains(id)) ||
+        existing.repeatsWeekly && existing.weeklySequence.any((id) => !ids.contains(id))) {
+      throw StateError('Reasigna las posiciones de esta rutina antes de retirarla.');
+    }
+    final p = ProgramAdaptationPolicy.prepare(existing, routines, now);
+    final state = p.adaptation!;
+    if (state.occurrences.any((o) => !o.archived &&
+        o.status == PlanOccurrenceStatus.pending &&
+        state.bindings.containsValue(o.id) && !ids.contains(o.routineId))) {
+      throw StateError('Hay un entrenamiento vinculado pendiente.');
+    }
+    final oldIds = p.routineIds;
+    final oldCursor = state.nextUnallocatedRotationIndex ?? p.normalizedNextRotationIndex;
+    var nextCursor = 0;
+    for (var i = 0; i < oldIds.length; i++) {
+      final index = ids.indexOf(oldIds[(oldCursor + i) % oldIds.length]);
+      if (index >= 0) { nextCursor = index; break; }
+    }
+    final removedPending = ProgramAdaptationPolicy.current(p).any((o) =>
+      o.status == PlanOccurrenceStatus.pending && !ids.contains(o.routineId));
+    final edited = p.copyWith(
+      routineIds: ids,
+      targetSessionsPerWeek: ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines),
+      trainingWeekdays: ProgramScheduleProjector.effectiveTrainingWeekdays(p, routines),
+      weeklySequenceRoutineIds: p.repeatsWeekly ? p.weeklySequence : p.weeklySequenceRoutineIds,
+      nextRotationIndex: nextIndexAfterEdit(existing: p, updatedRoutineIds: ids),
+      adaptation: state.copyWith(nextUnallocatedRotationIndex: nextCursor),
+    );
+    // Removing an already allocated occurrence requires rebuilding future
+    // slots; this is an explicitly confirmed structural operation.
+    return removedPending ? applyScheduleEdit(existing: p, edited: edited,
+      now: now, routines: routines) : edited;
+  }
+
   /// Apply an edit against reconciled persisted progress, not the stale editor
   /// snapshot. Only future interpretation changes; history is never rewritten.
   static TrainingProgram applyScheduleEdit({

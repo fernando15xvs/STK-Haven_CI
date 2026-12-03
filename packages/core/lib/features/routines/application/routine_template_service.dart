@@ -59,7 +59,7 @@ class RoutineTemplateService {
 
   List<RoutineTemplate> get templates => buildRoutineTemplates();
 
-  Future<Routine> createFromTemplate(RoutineTemplate template) async {
+  Future<Routine> draftFromTemplate(RoutineTemplate template) async {
     await exerciseListNotifier.ensureSeeded();
 
     const uuid = Uuid();
@@ -75,6 +75,11 @@ class RoutineTemplateService {
       exercises: materializePresetExercises(template.exercises),
     );
 
+    return routine;
+  }
+
+  Future<Routine> createFromTemplate(RoutineTemplate template) async {
+    final routine = await draftFromTemplate(template);
     await repository.addRoutine(routine);
     routineListNotifier.refresh();
     return routine;

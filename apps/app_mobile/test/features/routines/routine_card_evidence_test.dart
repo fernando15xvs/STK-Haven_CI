@@ -31,6 +31,14 @@ WorkoutSession sample(
 }
 
 void main() {
+  test('even sample uses midpoint rather than upper median', () {
+    final result = RoutineCardEvidence.fromHistory([
+      sample('a', minutes: 20), sample('b', minutes: 40),
+      sample('c', minutes: 60), sample('d', minutes: 100),
+    ], asOf: DateTime(2026, 11, 13));
+    expect(result['routine-a']!.typicalMinutes, 50);
+  });
+
   final asOf = DateTime(2026, 11, 13, 20);
 
   test('only completed sessions with matching routine ID count', () {

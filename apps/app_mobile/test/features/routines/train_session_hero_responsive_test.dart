@@ -154,12 +154,12 @@ void main() {
         expect(find.byKey(const ValueKey('train_start_next_session')),
             findsOneWidget);
         expect(find.text('Upper B'), findsOneWidget);
-        expect(find.text('Revisar exigencia de hoy'), findsNothing);
+        expect(find.text('Revisa tu recuperación'), findsNothing);
         expect(
           tester.getSize(find.byKey(const ValueKey('train_next_session_hero'))).width,
           closeTo(width, 0.1),
         );
-        expect(find.text('INICIAR SESIÓN'),
+        expect(find.text('SESIÓN DE HOY'),
             findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -196,7 +196,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Revisar exigencia de hoy'), findsOneWidget);
+    expect(find.text('Revisa tu recuperación'), findsOneWidget);
     expect(find.textContaining('Duración de sueño reducida'), findsOneWidget);
     expect(find.byKey(const ValueKey('train_start_next_session')), findsOneWidget);
     expect(tester.takeException(), isNull);

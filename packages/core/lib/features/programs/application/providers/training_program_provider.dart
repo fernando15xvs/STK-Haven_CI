@@ -155,6 +155,59 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     return saved;
   }
 
+  /// Contextual addition: preserve the current ledger and all other plan
+  /// settings. Newly drafted routines are journaled with the link operation.
+  Future<TrainingProgram> appendRoutinesToActiveProgram({
+    required String programId,
+    required Iterable<String> existingIds,
+    Iterable<Routine> drafts = const [],
+  }) async {
+    final newRoutines = drafts.toList(growable: false);
+    final requested = [...existingIds, ...newRoutines.map((r) => r.id)];
+    if (requested.isEmpty || requested.toSet().length != requested.length) {
+      throw ArgumentError('Selecciona rutinas distintas.');
+    }
+    _guardNoDraft();
+    return withDraftRoutines(newRoutines, () async {
+      final saved = await _repository.update(programId, (stored) {
+        _guardNoDraft();
+        if (_repository.getActive()?.id != programId || !stored.isActive || stored.isTemplate) {
+          throw StateError('El programa activo cambió.');
+        }
+        final routines = ref.read(routineListProvider);
+        final available = routines.map((r) => r.id).toSet();
+        if (requested.any((id) => !available.contains(id) || stored.routineIds.contains(id))) {
+          throw StateError('La selección de rutinas cambió.');
+        }
+        final now = DateTime.now();
+        final reconciled = ProgramRotationCoordinator.reconcile(stored, ref.read(workoutHistoryProvider));
+        return ProgramRoutineOrderPolicy.appendToCatalog(
+          existing: reconciled, additions: requested, routines: routines, now: now);
+      });
+      if (saved == null) throw StateError('El programa ya no existe.');
+      refresh();
+      return saved;
+    });
+  }
+
+  Future<void> editActiveRoutineCatalog({required String programId,
+      required List<String> expectedIds, required List<String> ids}) async {
+    _guardNoDraft();
+    final saved = await _repository.update(programId, (stored) {
+      _guardNoDraft();
+      if (_repository.getActive()?.id != programId ||
+          stored.routineIds.length != expectedIds.length ||
+          !stored.routineIds.indexed.every((e) => expectedIds[e.$1] == e.$2)) {
+        throw StateError('El programa cambió. Confirma de nuevo.');
+      }
+      return ProgramRoutineOrderPolicy.editCatalog(
+        existing: ProgramRotationCoordinator.reconcile(stored, ref.read(workoutHistoryProvider)),
+        ids: ids, routines: ref.read(routineListProvider), now: DateTime.now());
+    });
+    if (saved == null) throw StateError('El programa ya no existe.');
+    refresh();
+  }
+
   Future<void> save(TrainingProgram program) async {
     final stored=_repository.getById(program.id);
     if(stored?.isActive==true&&ProgramRoutineOrderPolicy.scheduleChanged(stored!,program))_guardNoDraft();
