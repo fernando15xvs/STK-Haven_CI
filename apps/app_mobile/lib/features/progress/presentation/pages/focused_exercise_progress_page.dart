@@ -18,15 +18,20 @@ class FocusedExerciseProgressPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: Text(
-            'Rendimiento',
-            maxLines: 1,
+          toolbarHeight: 72,
+          title: Tooltip(message:exercise.name,child:Text(
+            exercise.name,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.headlineSmall,
-          ),
+          )),
         ),
         body: ProgressExercisesPanel(
           initialExerciseId: exercise.id,
+          nameInAppBar: true,
+          onOpenSession: (item,id) => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => ExerciseHistoryPage(exercise:item,sessionId:id),
+          )),
           onOpenHistory: (item) => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ExerciseHistoryPage(exercise: item),

@@ -52,6 +52,14 @@ class FitnessFormatter {
     return '${converted.toStringAsFixed(0)} $label';
   }
 
+  /// Recorded load × repetitions, not a physical mass or a target.
+  static String formatRecordedVolume(double valueKg, WeightUnit unit) {
+    final value=WeightConverter.displayWeight(valueKg,unit);
+    final rounded=value.toStringAsFixed(1);
+    final text=rounded.endsWith('.0')?rounded.substring(0,rounded.length-2):rounded.replaceAll('.',',');
+    return '$text ${unit.label}·reps';
+  }
+
   static String formatProgressionTarget(
     double suggestedWeightKg,
     int repsMin,

@@ -13,9 +13,10 @@ import 'package:core/features/workout/application/workout_history_date_policy.da
 /// Complete, read-only history for one exercise. Unlike the five-row
 /// previews, this renders every matching session, including partial sets.
 class ExerciseHistoryPage extends ConsumerWidget {
-  const ExerciseHistoryPage({super.key, required this.exercise});
+  const ExerciseHistoryPage({super.key, required this.exercise,this.sessionId});
 
   final Exercise exercise;
+  final String? sessionId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,7 +24,7 @@ class ExerciseHistoryPage extends ConsumerWidget {
     final sessions = ref
         .watch(workoutHistoryProvider)
         .where(
-          (session) => session.exercises.any(
+          (session) => (sessionId==null||session.id==sessionId)&&session.exercises.any(
             (item) => item.exerciseId == exercise.id,
           ),
         )
@@ -33,7 +34,7 @@ class ExerciseHistoryPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Historial · ${exercise.name}',
+          '${sessionId==null?'Historial':'Sesión'} · ${exercise.name}',
           style: AppTypography.headlineSmall,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

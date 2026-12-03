@@ -27,6 +27,8 @@ class ExerciseSessionPerformance {
   final double? rightEstimated1RM;
   final double? leftVolume;
   final double? rightVolume;
+  final bool hasCompleteVolume;
+  final bool usesLimitingSide;
 
   const ExerciseSessionPerformance({
     required this.sessionId,
@@ -44,7 +46,14 @@ class ExerciseSessionPerformance {
     this.rightEstimated1RM,
     this.leftVolume,
     this.rightVolume,
+    this.hasCompleteVolume = true,
+    this.usesLimitingSide = false,
   });
+
+  bool get hasRecordedPair => bestReps > 0 && bestWeight.isFinite && bestWeight >= 0;
+  double? get recordedWeight => hasRecordedPair ? bestWeight : null;
+  int? get recordedReps => hasRecordedPair ? bestReps : null;
+  double? get recordedVolume => hasCompleteVolume && volume.isFinite && volume >= 0 ? volume : null;
 
   bool get hasUnilateralDetail =>
       leftEstimated1RM != null ||
@@ -64,11 +73,15 @@ class ExerciseSessionComparison {
 
   double get weightDelta => latest.bestWeight - previous.bestWeight;
   int get repsDelta => latest.bestReps - previous.bestReps;
+  bool get hasComparablePair => latest.hasRecordedPair && previous.hasRecordedPair && latest.usesLimitingSide == previous.usesLimitingSide;
+  double? get comparableWeightDelta => hasComparablePair ? weightDelta : null;
+  int? get comparableRepsDelta => hasComparablePair ? repsDelta : null;
+  double? get comparableVolumeDelta => latest.recordedVolume != null && previous.recordedVolume != null && latest.usesLimitingSide == previous.usesLimitingSide ? volumeDelta : null;
   double? get rirDelta => latest.averageRir == null || previous.averageRir == null
       ? null
       : latest.averageRir! - previous.averageRir!;
   double get estimated1RmDelta => latest.estimated1RM - previous.estimated1RM;
-  double? get comparableEstimated1RmDelta => latest.estimated1RM > 0 && previous.estimated1RM > 0 && latest.estimated1RM.isFinite && previous.estimated1RM.isFinite ? estimated1RmDelta : null;
+  double? get comparableEstimated1RmDelta => latest.usesLimitingSide == previous.usesLimitingSide && latest.estimated1RM > 0 && previous.estimated1RM > 0 && latest.estimated1RM.isFinite && previous.estimated1RM.isFinite ? estimated1RmDelta : null;
   double get volumeDelta => latest.volume - previous.volume;
 }
 
@@ -90,6 +103,7 @@ class ExerciseProgressTrend {
   final double bestSetVolume;
   final double lastSessionVolume;
   final DateTime? lastPerformedAt;
+  final bool hasRecordedSetVolume;
 
   const ExerciseProgressTrend({
     required this.current1RM,
@@ -109,7 +123,10 @@ class ExerciseProgressTrend {
     this.bestSetVolume = 0,
     this.lastSessionVolume = 0,
     this.lastPerformedAt,
+    this.hasRecordedSetVolume = false,
   });
+
+  bool get hasRecordedLoad => sessions.any((s)=>s.hasRecordedPair);
 
   /// Peak among all eligible session observations supplied to this trend.
   /// For a lifetime PR, call calculateTrend with an unrestricted start date.
@@ -221,6 +238,7 @@ class ExerciseProgressCalculator {
     var totalVolume = 0.0;
     var maxWeight = 0.0;
     var bestSetVolume = 0.0;
+    var hasRecordedSetVolume = false;
 
     for (final session in history) {
       if (from != null && session.finishedAt.isBefore(from)) continue;
@@ -240,6 +258,8 @@ class ExerciseProgressCalculator {
       var rightRawVolume = 0.0;
       var hasLeftDetail = false;
       var hasRightDetail = false;
+      var hasCompleteVolume = true;
+      var usesLimitingSide = false;
 
       for (final exercise in session.exercises.where(
         (item) => item.exerciseId == exerciseId,
@@ -249,12 +269,17 @@ class ExerciseProgressCalculator {
 
           sessionCompletedSets++;
           completedWorkSets++;
+          final pair = representativePair(set);
+          // Preserve the legacy per-side average convention, but do not
+          // fill missing explicit side evidence with shared legacy fields.
           final rawVolume = set.performedVolume;
-          final setVolume = rawVolume.isFinite && rawVolume >= 0 ? rawVolume : 0.0;
+          final validVolume = pair != null && rawVolume.isFinite && rawVolume >= 0;
+          final setVolume = validVolume ? rawVolume : 0.0;
+          hasCompleteVolume = hasCompleteVolume && validVolume;
+          hasRecordedSetVolume = hasRecordedSetVolume || validVolume;
           sessionVolume += setVolume;
           totalVolume += setVolume;
-
-          final pair = representativePair(set);
+          usesLimitingSide = usesLimitingSide || set.hasDetailedSideData;
           final performanceWeight = pair?.weight ?? 0.0;
           final performanceReps = pair?.reps ?? 0;
           if(performanceReps>maxRepsInSession)maxRepsInSession=performanceReps;
@@ -267,8 +292,11 @@ class ExerciseProgressCalculator {
           }
           if (setVolume > bestSetVolume) bestSetVolume = setVolume;
 
-          final rir = set.performanceRir;
-          if (rir != null) {
+          final rir = set.hasDetailedSideData
+            ? (set.leftCompleted && set.rightCompleted && set.leftRir!=null && set.rightRir!=null
+              ? math.min(set.leftRir!,set.rightRir!) : null)
+            : set.performanceRir;
+          if (rir != null && rir >= 0 && rir <= 10) {
             rirTotal += rir;
             rirCount++;
           }
@@ -328,6 +356,8 @@ class ExerciseProgressCalculator {
           rightEstimated1RM: hasRightDetail ? rightBest1Rm : null,
           leftVolume: hasLeftDetail ? leftRawVolume : null,
           rightVolume: hasRightDetail ? rightRawVolume : null,
+          hasCompleteVolume: hasCompleteVolume,
+          usesLimitingSide: usesLimitingSide,
         ),
       );
     }
@@ -390,6 +420,7 @@ class ExerciseProgressCalculator {
         )
         .toList(growable: false);
     final allWeight = performances
+        .where((item)=>item.hasRecordedPair)
         .map(
           (item) => ExerciseProgressPoint(
             date: item.date,
@@ -398,6 +429,7 @@ class ExerciseProgressCalculator {
         )
         .toList(growable: false);
     final allReps = performances
+        .where((item)=>item.hasRecordedPair)
         .map(
           (item) => ExerciseProgressPoint(
             date: item.date,
@@ -423,7 +455,7 @@ class ExerciseProgressCalculator {
       historyWeight: _downsample(allWeight, maxChartPoints),
       historyReps: _downsample(allReps, maxChartPoints),
       historyRir: _downsample(allRir, maxChartPoints),
-      historyVolume: _downsample(performances.map((s)=>ExerciseProgressPoint(date:s.date,value:s.volume)).toList(),maxChartPoints),
+      historyVolume: _downsample(performances.where((s)=>s.recordedVolume!=null).map((s)=>ExerciseProgressPoint(date:s.date,value:s.recordedVolume!)).toList(),maxChartPoints),
       chartPointLimit: maxChartPoints,
       sessions: List.unmodifiable(performances),
       sessionCount: performances.length,
@@ -433,6 +465,7 @@ class ExerciseProgressCalculator {
       bestSetVolume: bestSetVolume,
       lastSessionVolume: performances.last.volume,
       lastPerformedAt: performances.last.date,
+      hasRecordedSetVolume: hasRecordedSetVolume,
     );
   }
 

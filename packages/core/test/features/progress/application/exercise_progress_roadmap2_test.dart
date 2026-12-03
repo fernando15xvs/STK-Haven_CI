@@ -22,6 +22,45 @@ void main() {
       expect(comparison.volumeDelta, greaterThan(0));
     });
 
+    test('recorded pair and zero deltas are evidence, not missing values', () {
+      final trend=ExerciseProgressCalculator.calculateTrend([
+        _session('a','A',DateTime(2026,1,1),0,8,0),
+        _session('b','B',DateTime(2026,1,2),0,8,0),
+      ],'press');
+      expect(trend.latestSession!.recordedWeight,0);
+      expect(trend.latestSession!.recordedReps,8);
+      expect(trend.latestSession!.averageRir,0);
+      expect(trend.latestComparison!.comparableWeightDelta,0);
+      expect(trend.latestComparison!.comparableRepsDelta,0);
+      expect(trend.latestComparison!.rirDelta,0);
+      expect(trend.latestComparison!.comparableVolumeDelta,0);
+      expect(trend.latestComparison!.comparableEstimated1RmDelta,isNull);
+      expect(trend.historyWeight,hasLength(2));
+    });
+
+    test('incomplete explicit side evidence cannot fabricate load or volume', () {
+      final date=DateTime(2026,1,3);
+      final session=WorkoutSession(id:'missing',routineNameSnapshot:'A',
+        startedAt:date,finishedAt:date.add(const Duration(hours:1)),durationSeconds:3600,
+        exercises:const [WorkoutExercise(exerciseId:'press',exerciseNameSnapshot:'Press',
+          muscleGroupSnapshot:'Pecho',unilateral:true,sets:[
+            WorkoutSet(weight:20,reps:8,completed:true,leftCompleted:true,rightCompleted:true,
+              leftWeight:20,leftReps:8,rightReps:8),
+          ])]);
+      final trend=ExerciseProgressCalculator.calculateTrend([
+        _session('a','A',DateTime(2026,1,1),20,8,0),session,
+      ],'press');
+      expect(trend.latestSession!.recordedWeight,isNull);
+      expect(trend.latestSession!.recordedReps,isNull);
+      expect(trend.latestSession!.recordedVolume,isNull);
+      expect(trend.latestComparison!.comparableWeightDelta,isNull);
+      expect(trend.latestComparison!.comparableVolumeDelta,isNull);
+      expect(trend.historyWeight,hasLength(1));
+      expect(trend.historyVolume,hasLength(1));
+      expect(trend.latestSession!.leftVolume,160);
+      expect(trend.latestSession!.rightVolume,isNull);
+    });
+
     test('plateau is informational after three tightly clustered e1RM sessions', () {
       final history = [
         _session('a', 'A', DateTime(2026, 2, 1), 50, 10, 2),

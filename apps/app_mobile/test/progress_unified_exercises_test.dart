@@ -1,4 +1,5 @@
 import 'package:core/domain/models/exercise.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/focused_exercise_progress_page.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
@@ -9,6 +10,7 @@ import 'package:core/features/workout/application/workout_history_provider.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 class _Exercises extends ExerciseListNotifier {
   @override
@@ -183,7 +185,36 @@ class _Settings extends SettingsNotifier {
   SettingsState build() => const SettingsState();
 }
 
+Future<void> _selectRecordedSession(WidgetTester tester,String id,{String? query}) async {
+  final selector=find.byKey(const ValueKey('progress_exercise_session_selector'));
+  await tester.ensureVisible(selector);
+  await tester.pumpAndSettle();
+  expect(selector.hitTestable(),findsOneWidget);
+  await tester.tap(selector.hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.text('Seleccionar sesión'),findsOneWidget);
+  if(query!=null){
+    await tester.enterText(find.byType(TextField),query);
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+  }
+  final row=find.byKey(ValueKey('history_pick_$id'));
+  final list=find.byKey(const ValueKey('app_history_picker_list'));
+  if(row.evaluate().isEmpty){
+    await tester.scrollUntilVisible(row,120,scrollable:find.descendant(of:list,matching:find.byType(Scrollable)));
+  }
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  expect(row.hitTestable(),findsOneWidget);
+  await tester.tap(row.hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.text('Seleccionar sesión'),findsNothing);
+  expect(find.byKey(ValueKey('progress_selected_$id')),findsOneWidget);
+}
+
 void main() {
+  setUpAll(()=>initializeDateFormatting('es'));
   testWidgets('compact filters merge canonical aliases without rewriting exercises',(tester) async {
     await tester.pumpWidget(ProviderScope(overrides:[
       exerciseListProvider.overrideWith(_Aliases.new),
@@ -239,7 +270,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Curl de bíceps'), findsOneWidget);
       expect(find.text('Extensiones'), findsNothing);
-      expect(find.textContaining('Último e1RM:'), findsOneWidget);
+      expect(find.textContaining('Última sesión:'), findsOneWidget);
       expect(find.text('Sin comparación'), findsOneWidget);
       expect(find.textContaining('· Brazos'), findsOneWidget);
       await tester.tap(find.text('Curl de bíceps'));
@@ -266,7 +297,7 @@ void main() {
     },
   );
 
-  testWidgets('expanded card separates last e1RM from lifetime best',
+  testWidgets('focused card separates recorded last load from lifetime estimate',
       (tester) async {
     tester.view.physicalSize = const Size(320, 850);
     tester.view.devicePixelRatio = 1;
@@ -288,11 +319,14 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Último e1RM'), findsNothing);
-    expect(find.text('Mejor e1RM histórico'), findsOneWidget);
-    expect(find.textContaining('Último e1RM:'), findsOneWidget);
-    expect(find.textContaining('Vs. anterior:'), findsOneWidget);
-    expect(find.text('Sin comparación'), findsNothing);
+    expect(find.text('20 kg × 8 reps'),findsOneWidget);
+    expect(find.text('Último e1RM'),findsNothing);
+    expect(find.textContaining('Carga vs. anterior:'),findsOneWidget);
+    final record=find.text('Mejor e1RM histórico');
+    await tester.ensureVisible(record);
+    await tester.pumpAndSettle();
+    expect(record.hitTestable(),findsOneWidget);
+    expect(find.text('Sin comparación'), findsOneWidget); // RIR was not recorded.
     expect(tester.takeException(), isNull);
   });
 
@@ -316,7 +350,8 @@ void main() {
     expect(find.text('Mejor e1RM histórico'), findsOneWidget);
     // Main Ejercicios now uses all genuine sessions. The previous session
     // remains eligible for a real comparison, even when Resumen uses 1M.
-    expect(find.text('Sin comparación'), findsNothing);
+    expect(find.textContaining('Carga vs. anterior:'),findsOneWidget);
+    expect(find.text('Sin comparación'),findsOneWidget); // RIR is absent.
     expect(tester.takeException(), isNull);
   });
 
@@ -347,7 +382,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('variante personalizada'), findsOneWidget);
       expect(find.textContaining('· Brazos'), findsOneWidget);
-      expect(find.textContaining('Último e1RM:'), findsOneWidget);
+      expect(find.textContaining('Última sesión:'), findsOneWidget);
       expect(find.text('Sin comparación'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -370,7 +405,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Curl de bíceps'));
     await tester.pumpAndSettle();
-    expect(find.text('SESIONES RECIENTES'), findsOneWidget);
+    final recent=find.text('SESIONES RECIENTES');
+    await tester.ensureVisible(recent);
+    await tester.pumpAndSettle();
+    expect(recent.hitTestable(),findsOneWidget);
     expect(find.text('Técnica y ficha del ejercicio'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -423,7 +461,9 @@ void main() {
     final trendFinder =
         find.byKey(const ValueKey('progress_exercise_trend_selector'));
     await tester.ensureVisible(trendFinder.first);
+    await tester.pumpAndSettle();
     expect(trendFinder, findsOneWidget);
+    expect(tester.widget<DropdownButton<ExerciseTrendMetric>>(trendFinder).value,ExerciseTrendMetric.weight);
     expect(
       find.byKey(const ValueKey('progress_exercise_trend_plot')),
       findsOneWidget,
@@ -474,6 +514,35 @@ void main() {
     expect(openedHistory?.id, 'curl');
     expect(tester.takeException(), isNull);
   });
+  testWidgets('focused title, scrollable period and selected series route',(tester)async{
+    tester.view.physicalSize=const Size(390,844);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_Exercises.new),
+      workoutHistoryProvider.overrideWith(_ThreeDates.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:MaterialApp(home:FocusedExerciseProgressPage(
+      exercise:Exercise(id:'curl',name:'Curl de bíceps',muscleGroup:'Bíceps')))));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar,'Curl de bíceps'),findsOneWidget);
+    expect(find.text('Rendimiento'),findsNothing);
+    final period=find.byKey(const ValueKey('progress_exercise_period'));
+    expect(find.descendant(of:find.byKey(const ValueKey('focused_exercise_scroll')),matching:period),findsOneWidget);
+    expect(tester.widget<DropdownButton<ProgressPeriod>>(period).value,ProgressPeriod.all);
+    await _selectRecordedSession(tester,'session-middle',query:'Brazos B');
+    final action=find.text('Ver series registradas');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(action.hitTestable(),findsOneWidget);
+    await tester.tap(action.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exercise_history_session-middle')),findsOneWidget);
+    expect(find.byKey(const ValueKey('exercise_history_session-last')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('compact search stays visible, finds names without accents and keeps history',
       (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -522,7 +591,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Curl de bíceps'), findsOneWidget);
     expect(find.text('Carga máxima'), findsNothing);
-    expect(find.text('TENDENCIAS'), findsNothing);
+    expect(find.text('Evolución'), findsNothing);
+    expect(find.text('70 kg × 8 reps'),findsOneWidget);
+    expect(find.text('Última sesión · Carga máxima'),findsOneWidget);
+    expect(find.textContaining('e1RM'),findsNothing);
     expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),
         findsNothing);
     expect(find.byKey(const ValueKey('progress_exercises_sort')),
@@ -592,11 +664,7 @@ void main() {
     await tester.ensureVisible(scroller);
     final controller=tester.widget<SingleChildScrollView>(scroller).controller!;
     expect(controller.position.maxScrollExtent,greaterThan(0));
-    final session=find.byKey(const ValueKey('progress_exercise_session_selector'));
-    await tester.ensureVisible(session);
-    tester.widget<DropdownButton<String>>(session).onChanged!('long-0');
-    await tester.pumpAndSettle();
-    expect(tester.widget<DropdownButton<String>>(session).value,'long-0');
+    await _selectRecordedSession(tester,'long-0');
     // Scroll the enclosing vertical list, then finish the layout before
     // dispatching the actual tap. The session selector can move this button
     // above the viewport when the chart is expanded.
@@ -610,7 +678,7 @@ void main() {
     await tester.tap(zoom);
     await tester.pumpAndSettle();
     expect(scroller,findsNothing);
-    expect(tester.widget<DropdownButton<String>>(session).value,'long-0');
+    expect(find.byKey(const ValueKey('progress_selected_long-0')),findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -644,9 +712,9 @@ void main() {
         final dateSelector = find.byKey(
             const ValueKey('progress_exercise_session_selector'));
         await tester.ensureVisible(dateSelector);
+        await tester.pumpAndSettle();
         expect(dateSelector, findsOneWidget);
-        expect(tester.widget<DropdownButton<String>>(dateSelector).value,
-            'session-last');
+        expect(find.byKey(const ValueKey('progress_selected_session-last')),findsOneWidget);
 
         Finder tile(String name) => find.byKey(ValueKey(name));
         expect(find.descendant(
@@ -659,9 +727,7 @@ void main() {
             of: tile('progress_session_rir'),
             matching: find.text('2,0')), findsOneWidget);
 
-        tester.widget<DropdownButton<String>>(dateSelector)
-            .onChanged!('session-middle');
-        await tester.pumpAndSettle();
+        await _selectRecordedSession(tester,'session-middle',query:'Brazos B');
         expect(find.descendant(
             of: tile('progress_session_weight'),
             matching: find.text('60 kg')), findsOneWidget);
@@ -682,8 +748,7 @@ void main() {
         final rect = tester.getRect(plot);
         await tester.tapAt(Offset(rect.left + 16, rect.center.dy));
         await tester.pumpAndSettle();
-        expect(tester.widget<DropdownButton<String>>(dateSelector).value,
-            'session-first');
+        expect(find.byKey(const ValueKey('progress_selected_session-first')),findsOneWidget);
         expect(find.descendant(
             of: tile('progress_session_weight'),
             matching: find.text('35 kg')), findsOneWidget);

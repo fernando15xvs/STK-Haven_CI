@@ -1,3 +1,6 @@
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:gym_tracker/core/theme/components/app_history_picker.dart';
+import 'package:gym_tracker/features/progress/presentation/widgets/exercise_record_summary.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
@@ -58,6 +61,8 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
     this.initialExerciseId,
     this.useSharedPeriod = false,
     this.onOpenTraining,
+    this.nameInAppBar=false,
+    this.onOpenSession,
   });
 
   final ValueChanged<Exercise>? onOpenExercise;
@@ -73,6 +78,8 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
   /// their own "Todo" option for lifetime exercise exploration.
   final bool useSharedPeriod;
   final VoidCallback? onOpenTraining;
+  final bool nameInAppBar;
+  final void Function(Exercise,String)? onOpenSession;
 
   @override
   ConsumerState<ProgressExercisesPanel> createState() =>
@@ -206,10 +213,36 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     if(entries.isEmpty&&widget.useSharedPeriod&&widget.initialExerciseId==null){
       return ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
         AppEmptyState(key:const ValueKey('progress_exercises_empty'),icon:Icons.fitness_center,
-          title:'Supera tus propios registros',description:'Tus ejercicios aparecerán aquí cuando registres tus primeras series efectivas.',
+          title:'Tus ejercicios registrados',description:'Tus ejercicios aparecerán aquí cuando registres tus primeras series efectivas.',
           actionLabel:'Ir a Entrenar',onAction:widget.onOpenTraining,
           features:const ['Evolución de fuerza','Récords personales','Historial de sesiones']),
       ]);
+    }
+    if(widget.initialExerciseId!=null){
+      final ui=AppUiTokens.of(context);
+      final entry=entries.isEmpty?null:entries.first;
+      final lifetime=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
+        widget.initialExerciseId!,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
+      final historicalExercise=exercises.where((e)=>e.id==widget.initialExerciseId).firstOrNull;
+      return ListView(
+        key:const ValueKey('focused_exercise_scroll'),
+        padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap)),
+        children:[
+          Text('Evolución y sesiones',style:AppTypography.headlineMedium),
+          SizedBox(height:ui.itemGap),
+          if(entry==null)...[
+            _periodField(_period,(v)=>setState(()=>_period=v)),
+            const Padding(padding:EdgeInsets.symmetric(vertical:24),child:Text('No hay series efectivas en este período.')),
+            if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(
+              onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial completo')),
+          ]else _ExerciseInsightCard(
+            entry:entry,unit:settings.weightUnit,historicalPeak:lifetime.bestRecorded1RM,
+            historicalPeakAt:lifetime.bestRecorded1RMAt,lifetime:lifetime,
+            permanentlyExpanded:true,nameInAppBar:widget.nameInAppBar,
+            period:_period,onPeriodChanged:(v)=>setState(()=>_period=v),
+            onOpenHistory:widget.onOpenHistory,onOpenExercise:widget.onOpenExercise,
+            onOpenSession:widget.onOpenSession==null?null:(id)=>widget.onOpenSession!(entry.exercise,id)),
+        ]);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -218,6 +251,9 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
           Padding(
             padding:AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.xs),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('Tus ejercicios',style:AppTypography.headlineMedium),
+              Text('${entries.length} ejercicios con historial',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary)),
+              SizedBox(height:AppUiTokens.of(context).itemGap),
               Row(children:[
                 Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
                   controller:_compactSearchController,focusNode:_searchFocus,showClear:false,
@@ -228,7 +264,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
               ]),
               KeyboardFieldNavigation(fields:[_searchFocus]),
               if(_order==ExerciseProgressOrder.recent&&selectedMuscle==null)
-                Text('Recientes · Todos los músculos · ${matching.length}',style:AppTypography.bodySmall)
+                Text('Recientes · Todos los músculos · ${matching.length}',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary))
               else ...[
                 AppFilterSummaryBar(labels:[if(_order!=ExerciseProgressOrder.recent)_order.label,if(selectedMuscle!=null)selectedMuscle],
                   onRemove:(i)=>setState((){if(i==0&&_order!=ExerciseProgressOrder.recent){_order=ExerciseProgressOrder.recent;}else{_muscle=null;}})),
@@ -264,34 +300,6 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                       ? Icons.filter_alt_off_outlined
                       : Icons.tune_rounded),
                   label: Text(_filtersExpanded ? 'Ocultar' : 'Filtros'),
-                ),
-              ],
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Evolución y sesiones',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                DropdownButton<ProgressPeriod>(
-                  value: _period,
-                  isDense: true,
-                  items: [
-                    for (final period in ProgressPeriod.values)
-                      DropdownMenuItem(
-                        value: period,
-                        child: Text(period.label),
-                      ),
-                  ],
-                  onChanged: (period) {
-                    if (period != null) setState(() => _period = period);
-                  },
                 ),
               ],
             ),
@@ -339,6 +347,12 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                       itemCount: matching.length,
                       itemBuilder: (context, index) {
                         final entry = matching[index];
+                        if(widget.useSharedPeriod&&widget.onOpenPerformance!=null){
+                          return Padding(padding:EdgeInsets.only(bottom:AppUiTokens.of(context).itemGap),child:ExerciseRecordSummary(
+                            key:ValueKey('progress_exercise_${entry.exercise.id}'),name:entry.exercise.name,
+                            muscle:groupFor(entry.exercise),session:entry.trend.latestSession!,unit:settings.weightUnit,
+                            onTap:()=>widget.onOpenPerformance!(entry.exercise)));
+                        }
                         // Query lifetime evidence only for visible cards.
                         // The analytics index caches this across list rebuilds.
                         // A filter-period peak is NOT an all-time PR.
@@ -363,12 +377,6 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                             lifetime: lifetime,
                             onOpenExercise: widget.onOpenExercise,
                             onOpenHistory: widget.onOpenHistory,
-                            onOpenPerformance: widget.onOpenPerformance,
-                            compact: widget.useSharedPeriod &&
-                                widget.initialExerciseId == null &&
-                                widget.onOpenPerformance != null,
-                            initiallyExpanded: widget.initialExerciseId != null,
-                            permanentlyExpanded: widget.initialExerciseId != null,
                           ),
                         );
                       },
@@ -385,6 +393,11 @@ class _ProgressEntry {
   final ExerciseProgressTrend trend;
 }
 
+Widget _periodField(ProgressPeriod period,ValueChanged<ProgressPeriod> onChanged)=>AppFilterField<ProgressPeriod>(
+  compact:true,controlKey:const ValueKey('progress_exercise_period'),label:'Período',value:period,
+  options:[for(final option in ProgressPeriod.values)DropdownMenuItem(value:option,child:Text(option.label))],
+  onChanged:(v){if(v!=null)onChanged(v);});
+
 class _ExerciseInsightCard extends StatelessWidget {
   const _ExerciseInsightCard({
     required this.entry,
@@ -394,10 +407,9 @@ class _ExerciseInsightCard extends StatelessWidget {
     required this.lifetime,
     this.onOpenExercise,
     this.onOpenHistory,
-    this.onOpenPerformance,
-    this.compact = false,
-    this.initiallyExpanded = false,
     this.permanentlyExpanded = false,
+    this.nameInAppBar=false,
+    this.period,this.onPeriodChanged,this.onOpenSession,
   });
 
   final _ProgressEntry entry;
@@ -407,10 +419,10 @@ class _ExerciseInsightCard extends StatelessWidget {
   final ExerciseProgressTrend lifetime;
   final ValueChanged<Exercise>? onOpenExercise;
   final ValueChanged<Exercise>? onOpenHistory;
-  final ValueChanged<Exercise>? onOpenPerformance;
-  final bool compact;
-  final bool initiallyExpanded;
-  final bool permanentlyExpanded;
+  final bool permanentlyExpanded,nameInAppBar;
+  final ProgressPeriod? period;
+  final ValueChanged<ProgressPeriod>? onPeriodChanged;
+  final ValueChanged<String>? onOpenSession;
 
   int get _maxReps {
     var best = 0;
@@ -426,39 +438,7 @@ class _ExerciseInsightCard extends StatelessWidget {
     final latest = trend.latestSession!;
     final comparison = trend.latestComparison;
     // Do not claim an e1RM trend when either observation has no estimate.
-    final estimatedDelta = comparison != null &&
-            comparison.latest.estimated1RM > 0 &&
-            comparison.previous.estimated1RM > 0
-        ? comparison.estimated1RmDelta
-        : null;
-
-    // The main Progreso list is a directory, not a second performance page.
-    // Keep full charts, dates, records and history in the focused route.
-    if (compact) {
-      return PremiumCard(
-        padding: EdgeInsets.zero,
-        child: ListTile(
-          key: ValueKey('progress_exercise_${entry.exercise.id}'),
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: AppUiTokens.of(context).cardPadding, vertical: 2),
-          minVerticalPadding: 4,
-          onTap: onOpenPerformance == null
-              ? null
-              : () => onOpenPerformance!(entry.exercise),
-          leading: Icon(Icons.insights_outlined, color: AppColors.of(context).primary),
-          title: Text(
-            entry.exercise.name,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          subtitle: Text(
-            '${_date(latest.date)} · ${entry.exercise.muscleGroup}\n'
-            '${trend.current1RM > 0 ? 'e1RM ${ProgressChartStyle.measurement(WeightConverter.displayWeight(trend.current1RM,unit),unit)}' : 'Sin e1RM'}',
-            maxLines: 3,
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded),
-        ),
-      );
-    }
+    final recordedDelta = comparison?.comparableWeightDelta;
 
     final unilateral = UnilateralProgressCalculator.fromTrend(trend);
     final records = UnilateralProgressCalculator.fromTrend(lifetime);
@@ -478,84 +458,47 @@ class _ExerciseInsightCard extends StatelessWidget {
               ),
             ),
 
-          // The chart is the primary task of this screen: show it BEFORE
-          // secondary PR/compare tiles so it can be reached immediately.
-          const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'TENDENCIAS',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-          ),
-          const SizedBox(height: 7),
-          _SelectableExerciseTrend(trend: trend, unit: unit),
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          PremiumCard(child:_SelectableExerciseTrend(trend: trend, unit: unit,
+            exerciseName:entry.exercise.name,period:period,onPeriodChanged:onPeriodChanged,onOpenSession:onOpenSession)),
 
-          const SizedBox(height:16),
+          SizedBox(height:AppUiTokens.of(context).sectionGap),
           Text('Máximos y registros',style:AppTypography.headlineSmall),
-          Text('Máximos del período, salvo récord histórico.',style:AppTypography.bodySmall),
-          const SizedBox(height:8),
-          _MetricGrid(children: [
-              if (historicalPeak > 0)
-                Tooltip(
-                  message: historicalPeakAt == null
-                      ? 'Máximo registrado de este ejercicio'
-                      : 'Mejor registro: ${_date(historicalPeakAt!)}',
-                  child: _Metric(
-                    label: 'Mejor e1RM histórico',
-                    value: FitnessFormatter.formatWeight(historicalPeak, unit),
-                  ),
-                ),
-              _Metric(
-                label: 'Carga máxima',
-                value: FitnessFormatter.formatWeight(trend.maxWeight, unit),
-              ),
-              _Metric(label: 'Reps máximas', value: '$_maxReps reps'),
-              _Metric(
-                label: 'Volumen máx. por serie',
-                value: FitnessFormatter.formatVolume(trend.bestSetVolume, unit),
-              ),
-              _Metric(label: 'Sesiones', value: '${trend.sessionCount}'),
-            ]),
-          if (comparison != null) ...[
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'ÚLTIMA VS ANTERIOR',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                _Delta(
-                  label: 'Peso',
-                  value: _weightDelta(comparison.weightDelta, unit),
-                ),
-                _Delta(
-                  label: 'Reps',
-                  value: _signed(comparison.repsDelta.toDouble(), 0),
-                ),
-                if (comparison.rirDelta != null)
-                  _Delta(
-                    label: 'RIR',
-                    value: _signed(comparison.rirDelta!, 1),
-                  ),
-                _Delta(
-                  label: 'Volumen',
-                  value: '${comparison.volumeDelta>0?'+':''}${FitnessFormatter.formatVolume(comparison.volumeDelta,unit)}',
-                ),
-              ],
-            ),
+          if(historicalPeak>0)...[
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text('Récord histórico',style:AppTypography.labelMedium),
+              Text('Mejor e1RM histórico',style:AppTypography.bodySmall),
+              Text(FitnessFormatter.formatWeight(historicalPeak,unit).replaceAll('.',','),style:AppTypography.headlineMedium),
+              Text(historicalPeakAt==null?'Estimación de todo el historial':'Estimación · ${_date(historicalPeakAt!)}',style:AppTypography.bodySmall),
+            ])),
           ],
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('Máximos del período',style:AppTypography.headlineSmall),
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            _MetricGrid(children:[
+              _Metric(label:'Carga máxima',value:trend.hasRecordedLoad?FitnessFormatter.formatWeight(trend.maxWeight,unit).replaceAll('.',','):'Sin datos'),
+              _Metric(label:'Reps máximas',value:_maxReps>0?'$_maxReps reps':'Sin datos'),
+              _Metric(label:'Volumen máx. por serie',value:trend.hasRecordedSetVolume?FitnessFormatter.formatRecordedVolume(trend.bestSetVolume,unit):'Sin datos'),
+              _Metric(label:'Sesiones',value:'${trend.sessionCount}'),
+            ]),
+          ])),
+          SizedBox(height:AppUiTokens.of(context).sectionGap),
+          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('Última vs. anterior',style:AppTypography.headlineSmall),
+            if(comparison==null)const Text('Sin sesión anterior comparable.')
+            else ...[
+              Text('${AppDateText.short(comparison.latest.date)} frente al ${AppDateText.short(comparison.previous.date)}',style:AppTypography.bodySmall),
+              SizedBox(height:AppUiTokens.of(context).itemGap),
+              _Delta(label:'Carga',value:_weightDelta(comparison.comparableWeightDelta,unit)),
+              _Delta(label:'Reps con carga máxima',value:_signed(comparison.comparableRepsDelta?.toDouble(),0)),
+              _Delta(label:'RIR medio',value:_signed(comparison.rirDelta,1)),
+              _Delta(label:'e1RM estimado',value:_weightDelta(comparison.comparableEstimated1RmDelta,unit)),
+              _Delta(label:'Volumen',value:_volumeDelta(comparison.comparableVolumeDelta,unit)),
+              Text('Las variaciones describen los registros, no una recomendación de carga.',style:AppTypography.bodySmall),
+            ],
+          ])),
           if (unilateral.hasComparison || records.hasHistoricalRecords) ...[
             SizedBox(height:AppUiTokens.of(context).sectionGap),
             Text('Rendimiento por lado',style:AppTypography.headlineSmall),
@@ -600,10 +543,10 @@ class _ExerciseInsightCard extends StatelessWidget {
                         : session.routineName,
                   ),
                   subtitle: Text(
-                    '${_date(session.date)} · ${FitnessFormatter.formatWeight(session.bestWeight, unit)} × ${session.bestReps}${session.averageRir == null ? '' : ' · RIR ${session.averageRir!.toStringAsFixed(1)}'}',
+                    '${_date(session.date)} · ${recordedExercisePair(session,unit)}${session.averageRir == null ? '' : ' · RIR ${session.averageRir!.toStringAsFixed(1)}'}',
                   ),
                   trailing: Text(
-                    FitnessFormatter.formatWeight(session.estimated1RM, unit),
+                    session.estimated1RM>0?FitnessFormatter.formatWeight(session.estimated1RM,unit).replaceAll('.',','):'Sin estimación',
                   ),
                 ),
               ),
@@ -622,52 +565,18 @@ class _ExerciseInsightCard extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ListTile(
-                  key: ValueKey('progress_exercise_${entry.exercise.id}'),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 4),
-        title: Text(
-          entry.exercise.name,
-          style: AppTypography.headlineMedium,
-        ),
-        // A closed card must answer when the exercise was trained and
-        // whether the latest measured strength changed, at large text sizes.
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-
-
-            Text(
-              '${_date(latest.date)} · ${latest.routineName.isEmpty ? 'Entrenamiento libre' : latest.routineName}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              trend.current1RM > 0
-                  ? 'Último e1RM: ${FitnessFormatter.formatWeight(trend.current1RM, unit)}'
-                  : 'Última sesión sin e1RM',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              estimatedDelta == null
-                  ? 'Sin comparación'
-                  : 'Vs. anterior: ${_weightDelta(estimatedDelta, unit)}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-        trailing: trend.hasPlateauSignal
-            ? const Tooltip(
-                message: 'Tres observaciones recientes dentro de un rango estrecho',
-                child: Icon(Icons.horizontal_rule_rounded),
-              )
-            : null,
-                ),
+                PremiumCard(key:ValueKey('progress_exercise_${entry.exercise.id}'),child:Column(
+                  crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    if(!nameInAppBar)Text(entry.exercise.name,style:AppTypography.headlineMedium),
+                    Text('${entry.exercise.muscleGroup} · ${lifetime.sessionCount} sesiones registradas',style:AppTypography.bodySmall),
+                    SizedBox(height:AppUiTokens.of(context).itemGap),
+                    Text(latest.usesLimitingSide?'Última sesión · Referencia por lado':'Última sesión del período · Carga registrada',style:AppTypography.bodySmall),
+                    Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium),
+                    Text('${AppDateText.short(latest.date)} · ${latest.routineName.isEmpty?'Entrenamiento libre':latest.routineName}',style:AppTypography.bodySmall),
+                    Text(comparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(comparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
+                  ])),
                 Padding(
-                  padding: AppUiTokens.of(context).pageInsets(top:0,bottom:AppUiTokens.of(context).cardPadding).copyWith(left:AppUiTokens.of(context).cardPadding,right:AppUiTokens.of(context).cardPadding),
+                  padding: EdgeInsets.only(top:AppUiTokens.of(context).itemGap,bottom:AppUiTokens.of(context).cardPadding),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: details,
@@ -677,11 +586,10 @@ class _ExerciseInsightCard extends StatelessWidget {
             )
           : ExpansionTile(
               key: ValueKey('progress_exercise_${entry.exercise.id}'),
-              initiallyExpanded: initiallyExpanded,
               tilePadding: const EdgeInsets.symmetric(
                 horizontal: 14, vertical: 4),
               childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        leading: const Icon(Icons.insights_rounded),
+        leading: const Icon(Icons.history_rounded),
         title: Text(
           entry.exercise.name,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -701,16 +609,14 @@ class _ExerciseInsightCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              trend.current1RM > 0
-                  ? 'Último e1RM: ${FitnessFormatter.formatWeight(trend.current1RM, unit)}'
-                  : 'Última sesión sin e1RM',
+              'Última sesión: ${recordedExercisePair(latest,unit)}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              estimatedDelta == null
+              recordedDelta == null
                   ? 'Sin comparación'
-                  : 'Vs. anterior: ${_weightDelta(estimatedDelta, unit)}',
+                  : 'Carga vs. anterior: ${_weightDelta(recordedDelta, unit)}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall,
@@ -728,20 +634,19 @@ class _ExerciseInsightCard extends StatelessWidget {
     return permanentlyExpanded ? content : PremiumCard(padding:EdgeInsets.zero,child:content);
   }
 
-  static String _date(DateTime value) {
-    final date = value.toLocal();
-    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-  }
+  static String _date(DateTime value)=>AppDateText.full(value);
 
-  static String _signed(double value, int decimals) {
-    final sign = value > 0 ? '+' : '';
-    return '$sign${value.toStringAsFixed(decimals)}';
+  static String _signed(double? value,int decimals){
+    if(value==null||!value.isFinite)return 'Sin comparación';
+    final magnitude=value.abs().toStringAsFixed(decimals);
+    if(double.parse(magnitude)==0)return 'Sin cambio';
+    return '${value<0?'-':'+'}${magnitude.replaceAll('.',',')}';
   }
-
-  static String _weightDelta(double kg, WeightUnit unit) {
-    final converted = WeightConverter.displayWeight(kg.abs(), unit);
-    final sign = kg > 0 ? '+' : kg < 0 ? '-' : '';
-    return '$sign${converted.toStringAsFixed(1)} ${unit.label}';
+  static String _weightDelta(double? kg,WeightUnit unit)=>kg==null||!kg.isFinite?'Sin comparación':FitnessFormatter.formatWeightChange(kg,unit);
+  static String _volumeDelta(double? kg,WeightUnit unit){
+    if(kg==null||!kg.isFinite)return 'Sin comparación';
+    if(WeightConverter.displayWeight(kg.abs(),unit).toStringAsFixed(1)=='0.0')return 'Sin cambio';
+    return '${kg<0?'-':'+'}${FitnessFormatter.formatRecordedVolume(kg.abs(),unit)}';
   }
 }
 
@@ -779,7 +684,9 @@ class _Delta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text('$label $value', style: Theme.of(context).textTheme.bodySmall);
+    return Padding(padding:EdgeInsets.symmetric(vertical:AppUiTokens.of(context).itemGap/2),child:Row(
+      crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Text(label,style:AppTypography.bodySmall)),
+        SizedBox(width:AppUiTokens.of(context).itemGap),Flexible(child:Text(value,textAlign:TextAlign.end,style:AppTypography.bodySmall))]));
   }
 }
 
@@ -789,10 +696,14 @@ class _Delta extends StatelessWidget {
 class _SelectableExerciseTrend extends StatefulWidget {
   const _SelectableExerciseTrend({
     required this.trend,
-    required this.unit,
+    required this.unit,required this.exerciseName,this.period,this.onPeriodChanged,this.onOpenSession,
   });
   final ExerciseProgressTrend trend;
   final WeightUnit unit;
+  final String exerciseName;
+  final ProgressPeriod? period;
+  final ValueChanged<ProgressPeriod>? onPeriodChanged;
+  final ValueChanged<String>? onOpenSession;
 
   @override
   State<_SelectableExerciseTrend> createState() =>
@@ -800,7 +711,8 @@ class _SelectableExerciseTrend extends StatefulWidget {
 }
 
 class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
-  ExerciseTrendMetric selected = ExerciseTrendMetric.estimatedOneRm;
+  ExerciseTrendMetric selected = ExerciseTrendMetric.weight;
+  bool _pickerOpen=false;
   String? _selectedSessionId;
   bool _zoomed = false;
   final ScrollController _chartScroll = ScrollController();
@@ -812,28 +724,28 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
   }
 
   double? _value(ExerciseSessionPerformance session) => switch (selected) {
-    ExerciseTrendMetric.weight => session.bestWeight,
-    ExerciseTrendMetric.repetitions => session.bestReps.toDouble(),
+    ExerciseTrendMetric.weight => session.recordedWeight,
+    ExerciseTrendMetric.repetitions => session.recordedReps?.toDouble(),
     ExerciseTrendMetric.rir => session.averageRir,
-    ExerciseTrendMetric.volume => session.volume,
+    ExerciseTrendMetric.volume => session.recordedVolume,
     ExerciseTrendMetric.estimatedOneRm =>
       session.estimated1RM > 0 ? session.estimated1RM : null,
   };
 
-  String _date(DateTime value) {
-    final local = value.toLocal();
-    return '${local.day.toString().padLeft(2, '0')}/'
-        '${local.month.toString().padLeft(2, '0')}/${local.year}';
-  }
+  String _date(DateTime value)=>AppDateText.short(value);
 
-  String _sessionLabel(ExerciseSessionPerformance session) {
-    final local = session.date.toLocal();
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    final name = session.routineName.isEmpty
-        ? 'Entrenamiento libre'
-        : session.routineName;
-    return '${_date(session.date)} · $hour:$minute · $name';
+  String _routine(ExerciseSessionPerformance s)=>s.routineName.isEmpty?'Entrenamiento libre':s.routineName;
+  Future<void> _pick(String selectedId)async{
+    if(_pickerOpen)return;
+    _pickerOpen=true;
+    try{
+      final id=await AppHistoryPicker.show<ExerciseSessionPerformance>(context,picker:AppHistoryPicker<ExerciseSessionPerformance>(
+        title:'Seleccionar sesión',contextLabel:widget.exerciseName,items:widget.trend.sessions.reversed.toList(),
+        selectedId:selectedId,idOf:(s)=>s.sessionId,dateOf:(s)=>s.date,titleOf:_routine,
+        subtitleOf:(s)=>'${s.completedWorkingSets} series · ${recordedExercisePair(s,widget.unit)}',
+        searchOf:_routine));
+      if(mounted&&id!=null&&widget.trend.sessions.any((s)=>s.sessionId==id))setState(()=>_selectedSessionId=id);
+    }finally{_pickerOpen=false;}
   }
 
   String _weight(double value) =>
@@ -851,6 +763,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     final selectedId = sessions.any(
       (s) => s.sessionId == _selectedSessionId,
     ) ? _selectedSessionId! : sessions.last.sessionId;
+    _selectedSessionId=selectedId;
     final detail = sessions.firstWhere((s) => s.sessionId == selectedId);
     // Missing RIR is NOT zero; never fabricate a chart point.
     final allPlotted = sessions.where((s) => _value(s)?.isFinite == true).toList();
@@ -872,29 +785,25 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Métrica del gráfico',
-            style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(height: 6),
-        DropdownButton<ExerciseTrendMetric>(
-          key: const ValueKey('progress_exercise_trend_selector'),
-          value: selected,
-          isExpanded: true,
-          items: [
-            for (final metric in ExerciseTrendMetric.values)
-              DropdownMenuItem(
-                value: metric,
-                child: Text(metric.label),
-              ),
-          ],
-          onChanged: (next) {
-            if (next != null) {
-              setState(() {
-                selected = next;
-                _zoomed = false;
-              });
-            }
-          },
-        ),
+        Text('Evolución',style:AppTypography.headlineSmall),
+        if(widget.period!=null&&widget.onPeriodChanged!=null)...[
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          _periodField(widget.period!,widget.onPeriodChanged!),
+        ],
+        SizedBox(height:AppUiTokens.of(context).itemGap),
+        AppFilterField<ExerciseTrendMetric>(compact:true,controlKey:const ValueKey('progress_exercise_trend_selector'),
+          label:'Métrica del gráfico',value:selected,
+          options:[for(final metric in ExerciseTrendMetric.values)DropdownMenuItem(value:metric,
+            child:Text(metric==ExerciseTrendMetric.weight?'Carga registrada':metric==ExerciseTrendMetric.estimatedOneRm?'e1RM estimado':metric.label))],
+          onChanged:(next){if(next!=null)setState((){selected=next;_zoomed=false;});}),
+        if(selected==ExerciseTrendMetric.estimatedOneRm||selected==ExerciseTrendMetric.rir||selected==ExerciseTrendMetric.volume)
+          Padding(padding:EdgeInsets.only(top:AppUiTokens.of(context).itemGap/2),
+            child:Text(switch(selected){
+              ExerciseTrendMetric.estimatedOneRm=>'Estimación matemática, no una carga levantada ni una recomendación.',
+              ExerciseTrendMetric.rir=>'RIR: repeticiones en reserva registradas.',
+              ExerciseTrendMetric.volume=>'Volumen: carga registrada × repeticiones; no equivale a una carga levantada.',
+              _=>'',
+            },style:AppTypography.bodySmall)),
         const SizedBox(height: 12),
         if (plotted.isEmpty)
           Text(
@@ -956,25 +865,9 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         Text('Sesión seleccionada',
             style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        DropdownButton<String>(
-          key: const ValueKey('progress_exercise_session_selector'),
-          value: selectedId,
-          isExpanded: true,
-          items: [
-            for (final session in sessions.reversed)
-              DropdownMenuItem(
-                value: session.sessionId,
-                child: Text(
-                  _sessionLabel(session),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (id) {
-            if (id != null) setState(() => _selectedSessionId = id);
-          },
-        ),
+        ListTile(key:const ValueKey('progress_exercise_session_selector'),contentPadding:EdgeInsets.zero,
+          title:Text(AppDateText.full(detail.date),key:ValueKey('progress_selected_${detail.sessionId}')),subtitle:Text('${AppDateText.clock(detail.date.toLocal().hour*60+detail.date.toLocal().minute)} · ${_routine(detail)}'),
+          trailing:const Icon(Icons.expand_more),onTap:()=>_pick(selectedId)),
         const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -990,16 +883,16 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                 SizedBox(
                   width: tileWidth,
                   child: _SessionValueTile(
-                    label: 'Peso máximo',
-                    value: _weight(detail.bestWeight),
+                    label: detail.usesLimitingSide?'Referencia de carga por lado':'Peso máximo',
+                    value: detail.recordedWeight==null?'Sin datos':_weight(detail.recordedWeight!),
                     key: const ValueKey('progress_session_weight'),
                   ),
                 ),
                 SizedBox(
                   width: tileWidth,
                   child: _SessionValueTile(
-                    label: 'Reps con peso máximo',
-                    value: '${detail.bestReps}',
+                    label: detail.usesLimitingSide?'Reps de la referencia':'Reps con peso máximo',
+                    value: detail.recordedReps?.toString()??'Sin datos',
                     key: const ValueKey('progress_session_reps'),
                   ),
                 ),
@@ -1024,16 +917,18 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                     key: const ValueKey('progress_session_e1rm'),
                   ),
                 ),
-                SizedBox(width:tileWidth,child:_SessionValueTile(label:'Volumen',value:FitnessFormatter.formatVolume(detail.volume,widget.unit))),
+                SizedBox(width:tileWidth,child:_SessionValueTile(label:'Volumen',value:detail.recordedVolume==null?'Sin datos':FitnessFormatter.formatRecordedVolume(detail.recordedVolume!,widget.unit))),
               ],
             );
           },
         ),
+        if(widget.onOpenSession!=null)TextButton.icon(onPressed:()=>widget.onOpenSession!(selectedId),
+          icon:const Icon(Icons.history),label:const Text('Ver series registradas')),
         const SizedBox(height: 8),
         Text(
           'Resumen de la sesión · ${detail.completedWorkingSets} '
           '${detail.completedWorkingSets == 1 ? 'serie efectiva' : 'series efectivas'}. '
-          'Peso y reps corresponden a la serie de mayor carga; RIR es el promedio y e1RM puede proceder de otra serie. El historial muestra cada serie.',
+          '${detail.usesLimitingSide?'La carga y reps representan la referencia del lado limitante. ':'Carga y reps proceden de la misma serie. '}RIR y e1RM pueden resumir otras series.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
@@ -1086,7 +981,7 @@ class _SideComparison extends StatelessWidget {
   final UnilateralProgressSummary summary,records;
   final WeightUnit unit;
   String w(double? v)=>v==null?'—':FitnessFormatter.formatWeight(v,unit);
-  String volume(double? v)=>v==null?'—':FitnessFormatter.formatVolume(v,unit);
+  String volume(double? v)=>v==null?'—':FitnessFormatter.formatRecordedVolume(v,unit);
   @override
   Widget build(BuildContext context){
     final rows=[
