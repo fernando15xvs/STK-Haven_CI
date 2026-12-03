@@ -64,20 +64,18 @@ class AddProgramRoutinesPage extends ConsumerStatefulWidget {
 
   static Future<bool> _confirmAndSave(BuildContext context, WidgetRef ref,
       TrainingProgram program, List<String> ids, List<Routine> drafts) async {
-    final scheduled = program.scheduleMode == ProgramScheduleMode.fixed || program.repeatsWeekly;
-    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: Text('Añadir a ${program.name}'),
-      content: Text(scheduled
-        ? 'Se añadirán al programa sin cambiar los días ni las posiciones semanales. Podrás asignarlas al editar el programa.'
-        : 'Se añadirán al final de la rotación. Se conservarán las sesiones ya planificadas y la frecuencia semanal.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Añadir')),
-      ]));
-    if (confirm != true || !context.mounted) return false;
+    final latest = ref.read(activeTrainingProgramProvider);
+    if (latest == null || latest.id != program.id) return false;
+    final all = {for (final routine in ref.read(routineListProvider)) routine.id: routine,
+      for (final routine in drafts) routine.id: routine};
+    final selected = [...ids, ...drafts.map((r) => r.id)];
+    final choice = await showDialog<_Placement>(context: context, builder: (ctx) =>
+      _PlacementDialog(program: latest, selected: selected, routines: all));
+    if (choice == null || !context.mounted) return false;
     try {
       await ref.read(trainingProgramListProvider.notifier).appendRoutinesToActiveProgram(
-        programId: program.id, existingIds: ids, drafts: drafts);
+        programId: program.id, existingIds: ids, drafts: drafts,
+        expectedProgram: latest, insertionIndex: choice.index, assignments: choice.assignments);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rutinas añadidas al programa.')));
       return true;
     } catch (_) {
@@ -172,5 +170,89 @@ class _AddProgramRoutinesPageState extends ConsumerState<AddProgramRoutinesPage>
             onPressed: !valid || _saving || _selected.isEmpty ? null : () => _save(routines, templates),
             child: Text(_saving ? 'Guardando…' : 'Añadir (${_selected.length})')))),
       ])));
+  }
+}
+
+class _Placement {
+  const _Placement(this.index, this.assignments);
+  final int index;
+  final Map<int, String> assignments;
+}
+
+class _PlacementDialog extends StatefulWidget {
+  const _PlacementDialog({required this.program, required this.selected, required this.routines});
+  final TrainingProgram program;
+  final List<String> selected;
+  final Map<String, Routine> routines;
+  @override
+  State<_PlacementDialog> createState() => _PlacementDialogState();
+}
+
+class _PlacementDialogState extends State<_PlacementDialog> {
+  late int _index = widget.program.routineIds.length;
+  final _assignments = <int, String>{};
+  String name(String id) => widget.routines[id]?.name ?? 'Rutina no disponible';
+  static const _days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.program;
+    final fixed = p.scheduleMode == ProgramScheduleMode.fixed;
+    final scheduled = fixed || p.repeatsWeekly;
+    final slots = fixed
+      ? Map<int, String>.fromEntries(p.fixedWeekdayRoutineIds.entries
+          .where((e) => e.key >= 1 && e.key <= 7).toList()..sort((a,b) => a.key.compareTo(b.key)))
+      : {for (final (i, id) in p.weeklySequence.indexed) i: id};
+    return AlertDialog(
+      title: Text('Añadir a ${p.name}'),
+      scrollable: true,
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(widget.selected.map(name).join(' · ')),
+        const SizedBox(height: AppSpacing.sm),
+        const Text('Se conservarán el historial, la frecuencia y las sesiones ya planificadas.'),
+        const SizedBox(height: AppSpacing.sm),
+        if (!scheduled) ...[
+          const Text('Posición en la rotación'),
+          const SizedBox(height: AppSpacing.xs),
+          DropdownButtonFormField<int>(
+            initialValue: _index, isExpanded: true,
+            items: [for (var i = 0; i <= p.routineIds.length; i++)
+              DropdownMenuItem(value: i, child: Text(i == p.routineIds.length
+                ? 'Al final' : 'Antes de ${name(p.routineIds[i])}', overflow: TextOverflow.ellipsis))],
+            onChanged: (v) { if (v != null) setState(() => _index = v); },
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          const Text('El orden se aplicará a las próximas asignaciones; las sesiones reservadas no cambian.'),
+        ] else ...[
+          const Text('Asignación desde la próxima semana'),
+          const SizedBox(height: AppSpacing.xs),
+          const Text('Puedes conservar las asignaciones actuales o sustituir una posición explícitamente. No se añaden días ni se modifica esta semana.'),
+          if (slots.isEmpty) const Text('No hay posiciones configuradas. Las rutinas se incorporarán sin asignación.'),
+          for (final entry in slots.entries) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(fixed ? _days[entry.key - 1] : 'Sesión ${entry.key + 1}'),
+            Text('Actual: ${name(entry.value)}', style: Theme.of(context).textTheme.bodySmall),
+            DropdownButtonFormField<String>(
+              initialValue: _assignments[entry.key] ?? '',
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Conservar actual')),
+                for (final id in widget.selected)
+                  DropdownMenuItem(value: id, child: Text(name(id), overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() {
+                if (v == null || v.isEmpty) { _assignments.remove(entry.key); }
+                else { _assignments[entry.key] = v; }
+              }),
+            ),
+          ],
+        ],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(context, _Placement(_index, Map.of(_assignments))),
+          child: const Text('Confirmar incorporación')),
+      ],
+    );
   }
 }

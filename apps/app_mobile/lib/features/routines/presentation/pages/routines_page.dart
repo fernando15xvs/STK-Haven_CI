@@ -1,5 +1,6 @@
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/add_program_routines_page.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/routine_overview_page.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -110,6 +111,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       legacyToday: legacyTodaySession?.routine,
       hasProgram: activeProgram != null, programPaused: plan?.isPaused ?? false,
       goalReached: plan?.goalReached ?? false,
+      programFinalized: activeProgram != null && activeProgram.durationWeeks > 0 &&
+          activeProgram.weekAt(now) > activeProgram.durationWeeks,
     );
     final ui = AppUiTokens.of(context);
     final programs=ref.watch(trainingProgramListProvider);
@@ -243,7 +246,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                     status: [if (routine.id == featuredRoutineId) 'Hoy', if (routine.id == following?.routineId) (following?.occurrenceId == null ? 'Siguiente (prevista)' : 'Siguiente')].join(' · '),
                     evidence: usageByRoutine[routine.id],
                     onStart: () => _startRoutine(context, ref, routine, day),
-                    onEdit: () => _openRoutineEditor(context, ref, routine),
+                    onEdit: () => _viewRoutine(context, routine),
                     menu: _routineMenu(context, ref, routine),
 
                   ),
@@ -297,6 +300,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       tooltip: 'Opciones de ${routine.name}',
       onSelected: (action) {
         switch (action) {
+          case 'view': _viewRoutine(context, routine); break;
           case 'edit':
             _openRoutineEditor(context, ref, routine);
             break;
@@ -309,6 +313,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         }
       },
       itemBuilder: (_) => [
+        item('view', 'Ver rutina', Icons.visibility_outlined),
         item('edit', completed ? 'Editar rutina' : 'Editar', Icons.edit_outlined),
         item('notes', completed ? 'Nota de rutina' : 'Nota', Icons.sticky_note_2_outlined),
         if (completed) item('independent', 'Entrenar independiente', Icons.play_circle_outline),
@@ -390,6 +395,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     }catch(_){
       if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar la nota.')));
     }finally{_routineActionBusy=false;}
+  }
+
+  void _viewRoutine(BuildContext context, Routine routine) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => RoutineOverviewPage(routineId: routine.id)));
   }
 
   Future<void> _openRoutineEditor(BuildContext context, WidgetRef ref, Routine routine) async {

@@ -45,6 +45,49 @@ void main() {
       p.adaptation!.occurrences.map((o) => o.id));
     expect(reordered.completions, p.completions);
   });
+  test('weekly assignment changes next week only and survives JSON backup', () {
+    final weekly = program().copyWith(sequencePolicy: ProgramSequencePolicy.weekly,
+      weeklySequenceRoutineIds: ['a','b','c']);
+    final prepared = ProgramAdaptationPolicy.prepare(weekly, routines, now);
+    final updated = ProgramRoutineOrderPolicy.appendToCatalog(existing: prepared,
+      additions: ['d'], routines: routines, now: now, assignments: {1: 'd'});
+    expect(updated.weeklySequence, ['a','d','c']);
+    expect(updated.adaptation!.toJson(), prepared.adaptation!.toJson());
+    final restored = TrainingProgram.fromJson(updated.toJson());
+    expect(restored.weeklySequence, ['a','d','c']);
+    expect(restored.adaptation!.toJson(), updated.adaptation!.toJson());
+    final next = ProgramAdaptationPolicy.prepare(restored, routines, now.add(const Duration(days: 7)));
+    expect(ProgramAdaptationPolicy.current(next).map((o) => o.routineId), ['a','d','c']);
+  });
+  test('fixed replacement keeps target and current dates, changes next week', () {
+    final fixed = program().copyWith(scheduleMode: ProgramScheduleMode.fixed,
+      fixedWeekdayRoutineIds: {1:'a', 3:'b', 5:'c'});
+    final p = ProgramAdaptationPolicy.prepare(fixed, routines, now);
+    final updated = ProgramRoutineOrderPolicy.appendToCatalog(existing: p,
+      additions: ['d'], routines: routines, now: now, assignments: {3:'d'});
+    expect(updated.fixedWeekdayRoutineIds, {1:'a', 3:'d', 5:'c'});
+    expect(updated.targetSessionsPerWeek, 3);
+    expect(updated.adaptation!.toJson(), p.adaptation!.toJson());
+    final next = ProgramAdaptationPolicy.prepare(updated, routines, now.add(const Duration(days: 7)));
+    expect(ProgramAdaptationPolicy.current(next).map((o) => o.routineId), ['a','d','c']);
+    expect(() => ProgramRoutineOrderPolicy.appendToCatalog(existing: fixed,
+      additions: ['d'], routines: routines, now: now, assignments: {2:'d'}), throwsArgumentError);
+  });
+  test('explicit insertion preserves allocated occurrences and next identity', () {
+    final p = ProgramAdaptationPolicy.prepare(program(), routines, now);
+    final updated = ProgramRoutineOrderPolicy.appendToCatalog(existing: p,
+      additions: ['d'], routines: routines, now: now, insertionIndex: 1);
+    expect(updated.routineIds, ['a','d','b','c']);
+    expect(ProgramAdaptationPolicy.current(updated).map((o) => o.id),
+      ProgramAdaptationPolicy.current(p).map((o) => o.id));
+    expect(updated.nextRoutineId, p.nextRoutineId);
+  });
+  test('finished program has no suggested session or lookahead', () {
+    final p = program().copyWith(durationWeeks: 1);
+    final later = now.add(const Duration(days: 15));
+    expect(ProgramWeekPlan.calculate(program: p, routines: routines, now: later).nextSuggestion, isNull);
+    expect(ProgramWeekPlan.following(program: p, routines: routines, now: later), isNull);
+  });
   test('fixed assignment cannot be silently removed', () {
     final fixed = program().copyWith(scheduleMode: ProgramScheduleMode.fixed,
       fixedWeekdayRoutineIds: const {DateTime.monday: 'a'});

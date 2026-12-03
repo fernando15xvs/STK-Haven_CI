@@ -78,8 +78,13 @@ class ProgramRoutineOrderPolicy {
   /// replaced by adding a library item.
   static TrainingProgram appendToCatalog({required TrainingProgram existing,
       required List<String> additions, required Iterable<Routine> routines,
-      required DateTime now}) {
-    final ids = [...existing.routineIds, ...additions];
+      required DateTime now, int? insertionIndex,
+      Map<int, String> assignments = const {}}) {
+    final index = insertionIndex ?? existing.routineIds.length;
+    if (index < 0 || index > existing.routineIds.length) {
+      throw ArgumentError('Posición no válida.');
+    }
+    final ids = List<String>.from(existing.routineIds)..insertAll(index, additions);
     if (additions.isEmpty || ids.toSet().length != ids.length ||
         additions.any((id) => !routines.any((r) => r.id == id))) {
       throw ArgumentError('Rutinas no válidas o duplicadas.');
@@ -87,12 +92,50 @@ class ProgramRoutineOrderPolicy {
     final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(existing, routines);
     final weekdays = ProgramScheduleProjector.effectiveTrainingWeekdays(existing, routines);
     final prepared = ProgramAdaptationPolicy.prepare(existing, routines, now);
-    return prepared.copyWith(
+    final state = prepared.adaptation!;
+    final fixed = Map<int, String>.from(existing.fixedWeekdayRoutineIds);
+    final weekly = List<String>.from(existing.weeklySequence);
+    if (assignments.isNotEmpty) {
+      if (existing.scheduleMode != ProgramScheduleMode.fixed && !existing.repeatsWeekly) {
+        throw ArgumentError('La rotación no usa posiciones semanales fijas.');
+      }
+      for (final entry in assignments.entries) {
+        if (!additions.contains(entry.value)) {
+          throw ArgumentError('Solo se pueden asignar rutinas incorporadas.');
+        }
+        if (existing.scheduleMode == ProgramScheduleMode.fixed) {
+          if (!fixed.containsKey(entry.key) || entry.key < 1 || entry.key > 7) {
+            throw ArgumentError('El día no pertenece al horario actual.');
+          }
+          fixed[entry.key] = entry.value;
+        } else {
+          if (entry.key < 0 || entry.key >= weekly.length) {
+            throw ArgumentError('Posición semanal no válida.');
+          }
+          weekly[entry.key] = entry.value;
+        }
+      }
+    }
+    // Preserve current civil-week occurrences. The existing rollover engine
+    // allocates the edited weekly/fixed template only in the next week.
+    // For rolling plans preserve the identity of the allocation cursor.
+    final rolling = existing.scheduleMode != ProgramScheduleMode.fixed && !existing.repeatsWeekly;
+    final oldIds = existing.routineIds;
+    final cursor = state.nextUnallocatedRotationIndex ?? prepared.normalizedNextRotationIndex;
+    final cursorId = oldIds.isEmpty ? null : oldIds[cursor % oldIds.length];
+    final mappedCursor = cursorId == null ? 0 : ids.indexOf(cursorId);
+    final updated = prepared.copyWith(
       routineIds: ids,
       targetSessionsPerWeek: target,
       trainingWeekdays: weekdays,
-      weeklySequenceRoutineIds: existing.repeatsWeekly ? existing.weeklySequence : existing.weeklySequenceRoutineIds,
+      weeklySequenceRoutineIds: existing.repeatsWeekly ? weekly : existing.weeklySequenceRoutineIds,
+      fixedWeekdayRoutineIds: fixed,
+      nextRotationIndex: nextIndexAfterEdit(existing: prepared, updatedRoutineIds: ids),
+      adaptation: rolling && index != oldIds.length
+          ? state.copyWith(nextUnallocatedRotationIndex: mappedCursor) : state,
     );
+    validateWeeklyConfiguration(updated);
+    return updated;
   }
 
   /// Catalog reorder/removal: keep all compatible existing occurrences.

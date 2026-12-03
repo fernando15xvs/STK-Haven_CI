@@ -161,6 +161,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     required String programId,
     required Iterable<String> existingIds,
     Iterable<Routine> drafts = const [],
+    TrainingProgram? expectedProgram,
+    int? insertionIndex,
+    Map<int, String> assignments = const {},
   }) async {
     final newRoutines = drafts.toList(growable: false);
     final requested = [...existingIds, ...newRoutines.map((r) => r.id)];
@@ -174,6 +177,11 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
         if (_repository.getActive()?.id != programId || !stored.isActive || stored.isTemplate) {
           throw StateError('El programa activo cambió.');
         }
+        if (expectedProgram != null &&
+            (expectedProgram.id != stored.id ||
+             ProgramRoutineOrderPolicy.scheduleChanged(expectedProgram, stored))) {
+          throw StateError('La configuración cambió. Revisa la incorporación.');
+        }
         final routines = ref.read(routineListProvider);
         final available = routines.map((r) => r.id).toSet();
         if (requested.any((id) => !available.contains(id) || stored.routineIds.contains(id))) {
@@ -182,7 +190,8 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
         final now = DateTime.now();
         final reconciled = ProgramRotationCoordinator.reconcile(stored, ref.read(workoutHistoryProvider));
         return ProgramRoutineOrderPolicy.appendToCatalog(
-          existing: reconciled, additions: requested, routines: routines, now: now);
+          existing: reconciled, additions: requested, routines: routines, now: now,
+          insertionIndex: insertionIndex, assignments: assignments);
       });
       if (saved == null) throw StateError('El programa ya no existe.');
       refresh();

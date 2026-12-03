@@ -4,7 +4,7 @@ import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/todays_workout_status.dart';
 
 enum TrainingDayKind { ready, active, completed, rest, none }
-enum TrainingRestReason { scheduled, paused, goalReached, unavailable }
+enum TrainingRestReason { scheduled, paused, goalReached, unavailable, finalized }
 
 /// Daily presentation is independent of the persisted rotation pointer.
 /// Completion advances rotation normally, but today's hero stays completed.
@@ -43,6 +43,7 @@ class TrainingDayDecision {
     bool hasProgram = false,
     bool programPaused = false,
     bool goalReached = false,
+    bool programFinalized = false,
   }) {
     if (active != null) {
       return TrainingDayDecision(TrainingDayKind.active, session: active);
@@ -53,6 +54,9 @@ class TrainingDayDecision {
     }
     if (programPaused) {
       return const TrainingDayDecision(TrainingDayKind.rest, restReason: TrainingRestReason.paused);
+    }
+    if (programFinalized) {
+      return const TrainingDayDecision(TrainingDayKind.rest, restReason: TrainingRestReason.finalized);
     }
     if (goalReached) {
       return const TrainingDayDecision(TrainingDayKind.rest, restReason: TrainingRestReason.goalReached);

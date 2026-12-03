@@ -174,6 +174,8 @@ class _NextTrainingSessionHeroState
       scheduledDate: next?.scheduledDate, isTrainingDay: next?.isTrainingDay ?? false,
       legacyToday: legacyToday?.routine, hasProgram: currentProgram != null,
       programPaused: plan?.isPaused ?? false, goalReached: plan?.goalReached ?? false,
+      programFinalized: currentProgram != null && currentProgram.durationWeeks > 0 &&
+          currentProgram.weekAt(now) > currentProgram.durationWeeks,
     );
     final routine = day.routine;
     if (day.kind == TrainingDayKind.none ||
@@ -203,6 +205,7 @@ class _NextTrainingSessionHeroState
       TrainingRestReason.goalReached => 'Objetivo semanal cumplido',
       TrainingRestReason.unavailable => 'Sin sesión disponible',
       TrainingRestReason.scheduled => 'Día de descanso',
+      TrainingRestReason.finalized => 'Programa finalizado',
     };
     final name = rest ? restName
         : running ? active.routineDisplayName
@@ -214,7 +217,8 @@ class _NextTrainingSessionHeroState
       attributed.completions.any((c)=>c.workoutSessionId==session.id)?'Vinculada al programa':
       attributed.adaptation?.bindings[session.id]==''?'Entrenamiento independiente':
       'Sin contabilizar en el programa';
-    final title = rest ? (day.restReason == TrainingRestReason.goalReached ? 'SEMANA COMPLETADA' : 'RECUPERACIÓN') : completed ? 'FINALIZADO HOY'
+    final title = rest ? (day.restReason == TrainingRestReason.finalized ? 'CICLO COMPLETADO' :
+        day.restReason == TrainingRestReason.goalReached ? 'SEMANA COMPLETADA' : 'RECUPERACIÓN') : completed ? 'FINALIZADO HOY'
         : running ? (stale ? 'PENDIENTE DE REVISAR' : 'SESIÓN EN CURSO')
         : 'SESIÓN DE HOY';
     final items = <Widget>[];
@@ -310,6 +314,7 @@ class _NextTrainingSessionHeroState
                 TrainingRestReason.goalReached => 'Puedes descansar o entrenar por decisión propia.',
                 TrainingRestReason.unavailable => 'Consulta tu planificación o elige una rutina.',
                 TrainingRestReason.scheduled => 'No tienes entrenamientos programados hoy.',
+                TrainingRestReason.finalized => 'El periodo del programa terminó. Tu historial y progreso se conservan.',
               }, style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ],
           if (items.isNotEmpty) ...[

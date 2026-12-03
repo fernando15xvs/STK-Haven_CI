@@ -449,6 +449,22 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('routine card opens read-only detail without editor', (tester) async {
+    await _pumpTrain(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
+    final card = find.byKey(const ValueKey('train_routine_r0'));
+    await tester.tap(find.descendant(of: card, matching: find.text('Rutina 0')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Rutina 0'), findsOneWidget);
+    expect(find.text('No hay ejercicios en esta rutina.'), findsOneWidget);
+    expect(find.text('Editar Rutina'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutinesPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('tools opens a compact sheet without starting a workout',(tester) async{
     await _pumpTrain(tester);
     await tester.tap(find.byKey(const ValueKey('train_open_tools')));

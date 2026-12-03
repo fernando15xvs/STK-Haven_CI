@@ -69,11 +69,16 @@ class ProgramWeekPlan {
     final nextDate = next == null ? null : ProgramAdaptationPolicy.scheduledOpportunity(p, routines, next, now);
     final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
     final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
-    final future = ProgramAdaptationPolicy.forecastNextWeek(p, routines, now);
+    final ended = p.durationWeeks > 0 && p.weekAt(now) > p.durationWeeks;
+    final nextWeek = TrainingProgram.shiftCalendarDays(state.week, 7);
+    final future = ended || p.durationWeeks > 0 && p.weekAt(nextWeek) > p.durationWeeks
+        ? const <String>[] : ProgramAdaptationPolicy.forecastNextWeek(p, routines, now);
     return ProgramWeekPlan(weekStart: state.week, slots: List.unmodifiable(slots),
       target: target, completed: completed, isPaused: state.programPausedAt(now),
       nextWeekRoutineIds: future,
-      nextSuggestion: next == null || completed >= target ? null : ProgramNextSuggestion(
+      nextSuggestion: ended || next == null || completed >= target ||
+          (nextDate != null && p.durationWeeks > 0 && p.weekAt(nextDate) > p.durationWeeks)
+          ? null : ProgramNextSuggestion(
         next.routineId, occurrenceId: next.id,
         date: p.scheduleMode == ProgramScheduleMode.flexible && next.notBefore == null &&
             nextDate == ProgramAdaptationPolicy.day(now)

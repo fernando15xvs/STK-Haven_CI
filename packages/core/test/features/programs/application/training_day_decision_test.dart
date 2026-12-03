@@ -63,6 +63,14 @@ void main() {
       isTrainingDay: true, programPaused: true, goalReached: true);
     expect(result.kind, TrainingDayKind.active);
   });
+  test('finished program does not propose a start; active workout still wins', () {
+    TrainingDayDecision decide(WorkoutSession? active) => TrainingDayDecision.resolve(
+      now: now, active: active, history: [], next: next, mode: ProgramScheduleMode.flexible,
+      scheduledDate: null, isTrainingDay: true, hasProgram: true, programFinalized: true);
+    expect(decide(null).restReason, TrainingRestReason.finalized);
+    expect(decide(null).allowsSuggestedStart, isFalse);
+    expect(decide(done).kind, TrainingDayKind.active);
+  });
   test('rotation uses saved pointer, without assigning weekdays', () {
     final program = TrainingProgram(id: 'p', name: 'STK', routineIds: const ['a','b','c'],
       createdAt: now, startedAt: now, scheduleMode: ProgramScheduleMode.flexible,
