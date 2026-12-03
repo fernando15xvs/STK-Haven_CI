@@ -1,5 +1,4 @@
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
-import 'package:core/domain/models/appearance_settings.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/user_experience_profile.dart';

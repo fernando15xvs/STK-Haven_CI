@@ -113,7 +113,7 @@ class WorkoutLauncher {
     bool restOriginal=true;
     if(!independent&&!completedToday&&currentProgram!=null&&future&&
         programSession!=null&&programSession.routine.id==routine.id&&programSession.occurrenceId!=null&&
-        scheduledDate!=null&&TrainingProgram.localWeekStart(scheduledDate)==TrainingProgram.localWeekStart(now)){
+        TrainingProgram.localWeekStart(scheduledDate)==TrainingProgram.localWeekStart(now)){
       final choice=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(
         builder:(ctx,update)=>AlertDialog(scrollable:true,title:const Text('Adelantar sesión'),
           content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[

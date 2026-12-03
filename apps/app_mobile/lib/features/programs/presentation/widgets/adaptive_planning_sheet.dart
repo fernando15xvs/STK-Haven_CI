@@ -322,7 +322,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(session.routineNameSnapshot),Text('Realizado: ${AppDateText.full(session.finishedAt)}'),
           if(planned!=null)Text('Previsto: ${AppDateText.full(planned)}'),
-          if(mayRest && planned!=null)CheckboxListTile(contentPadding:EdgeInsets.zero,value:rest,
+          if(mayRest)CheckboxListTile(contentPadding:EdgeInsets.zero,value:rest,
             title:Text('Mantener ${AppDateText.medium(planned)} como descanso'),onChanged:(v)=>update(()=>rest=v??false)),
           Text('Progreso semanal: ${summary.completed}/${summary.target} → ${summary.completed+1}/${summary.target}'),
           const Text('Se vinculará el registro existente. No cambiarán los ejercicios ni la fecha real.'),
@@ -654,6 +654,11 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               ]),
           ]),
           if(_busy && !_previewOpen) const LinearProgressIndicator(),
-        ]))));
+        ], // Column children
+        ), // Column
+      ), // SingleChildScrollView
+      ), // SafeArea
+    ), // Scaffold
+    ); // PopScope
   }
 }

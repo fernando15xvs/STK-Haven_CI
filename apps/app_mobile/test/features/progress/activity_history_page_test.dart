@@ -69,9 +69,14 @@ void main(){
     await tester.tap(find.text('Sesión actual').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Sesión actual'),findsOneWidget);
-    expect(find.text('Duración: 45 min'),findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar'));
+    expect(find.widgetWithText(AppBar,'Detalle de entrenamiento'),findsOneWidget);
+    expect(find.text('45 min'),findsOneWidget);
+    expect(find.text('Duración registrada'),findsOneWidget);
+    expect(find.text('0/0'),findsOneWidget);
+    expect(find.text('No hay ejercicios registrados.'),findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text('Detalle de entrenamiento'),findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
     final oldYear = find.byKey(const ValueKey('activity_year_2024'));
