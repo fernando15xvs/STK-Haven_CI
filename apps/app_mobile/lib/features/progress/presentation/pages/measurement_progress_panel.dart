@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -117,10 +118,7 @@ class _MeasurementProgressPanelState
                   'Evolución de tus medidas',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                DropdownButton<MeasurementMetric>(
-                  isExpanded: true,
-                  value: _metric,
-                  items: [
+                AppFilterField<MeasurementMetric>(compact:true,label:'Medida',value:_metric,options:[
                     for (final m in MeasurementMetric.values)
                       DropdownMenuItem(value: m, child: Text(m.label)),
                   ],

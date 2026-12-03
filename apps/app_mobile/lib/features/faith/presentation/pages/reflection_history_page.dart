@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
@@ -107,6 +108,7 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
     final entries = ref.watch(reflectionJournalProvider);
     final moods = entries.map((entry) => entry.mood).toSet().toList()..sort();
     final activeMood = moods.contains(_mood) ? _mood : null;
+    _mood=activeMood;
     final query = _search.text.trim().toLowerCase();
     final filtered = entries
         .where((entry) {
@@ -147,7 +149,7 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              ChoiceChip(
+                              AppFilterChoice(
                                 label: const Text('Todas'),
                                 selected: activeMood == null,
                                 onSelected: (_) => setState(() {
@@ -157,7 +159,7 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
                               ),
                               for (final mood in moods) ...[
                                 const SizedBox(width: AppSpacing.xs),
-                                ChoiceChip(
+                                AppFilterChoice(
                                   label: Text(mood),
                                   selected: activeMood == mood,
                                   onSelected: (_) => setState(() {

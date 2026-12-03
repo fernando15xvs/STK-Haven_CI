@@ -542,7 +542,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aplicar filtros'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Alfabético · Todos los músculos'),findsOneWidget);
+    expect(find.text('Alfabético'),findsOneWidget);
+    expect(find.byTooltip('Quitar Alfabético'),findsOneWidget);
+    await tester.tap(find.byTooltip('Quitar Alfabético'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Recientes · Todos los músculos'),findsOneWidget);
     await tester.tap(find.text('Curl de bíceps'));
     expect(opened?.id, 'curl');
     expect(tester.takeException(), isNull);

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
@@ -710,13 +711,8 @@ class _MotivationPageState extends State<MotivationPage> {
     }
   }
   Widget _filter(String key,String title){
-    final colors=AppColors.of(context);
     return Padding(padding:const EdgeInsets.only(right:8),
-      child:ChoiceChip(
-        label:Text(title),selected:selection==key,
-        selectedColor:colors.primaryFaded,
-        labelStyle:AppTypography.labelMedium.copyWith(
-          color:selection==key?colors.primary:colors.textPrimary),
+      child:AppFilterChoice(label:Text(title),selected:selection==key,
         onSelected:(_)=>setState(()=>selection=key)));
   }
   void _openNowPlaying() {
@@ -1021,8 +1017,7 @@ class _MotivationPageState extends State<MotivationPage> {
                   runSpacing: AppSpacing.xs,
                   children: [
                     for (final choice in MotivationMediaFilter.values)
-                      ChoiceChip(
-                        label: Text(switch (choice) {
+                      AppFilterChoice(label: Text(switch (choice) {
                           MotivationMediaFilter.all => 'Todos',
                           MotivationMediaFilter.audio => 'Audios',
                           MotivationMediaFilter.video => 'Videos',

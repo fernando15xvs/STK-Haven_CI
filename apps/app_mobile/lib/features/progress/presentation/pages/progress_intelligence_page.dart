@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:core/features/exercises/application/canonical_muscle_projection.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -112,29 +113,29 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     var order=_order;
     String? muscle=muscles.contains(_muscle)?_muscle:null;
     try{
-      final result=await BottomActionSheet.show<({ExerciseProgressOrder order,String? muscle})>(
-        context:context,title:'Filtrar ejercicios',
-        contentBuilder:(_)=>StatefulBuilder(builder:(ctx,update)=>Column(
-          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      final result=await BottomActionSheet.open<({ExerciseProgressOrder order,String? muscle})>(
+        context:context,builder:(_)=>StatefulBuilder(builder:(ctx,update)=>AppFilterSheet(
+          title:'Filtrar ejercicios',activeCount:(order==ExerciseProgressOrder.recent?0:1)+(muscle==null?0:1),
+          resetEnabled:order!=ExerciseProgressOrder.recent||muscle!=null,
+          onReset:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;}),
+          onApply:()=>Navigator.pop(ctx,(order:order,muscle:muscle)),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Ordenar por',style:AppTypography.labelMedium),
             SizedBox(height:AppUiTokens.of(ctx).itemGap/2),
             Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xxs,children:[
               for(final option in ExerciseProgressOrder.values)
-                ChoiceChip(key:ValueKey('progress_order_${option.name}'),
-                  label:Text(option.label),selected:order==option,onSelected:(_)=>update(()=>order=option)),
+                AppFilterChoice(key:ValueKey('progress_order_${option.name}'),label:Text(option.label),
+                  selected:order==option,onSelected:(_)=>update(()=>order=option)),
             ]),
             if(order==ExerciseProgressOrder.improvement||order==ExerciseProgressOrder.decline)
               Text('Mejora y descenso comparan el e1RM de las dos últimas sesiones registradas. No se ordenan por el récord histórico.',style:AppTypography.bodySmall),
             SizedBox(height:AppUiTokens.of(ctx).itemGap),
-            AppFilterField<String?>(label:'Grupo muscular',value:muscle,
+            AppFilterField<String?>(compact:true,label:'Grupo muscular',value:muscle,
               options:[const DropdownMenuItem<String?>(value:null,child:Text('Todos los músculos')),
                 for(final group in muscles)DropdownMenuItem<String?>(value:group,child:Text(group,overflow:TextOverflow.ellipsis))],
               onChanged:(v)=>update(()=>muscle=v)),
-            Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;}),child:const Text('Restablecer'))),
-          ],
-        )),
-        footerBuilder:(ctx)=>FilledButton(onPressed:()=>Navigator.pop(ctx,(order:order,muscle:muscle)),child:const Text('Aplicar filtros')),
-      );
+          ]),
+        )));
       if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;});
     }finally{_filterOpen=false;}
   }
@@ -185,6 +186,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     // Fall back to "Todos" when a muscle no longer has recorded work.
     final selectedMuscle = muscles.contains(_muscle) ? _muscle : null;
+    _muscle=selectedMuscle;
     final search = normalizeProgressSearch(_search);
     final matching = entries.where((entry) =>
         normalizeProgressSearch(entry.exercise.name).contains(search) &&
@@ -220,13 +222,18 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                 Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
                   controller:_compactSearchController,focusNode:_searchFocus,showClear:false,
                   hint:'Buscar ejercicio',onChanged:(value)=>setState(()=>_search=value))),
-                IconButton(key:const ValueKey('progress_exercises_toggle_filters'),tooltip:'Filtros de ejercicios',
-                  onPressed:()=>_openCompactFilters(muscles),
-                  icon:Badge(isLabelVisible:_order!=ExerciseProgressOrder.recent||selectedMuscle!=null,smallSize:7,child:const Icon(Icons.tune_rounded))),
+                AppFilterButton(key:const ValueKey('progress_exercises_toggle_filters'),
+                  count:(_order==ExerciseProgressOrder.recent?0:1)+(selectedMuscle==null?0:1),
+                  onPressed:()=>_openCompactFilters(muscles)),
               ]),
               KeyboardFieldNavigation(fields:[_searchFocus]),
-              Text('${_order.label} · ${selectedMuscle??'Todos los músculos'} · ${matching.length}',
-                style:AppTypography.bodySmall),
+              if(_order==ExerciseProgressOrder.recent&&selectedMuscle==null)
+                Text('Recientes · Todos los músculos · ${matching.length}',style:AppTypography.bodySmall)
+              else ...[
+                AppFilterSummaryBar(labels:[if(_order!=ExerciseProgressOrder.recent)_order.label,if(selectedMuscle!=null)selectedMuscle],
+                  onRemove:(i)=>setState((){if(i==0&&_order!=ExerciseProgressOrder.recent){_order=ExerciseProgressOrder.recent;}else{_muscle=null;}})),
+                Text('${matching.length} ejercicios',style:AppTypography.bodySmall),
+              ],
             ]),
           )
         else if (widget.initialExerciseId == null)
@@ -305,62 +312,17 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           child: Column(
             children: [
-              Row(
-                children: [
-                  const SizedBox(width: 62, child: Text('Orden')),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButton<ExerciseProgressOrder>(
-                      key: const ValueKey('progress_exercises_sort'),
-                      isExpanded: true,
-                      isDense: true,
-                      value: _order,
-                      items: [
-                        for (final option in ExerciseProgressOrder.values)
-                          DropdownMenuItem(
-                            value: option,
-                            child: Text(option.label,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (next) {
-                        if (next != null) setState(() => _order = next);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const SizedBox(width: 62, child: Text('Músculo')),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButton<String?>(
-                      key: const ValueKey('progress_exercises_muscle'),
-                      isExpanded: true,
-                      isDense: true,
-                      value: selectedMuscle,
-                      hint: const Text('Todos'),
-                      selectedItemBuilder: (context) => [
-                        const Text('Todos', overflow: TextOverflow.ellipsis),
-                        for (final group in muscles)
-                          Text(group, maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                      ],
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null, child: Text('Todos los músculos')),
-                        for (final group in muscles)
-                          DropdownMenuItem<String?>(
-                            value: group, child: Text(group)),
-                      ],
-                      onChanged: (selected) =>
-                          setState(() => _muscle = selected),
-                    ),
-                  ),
-                ],
-              ),
+              AppFilterField<ExerciseProgressOrder>(controlKey:const ValueKey('progress_exercises_sort'),
+                compact:true,label:'Orden',value:_order,options:[
+                  for(final option in ExerciseProgressOrder.values)DropdownMenuItem(value:option,
+                    child:Text(option.label,overflow:TextOverflow.ellipsis))],
+                onChanged:(next){if(next!=null)setState(()=>_order=next);}),
+              SizedBox(height:AppUiTokens.of(context).itemGap),
+              AppFilterField<String?>(controlKey:const ValueKey('progress_exercises_muscle'),
+                compact:true,label:'Grupo muscular',value:selectedMuscle,options:[
+                  const DropdownMenuItem<String?>(value:null,child:Text('Todos los músculos')),
+                  for(final group in muscles)DropdownMenuItem<String?>(value:group,child:Text(group,overflow:TextOverflow.ellipsis))],
+                onChanged:(v)=>setState(()=>_muscle=v)),
             ],
           ),
         ),

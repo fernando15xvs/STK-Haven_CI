@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_search_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -39,7 +40,6 @@ class ExerciseLibraryPage extends ConsumerStatefulWidget {
 class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
-  String _selectedMuscle = ExerciseLibraryFilter.allOption;
   bool _favoritesOnly = false;
   AdvancedExerciseFilterSelection _advanced = const AdvancedExerciseFilterSelection();
   ExerciseLibrarySort _sort = ExerciseLibrarySort.relevance;
@@ -52,34 +52,16 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     super.dispose();
   }
 
-  static const _muscles = [
-    'Todos',
-    'Pecho',
-    'Espalda',
-    'Piernas',
-    'Hombros',
-    'Brazos',
-    'Core',
-  ];
-
   Future<void> _chooseAdvancedFilters(List<String> equipmentOptions) async {
     if(_selectionSheetOpen)return;
     _selectionSheetOpen=true;
     try{
-    final result = await BottomActionSheet.open<AdvancedExerciseFilterSelection>(context: context, showClose: true, confirmDiscard: true, builder: (_) => FractionallySizedBox(
-        heightFactor: 0.9,
-        child: AdvancedExerciseFilterSheet(
-          initialSelection: _advanced, equipmentOptions: equipmentOptions,
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-    setState(() {
-      _advanced = result;
-      if (result.anatomyId != null) {
-        _selectedMuscle = ExerciseLibraryFilter.allOption;
-      }
-    });
+      final result=await BottomActionSheet.open<AdvancedExerciseFilterSelection>(
+        context:context,builder:(_)=>AdvancedExerciseFilterSheet(
+          initialSelection:_advanced.normalized(equipmentOptions),equipmentOptions:equipmentOptions));
+      if(!mounted||result==null)return;
+      final liveOptions=ExerciseLibraryFilter.equipmentOptions(ref.read(exerciseListProvider));
+      setState(()=>_advanced=result.normalized(liveOptions));
     }finally{_selectionSheetOpen=false;}
   }
 
@@ -95,7 +77,6 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     _searchController.clear();
     setState(() {
       _searchQuery = '';
-      _selectedMuscle = ExerciseLibraryFilter.allOption;
       _favoritesOnly = false;
       _advanced = const AdvancedExerciseFilterSelection();
       _sort = ExerciseLibrarySort.relevance;
@@ -198,6 +179,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   }
 
   String _facetLabel(ExerciseLibraryFacet facet) => switch (facet) {
+    ExerciseLibraryFacet.muscle => _advanced.muscle,
     ExerciseLibraryFacet.equipment => _advanced.equipment,
     ExerciseLibraryFacet.laterality => switch (_advanced.laterality) {
       ExerciseLateralityFilter.unilateral => 'Unilateral',
@@ -252,43 +234,34 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     final historyIndex = ref.watch(workoutHistoryIndexProvider);
     final weightUnit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final equipmentOptions = ExerciseLibraryFilter.equipmentOptions(allExercises);
+    final selection = _advanced.normalized(equipmentOptions);
+    _advanced=selection;
     final filtered = ExerciseLibraryFilter.apply(
       exercises: allExercises,
       query: _searchQuery,
-      muscle: _selectedMuscle,
-      anatomyId: _advanced.anatomyId,
-      equipment: _advanced.equipment,
-      laterality: _advanced.laterality,
-      movementCategory: _advanced.movementCategory,
-      mechanics: _advanced.mechanics,
-      difficulty: _advanced.difficulty,
-      bodyweightOnly: _advanced.bodyweightOnly,
-      customOnly: _advanced.customOnly,
-      includeSecondary: _advanced.includeSecondary,
+      muscle: selection.muscle,
+      anatomyId: selection.anatomyId,
+      equipment: selection.equipment,
+      laterality: selection.laterality,
+      movementCategory: selection.movementCategory,
+      mechanics: selection.mechanics,
+      difficulty: selection.difficulty,
+      bodyweightOnly: selection.bodyweightOnly,
+      customOnly: selection.customOnly,
+      includeSecondary: selection.includeSecondary,
       favoriteIds: favoriteIds,
       favoritesOnly: _favoritesOnly,
       sort: _sort,
       historyIndex: historyIndex,
     );
-    final facets = _advanced.activeFacets;
+    final facets = selection.activeFacets;
+    final summaryFacets=facets.where((f)=>f!=ExerciseLibraryFacet.muscle).toList();
     final typing = MobileKeyboard.isVisible(context);
 
-    Widget chip(String label, bool selected, VoidCallback onTap,
-        {IconData? icon}) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: FilterChip(
-        avatar: icon == null ? null : Icon(icon, size: 17,
-            color: selected ? colors.onPrimary : colors.textSecondary),
-        label: Text(label),
-        labelStyle: AppTypography.labelMedium.copyWith(
-          color: selected ? colors.onPrimary : colors.textSecondary,
-        ),
-        selected: selected, showCheckmark: false,
-        onSelected: (_) => onTap(),
-        selectedColor: colors.primary, backgroundColor: colors.surfaceHigh,
-        side: BorderSide.none,
-      ),
-    );
+    Widget chip(String label,bool selected,VoidCallback onTap,{IconData? icon}) =>
+      Padding(padding:EdgeInsets.only(right:AppUiTokens.of(context).itemGap/2),
+        child:AppFilterChoice(label:Text(label),selected:selected,
+          avatar:icon==null?null:Icon(icon,size:17),onSelected:(_)=>onTap()));
 
     return Scaffold(
       appBar: AppBar(
@@ -320,23 +293,8 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                     onChanged: (value) => setState(() => _searchQuery = value),
                   )),
                   const SizedBox(width: 8),
-                  IconButton.filled(
-                    key: const Key('open_advanced_exercise_filters'),
-                    tooltip: 'Filtros (${facets.length} activos)',
-                    style: IconButton.styleFrom(
-                      backgroundColor: colors.primary, foregroundColor: colors.onPrimary,
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: () {
-                      FocusScope.of(context).unfocus();
-                      _chooseAdvancedFilters(equipmentOptions);
-                    },
-                    icon: Badge(
-                      isLabelVisible: facets.isNotEmpty,
-                      label: Text('${facets.length}'),
-                      child: const Icon(Icons.tune),
-                    ),
-                  ),
+                  AppFilterButton(key:const Key('open_advanced_exercise_filters'),count:facets.length,
+                    onPressed:(){FocusScope.of(context).unfocus();_chooseAdvancedFilters(equipmentOptions);}),
                 ],
               ),
             ),
@@ -348,30 +306,15 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                 chip('Favoritos', _favoritesOnly,
                     () => setState(() => _favoritesOnly = !_favoritesOnly),
                     icon: _favoritesOnly ? Icons.star : Icons.star_border),
-                for (final muscle in _muscles)
-                  chip(muscle, _advanced.anatomyId == null && _selectedMuscle == muscle,
-                    () => setState(() {
-                      _selectedMuscle = muscle;
-                      _advanced = _advanced.without(ExerciseLibraryFacet.anatomy);
-                    })),
+                for (final muscle in ExerciseLibraryFilter.broadMuscles)
+                  chip(muscle, selection.anatomyId == null && selection.muscle == muscle,
+                    () => setState(() => _advanced = selection.withMuscle(muscle))),
               ]),
             ),
-            if (!typing && facets.isNotEmpty)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
-                child: Row(children: [
-                  for (final facet in facets)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InputChip(
-                        key: ValueKey('library_active_${facet.name}'),
-                        label: Text(_facetLabel(facet)),
-                        onDeleted: () => setState(() => _advanced = _advanced.without(facet)),
-                      ),
-                    ),
-                ]),
-              ),
+            if (!typing && summaryFacets.isNotEmpty)
+              AppFilterSummaryBar(labels:summaryFacets.map(_facetLabel).toList(),
+                keys:summaryFacets.map((f)=>ValueKey('library_active_${f.name}')).toList(),
+                onRemove:(i)=>setState(()=>_advanced=selection.without(summaryFacets[i]))),
             if (!typing)
               Padding(
               padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),

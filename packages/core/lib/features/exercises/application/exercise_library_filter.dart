@@ -10,11 +10,12 @@ enum ExerciseLateralityFilter { all, unilateral, bilateral, unspecified }
 enum ExerciseLibrarySort { relevance, alphabetical, recent, mostUsed }
 enum ExerciseLibraryFacet {
   equipment, laterality, anatomy, movement, mechanics, difficulty,
-  bodyweight, custom, secondary,
+  bodyweight, custom, secondary, muscle,
 }
 
 class AdvancedExerciseFilterSelection {
   final String equipment;
+  final String muscle;
   final ExerciseLateralityFilter laterality;
   final String? anatomyId;
   final ExerciseMovementCategory? movementCategory;
@@ -26,6 +27,7 @@ class AdvancedExerciseFilterSelection {
 
   const AdvancedExerciseFilterSelection({
     this.equipment = ExerciseLibraryFilter.allOption,
+    this.muscle = ExerciseLibraryFilter.allOption,
     this.laterality = ExerciseLateralityFilter.all,
     this.anatomyId,
     this.movementCategory,
@@ -36,7 +38,9 @@ class AdvancedExerciseFilterSelection {
     this.includeSecondary = false,
   });
 
+  bool get hasMuscleTarget => anatomyId != null || muscle != ExerciseLibraryFilter.allOption;
   List<ExerciseLibraryFacet> get activeFacets => [
+    if (anatomyId == null && muscle != ExerciseLibraryFilter.allOption) ExerciseLibraryFacet.muscle,
     if (equipment != ExerciseLibraryFilter.allOption) ExerciseLibraryFacet.equipment,
     if (laterality != ExerciseLateralityFilter.all) ExerciseLibraryFacet.laterality,
     if (anatomyId != null) ExerciseLibraryFacet.anatomy,
@@ -45,13 +49,29 @@ class AdvancedExerciseFilterSelection {
     if (difficulty != ExerciseLibraryFilter.allOption) ExerciseLibraryFacet.difficulty,
     if (bodyweightOnly) ExerciseLibraryFacet.bodyweight,
     if (customOnly) ExerciseLibraryFacet.custom,
-    if (includeSecondary) ExerciseLibraryFacet.secondary,
+    if (includeSecondary && hasMuscleTarget) ExerciseLibraryFacet.secondary,
   ];
   int get activeCount => activeFacets.length;
+
+  /// Broad labels preserve legacy matching; anatomy uses canonical IDs.
+  AdvancedExerciseFilterSelection withMuscle(String value) => AdvancedExerciseFilterSelection(
+    muscle:value,equipment:equipment,laterality:laterality,movementCategory:movementCategory,
+    mechanics:mechanics,difficulty:difficulty,bodyweightOnly:bodyweightOnly,customOnly:customOnly,
+    includeSecondary:value!=ExerciseLibraryFilter.allOption&&includeSecondary);
+
+  AdvancedExerciseFilterSelection normalized(Iterable<String> equipmentOptions) {
+    var value=this;
+    if(!equipmentOptions.contains(value.equipment))value=value.without(ExerciseLibraryFacet.equipment);
+    if(value.anatomyId!=null&&!MuscleTaxonomyV1.byId.containsKey(value.anatomyId))value=value.without(ExerciseLibraryFacet.anatomy);
+    if(value.anatomyId!=null&&value.muscle!=ExerciseLibraryFilter.allOption)value=value.without(ExerciseLibraryFacet.muscle);
+    if(!value.hasMuscleTarget&&value.includeSecondary)value=value.without(ExerciseLibraryFacet.secondary);
+    return value;
+  }
 
   AdvancedExerciseFilterSelection without(ExerciseLibraryFacet facet) =>
       AdvancedExerciseFilterSelection(
         equipment: facet == ExerciseLibraryFacet.equipment ? ExerciseLibraryFilter.allOption : equipment,
+        muscle: facet == ExerciseLibraryFacet.muscle ? ExerciseLibraryFilter.allOption : muscle,
         laterality: facet == ExerciseLibraryFacet.laterality ? ExerciseLateralityFilter.all : laterality,
         anatomyId: facet == ExerciseLibraryFacet.anatomy ? null : anatomyId,
         movementCategory: facet == ExerciseLibraryFacet.movement ? null : movementCategory,
@@ -59,21 +79,22 @@ class AdvancedExerciseFilterSelection {
         difficulty: facet == ExerciseLibraryFacet.difficulty ? ExerciseLibraryFilter.allOption : difficulty,
         bodyweightOnly: facet != ExerciseLibraryFacet.bodyweight && bodyweightOnly,
         customOnly: facet != ExerciseLibraryFacet.custom && customOnly,
-        includeSecondary: facet != ExerciseLibraryFacet.secondary && includeSecondary,
+        includeSecondary: facet != ExerciseLibraryFacet.secondary && includeSecondary &&
+          ((facet!=ExerciseLibraryFacet.anatomy&&anatomyId!=null)||
+           (facet!=ExerciseLibraryFacet.muscle&&muscle!=ExerciseLibraryFilter.allOption)),
       );
 }
 
 class ExerciseLibraryFilter {
   static const String allOption = 'Todos';
+  static const broadMuscles = [allOption,'Pecho','Espalda','Piernas','Hombros','Brazos','Core'];
 
   static List<String> equipmentOptions(Iterable<Exercise> exercises) {
-    final values = exercises
-        .map((exercise) => exercise.equipment.trim())
-        .where((equipment) => equipment.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => _normalize(a).compareTo(_normalize(b)));
-    return [allOption, ...values];
+    final values = exercises.map((e)=>e.equipment.trim())
+      .where((label)=>label.isNotEmpty&&_normalize(label)!=_normalize(allOption)).toSet().toList()
+      ..sort((a,b){final order=_normalize(a).compareTo(_normalize(b));return order==0?a.compareTo(b):order;});
+    final seen=<String>{};
+    return [allOption,for(final label in values)if(seen.add(_normalize(label)))label];
   }
 
   static bool isUnilateral(Exercise exercise) =>
@@ -186,7 +207,7 @@ class ExerciseLibraryFilter {
     WorkoutHistoryIndex? historyIndex,
   }) {
     final normalizedQuery = _normalize(query.trim());
-    final normalizedEquipment = _normalize(equipment);
+    final normalizedEquipment = _normalize(equipment.trim());
 
     final scores = <String, int>{};
     final result = exercises.where((exercise) {
@@ -196,7 +217,7 @@ class ExerciseLibraryFilter {
       scores[exercise.id] = score;
       final matchesQuery = score >= 0;
       final matchesEquipment = equipment == allOption ||
-          _normalize(exercise.equipment) == normalizedEquipment;
+          _normalize(exercise.equipment.trim()) == normalizedEquipment;
       final matchesLaterality = laterality == ExerciseLateralityFilter.all ||
           lateralityOf(exercise) == laterality;
       final matchesFavorite =

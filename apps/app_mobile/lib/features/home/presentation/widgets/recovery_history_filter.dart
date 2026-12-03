@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/recovery_history_range.dart';
 import 'package:flutter/material.dart';
@@ -19,8 +20,8 @@ class RecoveryHistoryFilter extends StatelessWidget {
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Wrap(spacing:ui.itemGap,runSpacing:AppSpacing.xs,children:[
         for(final option in const <int?>[7,30,90,null])
-          ChoiceChip(label:Text(option==null?'Todo':'$option días'),selected:custom==null&&days==option,onSelected:(_)=>onDays(option)),
-        ActionChip(avatar:const Icon(Icons.calendar_today_outlined,size:18),label:Text(custom==null?'Fechas':
+          AppFilterChoice(label:Text(option==null?'Todo':'$option días'),selected:custom==null&&days==option,onSelected:(_)=>onDays(option)),
+        ActionChip(visualDensity:VisualDensity.compact,materialTapTargetSize:MaterialTapTargetSize.padded,avatar:const Icon(Icons.calendar_today_outlined,size:18),label:Text(custom==null?'Fechas':
           '${DateFormat('dd/MM/yy').format(custom!.start)} – ${DateFormat('dd/MM/yy').format(custom!.end)}'),
           onPressed:()async{
             final last=DateTime(now.year,now.month,now.day);

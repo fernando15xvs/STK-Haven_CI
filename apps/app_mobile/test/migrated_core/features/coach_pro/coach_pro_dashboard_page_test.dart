@@ -22,6 +22,7 @@ class _Identity extends AppIdentityNotifier {
 class _Roster extends CoachProDashboardNotifier {
   final CoachProDashboardState initial;
   int searches = 0;
+  int filterRequests=0;
   int nextPages = 0;
   int refreshes = 0;
   String? query;
@@ -38,6 +39,7 @@ class _Roster extends CoachProDashboardNotifier {
   @override
   Future<void> setFilters({CoachProClientStatusFilter? clientStatus,
       bool? onlyNeedsReview, CoachProClientSort? sort}) async {
+    filterRequests++;
     statusFilter = clientStatus ?? statusFilter;
     selectedSort = sort ?? selectedSort;
     reviewFilter = onlyNeedsReview ?? reviewFilter;
@@ -142,23 +144,32 @@ void main() {
       status: CoachProDashboardStatus.ready, totalCount: 0,
     ));
     await _mount(tester, roster);
-    await tester.tap(find.text('Activos y pausados'));
+    final open=find.byKey(const ValueKey('coach_roster_filters'));
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activos y pausados').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pausados').last);
     await tester.pumpAndSettle();
-    expect(roster.statusFilter, CoachProClientStatusFilter.paused);
-    await tester.tap(find.text('Requiere revisión').first);
+    await tester.tap(find.text('Requiere revisión').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nombre').last);
     await tester.pumpAndSettle();
-    expect(roster.selectedSort, CoachProClientSort.name);
     await tester.tap(find.text('Nombre').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Adherencia (menor primero)').last);
     await tester.pumpAndSettle();
-    expect(roster.selectedSort, CoachProClientSort.adherence);
     await tester.tap(find.text('Solo requiere revisión'));
-    expect(roster.reviewFilter, isTrue);
+    await tester.pumpAndSettle();
+    expect(roster.filterRequests,0);
+    await tester.tap(find.text('Aplicar filtros'));
+    await tester.pumpAndSettle();
+    expect(roster.filterRequests,1);
+    expect(roster.statusFilter,CoachProClientStatusFilter.paused);
+    expect(roster.selectedSort,CoachProClientSort.adherence);
+    expect(roster.reviewFilter,isTrue);
     expect(tester.takeException(), isNull);
   });
 

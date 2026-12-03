@@ -42,12 +42,12 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
               _buildConfirmedMeals(colors),
             if (_history.isNotEmpty)
               Wrap(spacing:8,runSpacing:8,children:[
-                ChoiceChip(
+                AppFilterChoice(
                   label:const Text('Todos los análisis'),
                   selected:!_showFavoriteMealsOnly,
                   onSelected:(_)=>setState(()=>_showFavoriteMealsOnly=false),
                 ),
-                ChoiceChip(
+                AppFilterChoice(
                   key:const ValueKey('nutrition_favorite_meals_filter'),
                   label:const Text('Favoritos'),
                   selected:_showFavoriteMealsOnly,
@@ -195,7 +195,7 @@ mixin _NutritionHistoryPresentation on _NutritionPageStateBase {
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
         for(final tab in const [(0,'Diario'),(1,'Análisis guardados'),(2,'Favoritos'),(3,'Recientes')])
-          ChoiceChip(key:ValueKey('nutrition_diary_tab_${tab.$1}'),label:Text(tab.$2),selected:_diaryTab==tab.$1,
+          AppFilterChoice(key:ValueKey('nutrition_diary_tab_${tab.$1}'),label:Text(tab.$2),selected:_diaryTab==tab.$1,
             onSelected:(_)=>setState((){_diaryTab=tab.$1;_diaryVisibleCount=30;})),
       ]),
       SizedBox(height:ui.sectionGap),

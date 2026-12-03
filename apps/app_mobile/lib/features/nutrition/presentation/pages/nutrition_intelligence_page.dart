@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';

@@ -1,3 +1,7 @@
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/features/coach_pro/presentation/coach_pro_review_inbox_page.dart';
 import 'package:gym_tracker/features/coach/presentation/pages/coach_connections_page.dart';
@@ -84,6 +88,47 @@ class _DashboardState extends ConsumerState<_Dashboard>
     with WidgetsBindingObserver {
   final _search = TextEditingController();
   Timer? _debounce;
+  bool _filterOpen=false;
+
+  int _filterCount(CoachProClientStatusFilter status,CoachProClientSort sort,bool review)=>
+    (status==CoachProClientStatusFilter.all?0:1)+(sort==CoachProClientSort.review?0:1)+(review?1:0);
+  String _statusLabel(CoachProClientStatusFilter status)=>switch(status){
+    CoachProClientStatusFilter.all=>'Activos y pausados',CoachProClientStatusFilter.active=>'Activos',CoachProClientStatusFilter.paused=>'Pausados'};
+  String _sortLabel(CoachProClientSort sort)=>switch(sort){
+    CoachProClientSort.review=>'Requiere revisión',CoachProClientSort.name=>'Nombre',
+    CoachProClientSort.recentWorkout=>'Último entreno',CoachProClientSort.adherence=>'Adherencia (menor primero)'};
+
+  Future<void> _openFilters(CoachProDashboardState initial)async{
+    if(_filterOpen)return;
+    _filterOpen=true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    var status=initial.clientStatus;
+    var sort=initial.sort;
+    var review=initial.onlyNeedsReview;
+    try{
+      final result=await BottomActionSheet.open<({CoachProClientStatusFilter status,CoachProClientSort sort,bool review})>(
+        context:context,builder:(_)=>StatefulBuilder(builder:(ctx,update)=>AppFilterSheet(
+          title:'Filtrar clientes',activeCount:_filterCount(status,sort,review),resetEnabled:_filterCount(status,sort,review)>0,
+          onReset:()=>update((){status=CoachProClientStatusFilter.all;sort=CoachProClientSort.review;review=false;}),
+          onApply:()=>Navigator.pop(ctx,(status:status,sort:sort,review:review)),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            AppFilterField<CoachProClientStatusFilter>(compact:true,label:'Estado',value:status,
+              options:[for(final option in CoachProClientStatusFilter.values)DropdownMenuItem(value:option,child:Text(_statusLabel(option)))],
+              onChanged:(v){if(v!=null)update(()=>status=v);}),
+            SizedBox(height:AppUiTokens.of(ctx).itemGap),
+            AppFilterField<CoachProClientSort>(compact:true,label:'Ordenar por',value:sort,
+              options:[for(final option in CoachProClientSort.values)DropdownMenuItem(value:option,child:Text(_sortLabel(option),overflow:TextOverflow.ellipsis))],
+              onChanged:(v){if(v!=null)update(()=>sort=v);}),
+            AppFilterToggle(title:'Solo requiere revisión',value:review,onChanged:(v)=>update(()=>review=v)),
+            const Text('La revisión y la adherencia solo utilizan los datos compartidos con permiso.'),
+          ]),
+        )));
+      if(!mounted||result==null||ref.read(appIdentityProvider).userId!=widget.userId)return;
+      final current=ref.read(coachProDashboardProvider);
+      if(current.clientStatus==result.status&&current.sort==result.sort&&current.onlyNeedsReview==result.review)return;
+      await ref.read(coachProDashboardProvider.notifier).setFilters(clientStatus:result.status,sort:result.sort,onlyNeedsReview:result.review);
+    }finally{_filterOpen=false;}
+  }
 
   @override
   void initState() {
@@ -259,66 +304,12 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       onChanged: _searchChanged,
                       onSubmitted: _searchChanged,
                     ),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 250,
-                          child: DropdownButtonFormField<CoachProClientStatusFilter>(
-                            key: ValueKey('status-${state.clientStatus.name}'),
-                            initialValue: state.clientStatus,
-                            isExpanded: true,
-                            decoration: const InputDecoration(labelText: 'Estado'),
-                            items: const [
-                              DropdownMenuItem(value: CoachProClientStatusFilter.all,
-                                  child: Text('Activos y pausados', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: CoachProClientStatusFilter.active,
-                                  child: Text('Activos', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: CoachProClientStatusFilter.paused,
-                                  child: Text('Pausados', overflow: TextOverflow.ellipsis)),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) unawaited(ref.read(
-                                coachProDashboardProvider.notifier,
-                              ).setFilters(clientStatus: value));
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 250,
-                          child: DropdownButtonFormField<CoachProClientSort>(
-                            key: ValueKey('sort-${state.sort.name}'),
-                            initialValue: state.sort,
-                            isExpanded: true,
-                            decoration: const InputDecoration(labelText: 'Ordenar por'),
-                            items: const [
-                              DropdownMenuItem(value: CoachProClientSort.review,
-                                  child: Text('Requiere revisión', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: CoachProClientSort.name,
-                                  child: Text('Nombre', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: CoachProClientSort.recentWorkout,
-                                  child: Text('Último entreno', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: CoachProClientSort.adherence,
-                                  child: Text('Adherencia (menor primero)', overflow: TextOverflow.ellipsis)),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) unawaited(ref.read(
-                                coachProDashboardProvider.notifier,
-                              ).setFilters(sort: value));
-                            },
-                          ),
-                        ),
-                        FilterChip(
-                          label: const Text('Solo requiere revisión'),
-                          selected: state.onlyNeedsReview,
-                          onSelected: (value) => unawaited(ref.read(
-                            coachProDashboardProvider.notifier,
-                          ).setFilters(onlyNeedsReview: value)),
-                        ),
-                      ],
-                    ),
+                    Row(children:[
+                      Expanded(child:Text('${_statusLabel(state.clientStatus)} · ${_sortLabel(state.sort)}${state.onlyNeedsReview?' · Solo requiere revisión':''}',
+                        style:AppTypography.bodySmall)),
+                      AppFilterButton(key:const ValueKey('coach_roster_filters'),
+                        count:_filterCount(state.clientStatus,state.sort,state.onlyNeedsReview),onPressed:()=>_openFilters(state)),
+                    ]),
                     const SizedBox(height: 8),
                     const Text('Revisión y último entreno usan progreso compartido. Adherencia requiere también permiso para programas; sin datos autorizados aparece al final.'),
                     const SizedBox(height: 8),

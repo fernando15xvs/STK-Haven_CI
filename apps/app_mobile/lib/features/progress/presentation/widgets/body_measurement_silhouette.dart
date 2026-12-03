@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'dart:math' as math;
@@ -563,7 +564,7 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
         ]else const Text('Sin registros todavía.'),
         SizedBox(height:ui.sectionGap),
         Text('Evolución',style:AppTypography.headlineSmall),
-        DropdownButton<int?>(key:const Key('measurement_detail_period'),isExpanded:true,value:_months,items:const [
+        AppFilterField<int?>(controlKey:const Key('measurement_detail_period'),compact:true,label:'Período',value:_months,options:const [
           DropdownMenuItem<int?>(value:null,child:Text('Todo')),
           DropdownMenuItem<int?>(value:1,child:Text('1 mes')),
           DropdownMenuItem<int?>(value:3,child:Text('3 meses')),

@@ -535,6 +535,7 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
     final unit=ref.watch(settingsProvider).weightUnit;
     final years=all.map((r)=>r.date.toLocal().year).toSet().toList()..sort((a,b)=>b.compareTo(a));
     final year=years.contains(_year)?_year:null;
+    _year=year;
     final records=all.where((r)=>(year==null||r.date.toLocal().year==year)&&(_metric==null||_metric!.value(r)!=null)).toList();
     final ui=AppUiTokens.of(context);
     String value(MeasurementMetric metric,double v)=>metric==MeasurementMetric.weight
@@ -542,18 +543,22 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
       :'${v.toStringAsFixed(1).replaceAll('.',',')} ${metric.unit}';
     return Scaffold(appBar:AppBar(title:const Text('Historial de medidas')),
       body:SafeArea(top:false,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Padding(padding:ui.pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),child:Column(children:[
-          AppFilterField<int?>(key:const Key('measurement_history_year'),value:year,label:'Año',
+        Padding(padding:ui.pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),child:LayoutBuilder(builder:(context,limits){
+           final fields=<Widget>[
+          AppFilterField<int?>(key:const Key('measurement_history_year'),compact:true,value:year,label:'Año',
             options:[const DropdownMenuItem<int?>(value:null,child:Text('Todos los años')),
               for(final y in years)DropdownMenuItem<int?>(value:y,child:Text('$y'))],
             onChanged:(v)=>setState(()=>_year=v)),
-          SizedBox(height:ui.itemGap),
-          AppFilterField<MeasurementMetric?>(key:const Key('measurement_history_metric'),value:_metric,label:'Medida',
+          AppFilterField<MeasurementMetric?>(key:const Key('measurement_history_metric'),compact:true,value:_metric,label:'Medida',
             options:[const DropdownMenuItem<MeasurementMetric?>(value:null,child:Text('Todas las medidas')),
               for(final m in MeasurementMetric.values)DropdownMenuItem<MeasurementMetric?>(value:m,child:Text(m.label,overflow:TextOverflow.ellipsis))],
             onChanged:(v)=>setState(()=>_metric=v)),
-        ])),
-        Expanded(child:records.isEmpty?ListView(padding:ui.pageInsets(),children:[
+         ];
+           return limits.maxWidth>=340&&MediaQuery.textScalerOf(context).scale(14)<=17.5
+             ?Row(children:[Expanded(child:fields[0]),SizedBox(width:ui.itemGap),Expanded(child:fields[1])])
+             :Column(children:[fields[0],SizedBox(height:ui.itemGap),fields[1]]);
+         })),
+         Expanded(child:records.isEmpty?ListView(padding:ui.pageInsets(),children:[
           AppEmptyState(icon:Icons.history_outlined,title:all.isEmpty?'Todavía no hay medidas':'Sin coincidencias',
             description:all.isEmpty?'Registra una medida para consultar su evolución.':'No hay registros con estos filtros.',
             actionLabel:all.isEmpty?'Nueva medida':'Restablecer filtros',

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
@@ -308,8 +309,8 @@ class _SleepHistoryPageState extends ConsumerState<SleepHistoryPage>{
         Text(showQuality?'${history.qualityCount} valoraciones · check-ins y registros anteriores':
           '${history.durationCount} noches con duración registrada',style:AppTypography.bodySmall),
         SizedBox(height:ui.itemGap),
-        Wrap(spacing:ui.itemGap,children:[ChoiceChip(label:const Text('Duración'),selected:!showQuality,onSelected:(_)=>setState(()=>showQuality=false)),
-          ChoiceChip(label:const Text('Calidad'),selected:showQuality,onSelected:(_)=>setState(()=>showQuality=true))]),
+        Wrap(spacing:ui.itemGap,children:[AppFilterChoice(label:const Text('Duración'),selected:!showQuality,onSelected:(_)=>setState(()=>showQuality=false)),
+          AppFilterChoice(label:const Text('Calidad'),selected:showQuality,onSelected:(_)=>setState(()=>showQuality=true))]),
         if(chartKeys.isNotEmpty)SingleChildScrollView(scrollDirection:Axis.horizontal,reverse:true,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
           for(final key in chartKeys)_SleepBar(day:key,value:showQuality?byDay[key]?.quality:byDay[key]?.minutes,goal:showQuality?null:goal,quality:showQuality),
         ])),

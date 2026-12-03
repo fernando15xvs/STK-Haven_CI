@@ -32,6 +32,22 @@ void main() {
   ];
 
   group('ExerciseLibraryFilter', () {
+    test('muscle and anatomy are one target; secondary requires a target', () {
+      const empty = AdvancedExerciseFilterSelection(includeSecondary:true);
+      expect(empty.activeCount,0);
+      expect(empty.normalized(['Todos']).includeSecondary,isFalse);
+      final selected=const AdvancedExerciseFilterSelection(muscle:'Pecho',includeSecondary:true,equipment:'Polea');
+      expect(selected.activeCount,3);
+      expect(selected.without(ExerciseLibraryFacet.muscle).includeSecondary,isFalse);
+      expect(selected.withMuscle('Espalda').muscle,'Espalda');
+      final anatomical=const AdvancedExerciseFilterSelection(muscle:'Pecho',anatomyId:'mg_back',includeSecondary:true);
+      final normalized=anatomical.normalized(['Todos']);
+      expect(normalized.muscle,'Todos');
+      expect(normalized.anatomyId,'mg_back');
+      expect(normalized.activeCount,2);
+      expect(normalized.withMuscle('Todos').activeCount,0);
+      expect(selected.normalized(['Todos']).equipment,'Todos');
+    });
     test('builds deterministic equipment options', () {
       expect(
         ExerciseLibraryFilter.equipmentOptions(exercises),
@@ -39,6 +55,13 @@ void main() {
       );
     });
 
+    test('equipment options ignore whitespace and equivalent spellings', () {
+      final extra=Exercise(id:'space',name:'Ejercicio',muscleGroup:'Espalda',equipment:' Polea ');
+      final duplicate=Exercise(id:'case',name:'Otro',muscleGroup:'Espalda',equipment:'polea');
+      final catalog=[...exercises,extra,duplicate];
+      expect(ExerciseLibraryFilter.equipmentOptions(catalog).where((e)=>e.toLowerCase()=='polea'),hasLength(1));
+      expect(ExerciseLibraryFilter.apply(exercises:catalog,equipment:'Polea').map((e)=>e.id),containsAll(['pulldown','space','case']));
+    });
     test('filters by muscle and exact equipment', () {
       final result = ExerciseLibraryFilter.apply(
         exercises: exercises,

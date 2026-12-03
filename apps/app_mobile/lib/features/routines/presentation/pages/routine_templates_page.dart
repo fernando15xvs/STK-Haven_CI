@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:core/core/constants/preset_exercises.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/routine_template.dart';
@@ -99,21 +101,21 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
               SizedBox(height:ui.itemGap),
               Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
                 for(final level in ['Todos','Principiante','Intermedio','Avanzado'])
-                  ChoiceChip(label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level)),
+                  AppFilterChoice(label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level)),
               ]),
               SizedBox(height:ui.itemGap),
-              DropdownButtonFormField<int>(isExpanded:true,initialValue:_days,
-                decoration:const InputDecoration(labelText:'Días por semana'),
-                items:[const DropdownMenuItem<int>(value:null,child:Text('Cualquier frecuencia')),
+              AppFilterField<int>(compact:true,value:_days,label:'Días por semana',options:[const DropdownMenuItem<int>(value:null,child:Text('Cualquier frecuencia')),
                   for(final d in [1,2,3,4,5,6])DropdownMenuItem(value:d,child:Text('$d días'))],
                 onChanged:(v)=>setState(()=>_days=v)),
               SizedBox(height:ui.itemGap),
-              DropdownButtonFormField<String>(initialValue:_equipment,isExpanded:true,
-                decoration:const InputDecoration(labelText:'Equipamiento'),
-                items:[for(final label in ['Todos','Gimnasio','Mancuernas y apoyo firme'])DropdownMenuItem(value:label,child:Text(label))],
+              AppFilterField<String>(compact:true,value:_equipment,label:'Equipamiento',options:[for(final label in ['Todos','Gimnasio','Mancuernas y apoyo firme'])DropdownMenuItem(value:label,child:Text(label))],
                 onChanged:(v)=>setState(()=>_equipment=v??'Todos')),
               SizedBox(height:ui.sectionGap),
-              if(families.values.every((v)=>v.isEmpty))const Text('No hay programas con estos filtros.',textAlign:TextAlign.center),
+              if(families.values.every((v)=>v.isEmpty))Column(children:[
+                const Text('No hay programas con estos filtros.',textAlign:TextAlign.center),
+                TextButton(onPressed:()=>setState((){_level='Todos';_days=null;_equipment='Todos';}),child:const Text('Restablecer filtros')),
+                if(query.isNotEmpty)TextButton(onPressed:()=>setState(()=>_search.clear()),child:const Text('Borrar búsqueda')),
+              ]),
               for(final entry in families.entries.where((e)=>e.value.isNotEmpty))
                 Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:PremiumCard(
                   padding:ui.compactCardInsets,
