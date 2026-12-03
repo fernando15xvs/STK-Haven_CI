@@ -11,24 +11,52 @@ void main() {
       expect(RegExp(r'\bshowModalBottomSheet\s*(?:<[^\n(]+>)?\s*\(').hasMatch(source),isFalse,reason:file.path);
     }
   });
-  testWidgets('shared sheet reserves the bottom system inset once', (tester) async {
-    tester.view.padding=const FakeViewPadding(bottom:34);
-    tester.view.viewPadding=const FakeViewPadding(bottom:34);
-    addTearDown(tester.view.resetPadding);
-    addTearDown(tester.view.resetViewPadding);
-    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
-      TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,builder:(_)=>
-        AppSheetFrame(title:'Prueba',onClose:()=>Navigator.of(context).pop(),
-          content:const SizedBox(height:60),footer:const SizedBox(key:ValueKey('footer'),height:40))),
-        child:const Text('Abrir'))))));
-    await tester.tap(find.text('Abrir'));await tester.pumpAndSettle();
-    final footer=tester.getBottomLeft(find.byKey(const ValueKey('footer'))).dy;
-    final screen=tester.view.physicalSize.height/tester.view.devicePixelRatio;
-    final gap=screen-footer;
-    expect(gap,greaterThanOrEqualTo(34));
-    expect(gap,lessThan(68));
-    expect(tester.takeException(),isNull);
-  });
+  // Flutter test views report physical pixels; the layout is in logical dp.
+  // Measure the delta from a zero-inset baseline so design-token padding is
+  // not mistaken for system padding. Detect both missing and doubled insets.
+  for (final dpr in [1.0, 3.0]) {
+    testWidgets('shared sheet reserves bottom and keyboard insets once at DPR $dpr', (tester) async {
+      tester.view.devicePixelRatio=dpr;
+      tester.view.physicalSize=Size(390*dpr,844*dpr);
+      tester.view.padding=const FakeViewPadding();
+      tester.view.viewPadding=const FakeViewPadding();
+      tester.view.viewInsets=const FakeViewPadding();
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+        TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,builder:(ctx)=>
+          AppSheetFrame(title:'Prueba',onClose:()=>Navigator.of(ctx).pop(),
+            content:const SizedBox(height:60),footer:const SizedBox(key:ValueKey('footer'),height:40))),
+          child:const Text('Abrir'))))));
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      double gap()=>tester.view.physicalSize.height/dpr-
+          tester.getBottomLeft(find.byKey(const ValueKey('footer'))).dy;
+      final baseline=gap();
+      expect(baseline,greaterThanOrEqualTo(0));
+      for (final inset in [24.0,34.0,48.0]) {
+        tester.view.padding=FakeViewPadding(bottom:inset*dpr);
+        tester.view.viewPadding=FakeViewPadding(bottom:inset*dpr);
+        await tester.pumpAndSettle();
+        expect(gap()-baseline,closeTo(inset,0.01),reason:'system inset $inset dp');
+      }
+      // With IME visible Flutter reports zero bottom padding while viewPadding
+      // retains the underlying system navigation area.
+      tester.view.padding=const FakeViewPadding();
+      tester.view.viewPadding=FakeViewPadding(bottom:34*dpr);
+      tester.view.viewInsets=FakeViewPadding(bottom:280*dpr);
+      await tester.pumpAndSettle();
+      expect(gap()-baseline,closeTo(280,0.01),reason:'keyboard inset without extra system padding');
+      tester.view.viewInsets=const FakeViewPadding();
+      tester.view.padding=FakeViewPadding(bottom:34*dpr);
+      await tester.pumpAndSettle();
+      expect(gap()-baseline,closeTo(34,0.01),reason:'system inset restored after IME');
+      expect(tester.takeException(),isNull);
+    });
+  }
   testWidgets('outside and downward gestures do not close; X closes', (tester) async {
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
       TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,showClose:true,
