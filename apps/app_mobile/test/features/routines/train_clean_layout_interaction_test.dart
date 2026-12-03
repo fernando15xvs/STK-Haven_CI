@@ -319,12 +319,31 @@ void main() {
     expect(find.widgetWithText(AppBar,'Detalle de entrenamiento'),findsOneWidget);
     expect(find.text('1 h 48 min'),findsOneWidget);
     expect(find.text('1/2'),findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Ejercicio histórico'),200);
-    await tester.tap(find.text('Ejercicio histórico'));
+    // Lazy children can exist in the list's cache while still outside the
+    // viewport. Settle the scroll and verify the actual hit target.
+    final scrollable = find.byType(Scrollable);
+    expect(scrollable, findsOneWidget);
+    Future<void> reveal(Finder target) async {
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, 120, scrollable: scrollable);
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsOneWidget);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+    }
+    final exercise = find.text('Ejercicio histórico');
+    await reveal(exercise);
+    await tester.tap(exercise.hitTestable());
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Omitida'),150);
-    expect(find.text('Omitida'),findsOneWidget);
-    expect(find.textContaining('RIR 2'),findsOneWidget);
+    // Read the completed set before scrolling farther down to the skipped one.
+    final recordedRir = find.textContaining('RIR 2');
+    await reveal(recordedRir);
+    expect(recordedRir, findsOneWidget);
+    final skipped = find.text('Omitida');
+    await reveal(skipped);
+    expect(skipped, findsOneWidget);
     expect(tester.takeException(),isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -560,27 +579,42 @@ void main() {
 
   testWidgets('planning omission persists only after confirmation and can be restored', (tester) async {
     await _pumpTrain(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(RoutinesPage)));
+    final original = container.read(activeTrainingProgramProvider)!;
     await tester.tap(find.byKey(const ValueKey('train_open_planning')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Adaptar sesión 1'));
+    expect(find.byType(AdaptivePlanningSheet), findsOneWidget);
+    expect(ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet))), same(container));
+    await tester.tap(find.byTooltip('Adaptar sesión 1').hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Omitir sesión'));
     await tester.pumpAndSettle();
+    expect(container.read(activeTrainingProgramProvider), same(original));
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Omitida'), findsOneWidget);
-    final container = ProviderScope.containerOf(tester.element(find.byType(RoutinesPage)));
     final program = container.read(activeTrainingProgramProvider)!;
     expect(program.completions, isEmpty);
     expect(ProgramAdaptationPolicy.current(program).first.status, PlanOccurrenceStatus.omitted);
-    await tester.tap(find.byTooltip('Adaptar sesión 1'));
+    final restoreAction = find.byTooltip('Adaptar sesión 1');
+    await tester.ensureVisible(restoreAction);
+    await tester.pumpAndSettle();
+    expect(restoreAction.hitTestable(), findsOneWidget);
+    await tester.tap(restoreAction.hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restaurar sesión'));
     await tester.pumpAndSettle();
+    expect(ProgramAdaptationPolicy.current(container.read(activeTrainingProgramProvider)!).first.status, PlanOccurrenceStatus.omitted);
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Omitida'), findsNothing);
-    expect(container.read(activeTrainingProgramProvider)!.completions, isEmpty);
+    final restored = container.read(activeTrainingProgramProvider)!;
+    expect(restored.completions, isEmpty);
+    expect(ProgramAdaptationPolicy.current(restored).first.status, PlanOccurrenceStatus.pending);
+    await tester.tap(find.byTooltip('Cerrar planificación').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutinesPage), findsOneWidget);
+    expect(find.byType(AdaptivePlanningSheet), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
