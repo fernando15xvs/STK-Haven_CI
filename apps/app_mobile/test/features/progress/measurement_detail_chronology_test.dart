@@ -4,6 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/body_measurement_silhouette.dart';
 
+// A ListView builds its children and their LayoutBuilders lazily. A chart
+// outside the viewport is not missing from the page; exercise real scrolling
+// before verifying its painted area and selected record.
+Future<void> reveal(WidgetTester tester, Finder target) async {
+  final scrollable = find.descendant(
+    of: find.byType(MeasurementMuscleDetailPage),
+    matching: find.byType(Scrollable),
+  );
+  expect(scrollable, findsOneWidget);
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 120, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  expect(target.hitTestable(), findsOneWidget);
+}
+
 void main() {
   test('measurement points are chronological, latest always last', () {
     final now = DateTime(2026, 11, 14);
@@ -30,13 +49,16 @@ void main() {
     expect(find.text('Medida anterior'), findsOneWidget);
     expect(find.text('110,0 cm'), findsWidgets);
     expect(find.text('+8,0 cm'), findsWidgets);
-    expect(find.byKey(const Key('measurement_detail_chart')), findsOneWidget);
-    expect(find.byKey(const Key('measurement_chart_selected_record')), findsOneWidget);
+    final period = find.byKey(const Key('measurement_detail_period'));
+    await reveal(tester, period);
+    expect(tester.widget<DropdownButton<int?>>(period).value, isNull);
+    final chart = find.byKey(const Key('measurement_detail_chart'));
+    await reveal(tester, chart);
+    final selected = find.byKey(const Key('measurement_chart_selected_record'));
+    await reveal(tester, selected);
+    expect(tester.widget<Text>(selected).data, '118,0 cm · 14/11/2026');
     final recent=find.text('Registros recientes');
-    await tester.scrollUntilVisible(recent,180,scrollable:find.byType(Scrollable).first);
-    await tester.ensureVisible(recent);
-    await tester.pumpAndSettle();
-    expect(recent.hitTestable(),findsOneWidget);
+    await reveal(tester, recent);
     expect(find.text('118,0 cm'),findsWidgets);
     expect(find.text('110,0 cm'),findsWidgets);
     expect(tester.takeException(), isNull);
@@ -56,7 +78,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Sin cambio'), findsWidgets);
-    expect(find.byKey(const Key('measurement_detail_chart')), findsOneWidget);
+    await reveal(tester, find.byKey(const Key('measurement_detail_chart')));
+    final selected = find.byKey(const Key('measurement_chart_selected_record'));
+    await reveal(tester, selected);
+    expect(tester.widget<Text>(selected).data, '82,0 cm · 14/11/2026');
     expect(tester.takeException(), isNull);
   });
 }
