@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
+import 'package:gym_tracker/core/theme/app_palette.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:core/domain/models/appearance_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +67,67 @@ void main() {
     expect(find.text(playback.error!),findsOneWidget);
   });
 
+  testWidgets('shared Motivation filter contrast and selection in all accents and themes',
+      (tester) async {
+    tester.view.physicalSize=const Size(320,740);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for(final accent in AppAccent.values){
+      for(final (brightness,oled) in [
+        (Brightness.light,false),(Brightness.dark,false),(Brightness.dark,true),
+      ]){
+        var selected=false;
+        final theme=AppearanceTheme.build(
+          AppearanceSettings(accent:accent,oledBlack:oled),brightness);
+        await tester.pumpWidget(MaterialApp(
+          theme:theme,
+          builder:(context,child)=>MediaQuery(
+            data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(2)),
+            child:child!),
+          home:Scaffold(body:StatefulBuilder(
+            key:ValueKey((accent,brightness,oled)),
+            builder:(context,update)=>Center(child:AppFilterChoice(
+              label:const Text('Audios'),selected:selected,
+              onSelected:(v)=>update(()=>selected=v),
+            )),
+          )),
+        ));
+        await tester.pumpAndSettle();
+        final label=find.text('Audios');
+        final chip=find.byType(ChoiceChip);
+        expect(chip,findsOneWidget);
+        final reason='${accent.name} ${brightness.name} OLED=$oled';
+        void verify(bool expected){
+          final widget=tester.widget<ChoiceChip>(chip);
+          expect(widget.selected,expected,reason:reason);
+          final context=tester.element(chip);
+          final chipTheme=ChipTheme.of(context);
+          final background=expected
+            ?widget.selectedColor??chipTheme.selectedColor!
+            :widget.backgroundColor??chipTheme.backgroundColor!;
+          // Read the actual rendered label, not a source-code style string.
+          final rich=find.descendant(of:label,matching:find.byType(RichText));
+          expect(rich,findsOneWidget);
+          final foreground=tester.widget<RichText>(rich).text.style?.color;
+          expect(foreground,isNotNull,reason:reason);
+          expect(AppColors.contrast(foreground!,background),
+            greaterThanOrEqualTo(4.5),reason:reason);
+          expect(tester.getSize(chip).height,greaterThanOrEqualTo(48));
+          expect(label.hitTestable(),findsOneWidget);
+          expect(tester.takeException(),isNull,reason:reason);
+        }
+        verify(false);
+        await tester.tap(label.hitTestable());
+        await tester.pumpAndSettle();
+        verify(true);
+        await tester.tap(label.hitTestable());
+        await tester.pumpAndSettle();
+        verify(false);
+      }
+    }
+  });
+
   test('import and artwork errors never echo native private file paths',(){
     final page=File(
       'lib/features/motivation/presentation/motivation_page.dart',
@@ -77,7 +140,18 @@ void main() {
     expect(page,contains("motivation_library_safe_load_error"));
     expect(page,contains("motivation_library_retry"));
     expect(page,contains("unawaited(_loadLibrary())"));
-    expect(page,contains("labelStyle:AppTypography.labelMedium.copyWith("));
+    // Both collection and media filters must use the shared accessible
+    // presentation, rather than a private labelStyle override.
+    final collectionStart=page.indexOf('Widget _filter(String key,String title)');
+    final collectionEnd=page.indexOf('void _openNowPlaying()',collectionStart);
+    expect(collectionStart,greaterThanOrEqualTo(0));
+    expect(collectionEnd,greaterThan(collectionStart));
+    expect(page.substring(collectionStart,collectionEnd),contains('AppFilterChoice('));
+    final mediaStart=page.indexOf('for (final choice in MotivationMediaFilter.values)');
+    expect(mediaStart,greaterThanOrEqualTo(0));
+    final mediaEnd=page.indexOf('AppContextMenu<String>',mediaStart);
+    expect(mediaEnd,greaterThan(mediaStart));
+    expect(page.substring(mediaStart,mediaEnd),contains('AppFilterChoice('));
     // The retry button must remain reachable with large accessibility text.
     expect(page,contains('constraints:const BoxConstraints(minHeight:180)'));
     expect(page,contains('mainAxisSize:MainAxisSize.min'));
