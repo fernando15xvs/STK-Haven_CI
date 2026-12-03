@@ -68,6 +68,13 @@ void main(){
       await container.pump();
       expect(historyEvents.last.single.sleep,4);
       subscription.close();
+      await recovery.save(date:previous,energy:3,sleep:4,stress:2,soreness:2,expectedStorage:lease,
+        replacePrivateNote:true,privateNoteId:'opaque-reference');
+      expect(container.read(recoveryHistoryProvider).single.privateNoteId,'opaque-reference');
+      await recovery.save(date:previous,energy:3,sleep:4,stress:2,soreness:2,expectedStorage:lease);
+      expect(container.read(recoveryHistoryProvider).single.privateNoteId,'opaque-reference');
+      await recovery.save(date:previous,energy:3,sleep:4,stress:2,soreness:2,expectedStorage:lease,replacePrivateNote:true);
+      expect(container.read(recoveryHistoryProvider).single.privateNoteId,isNull);
       await sleep.deleteNight(previous);
       expect(container.read(recoveryHistoryProvider).single.sleep,4);
       await expectLater(recovery.save(date:now,energy:3,sleep:3,stress:3,soreness:3,expectedStorage:Object()),throwsStateError);

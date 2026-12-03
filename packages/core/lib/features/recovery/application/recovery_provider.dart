@@ -23,6 +23,8 @@ class RecoveryCheckIn {
   final DateTime updatedAt;
   final List<String> fatiguedAreas;
   final bool painReported;
+  /// Opaque link only; private text is never stored in Hive or sent to Coach.
+  final String? privateNoteId;
 
   const RecoveryCheckIn({
     required this.date,
@@ -33,6 +35,7 @@ class RecoveryCheckIn {
     required this.updatedAt,
     this.fatiguedAreas = const [],
     this.painReported = false,
+    this.privateNoteId,
   });
 
   int get score {
@@ -68,6 +71,7 @@ class RecoveryCheckIn {
         'updatedAt': updatedAt.toIso8601String(),
         'fatiguedAreas': fatiguedAreas,
         'painReported': painReported,
+        if(privateNoteId!=null) 'privateNoteId':privateNoteId,
       };
 
   factory RecoveryCheckIn.fromMap(Map<dynamic, dynamic> map) {
@@ -81,6 +85,8 @@ class RecoveryCheckIn {
       updatedAt: DateTime.tryParse('${map['updatedAt']}') ?? DateTime.now(),
       fatiguedAreas: List.unmodifiable((map['fatiguedAreas'] is List ? map['fatiguedAreas'] as List : const []).whereType<String>()),
       painReported: map['painReported'] == true,
+      privateNoteId: map['privateNoteId'] is String &&
+          (map['privateNoteId'] as String).isNotEmpty ? map['privateNoteId'] as String : null,
     );
   }
 
@@ -128,14 +134,18 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
     bool painReported = false,
     DateTime? date,
     Object? expectedStorage,
+    String? privateNoteId,
+    bool replacePrivateNote = false,
   }) async {
     final box=_box;
     if(expectedStorage!=null&&(expectedStorage is! RecoveryStorageLease||!expectedStorage.matches(box)))throw StateError('La cuenta cambió.');
     final now = DateTime.now();
     final day=date?.toLocal()??now;
     if(DateTime(day.year,day.month,day.day).isAfter(DateTime(now.year,now.month,now.day)))throw ArgumentError('Fecha futura.');
+    final entryDate=DateTime(day.year,day.month,day.day);
+    await _enqueue(box,() async {
     final entry = RecoveryCheckIn(
-      date: DateTime(day.year, day.month, day.day),
+      date: entryDate,
       energy: RecoveryCheckIn._bounded(energy, min: 1, max: 5),
       sleep: RecoveryCheckIn._bounded(sleep, min: 1, max: 5),
       stress: RecoveryCheckIn._bounded(stress, min: 1, max: 5),
@@ -143,8 +153,10 @@ class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
       updatedAt: now,
       fatiguedAreas: List.unmodifiable(fatiguedAreas),
       painReported: painReported,
+      privateNoteId:replacePrivateNote?privateNoteId:_readFor(entryDate)?.privateNoteId,
     );
-    await _enqueue(box,()=>box.put(_key(entry.date),entry.toMap()));
+    await box.put(_key(entry.date),entry.toMap());
+    });
   }
 
   Future<void> clearToday() async {

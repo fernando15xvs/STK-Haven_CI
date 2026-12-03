@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
+import 'package:gym_tracker/core/theme/components/app_rating_selector.dart';
 import 'package:core/domain/models/appearance_settings.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
 import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
@@ -170,42 +171,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact empty state opens the single check-in editor and keeps sleep rating editable',
-      (tester) async {
-    await tester.pumpWidget(app(
-      timing: RecoveryCheckInTiming.planned,
-      scale: 1,
-    ));
+  testWidgets('three steps gate progress, preserve answers and confirm discard', (tester) async {
+    await tester.pumpWidget(app(timing:RecoveryCheckInTiming.planned,scale:1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('¿Cómo está tu cuerpo hoy?'));
     await tester.pumpAndSettle();
-    expect(find.text('Check-in diario'), findsOneWidget);
-    for (final label in ['Energía', 'Calidad del sueño', 'Estrés', 'Fatiga muscular']) {
-      final question=find.text(label);
-      expect(question, findsOneWidget);
-      await tester.ensureVisible(question);
+    expect(find.text('Check-in diario'),findsOneWidget);
+    expect(find.textContaining('Paso 1 de 3'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Siguiente')).onPressed,isNull);
+    Future<void> rate(String label,int v)async {
+      final target=find.byKey(ValueKey('recovery_rating_${label}_$v'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
       await tester.pumpAndSettle();
-      expect(question.hitTestable(),findsOneWidget);
     }
-    expect(find.text('Guardar check-in').hitTestable(), findsOneWidget);
-    expect(find.text('¿Tienes dolor o alguna lesión?').hitTestable(),findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar check-in')).onPressed,isNull);
-    expect(find.text('Sueño'),findsNothing);
-    expect(find.byTooltip('Cerrar check-in'),findsOneWidget);
-    final rating=find.byKey(const ValueKey('recovery_rating_Calidad del sueño_4'));
-    await tester.ensureVisible(rating);
-    await tester.tap(rating);
+    await rate('Energía',4);
+    await rate('Calidad del sueño',4);
+    await tester.tap(find.text('Siguiente'));
     await tester.pumpAndSettle();
-    expect(find.text('Calidad del sueño'),findsOneWidget);
-    expect(find.text('1 de 4 respuestas'),findsOneWidget);
-    final replacement=find.byKey(const ValueKey('recovery_rating_Calidad del sueño_5'));
-    await tester.ensureVisible(replacement);
-    await tester.tap(replacement);
+    expect(find.textContaining('Paso 2 de 3'),findsOneWidget);
+    await rate('Estrés',2);
+    await rate('Fatiga muscular',2);
+    expect(find.text('Zonas fatigadas (opcional)'),findsOneWidget);
+    await tester.tap(find.text('Atrás'));
     await tester.pumpAndSettle();
-    expect(find.text('1 de 4 respuestas'),findsOneWidget);
+    expect(tester.widget<AppRatingSelector>(find.widgetWithText(AppRatingSelector,'Calidad del sueño')).value,4);
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Paso 3 de 3'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar')).onPressed,isNull);
+    await tester.ensureVisible(find.text('No'));
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Guardar')).onPressed,isNotNull);
+    final input=find.byType(TextField);
+    await tester.ensureVisible(input);
+    await tester.enterText(input,'Nota de prueba');
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Cerrar check-in'));
     await tester.pumpAndSettle();
     expect(find.text('¿Descartar cambios?'),findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nota de prueba'),findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar check-in'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Descartar'));
     await tester.pumpAndSettle();
     expect(find.text('Check-in diario'),findsNothing);

@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'recovery_history_filter.dart';
 import 'recovery_check_in_card.dart';
+import 'recovery_private_note.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:core/features/recovery/application/adaptive_recovery.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -466,6 +467,7 @@ class _HistoryEntryCard extends StatelessWidget {
       if(entry.painReported)const Text('Dolor o lesión reportada.'),
       SizedBox(height:AppUiTokens.of(context).itemGap),
       Text(entry.recommendation,style:AppTypography.bodySmall),
+      if(entry.privateNoteId!=null)RecoveryPrivateNote(id:entry.privateNoteId!),
     ]);
   }
 }

@@ -86,7 +86,8 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
 /// heights. Controllers and route guards belong to the editor.
 class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({super.key, required this.title, required this.content,
-    required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar'});
+    required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar',
+    this.headerAction, this.maxHeightFraction});
   final String title;
   final Widget content;
   final VoidCallback? onClose;
@@ -94,6 +95,8 @@ class AppSheetFrame extends StatelessWidget {
   final EdgeInsets? padding;
   final Key? scrollKey;
   final String closeTooltip;
+  final Widget? headerAction;
+  final double? maxHeightFraction;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +105,7 @@ class AppSheetFrame extends StatelessWidget {
       child: Row(children: [
         Expanded(child: Semantics(header: true, child: Text(title,
           style: Theme.of(context).textTheme.titleLarge))),
+        if(headerAction!=null) headerAction!,
         IconButton(tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
       ]));
     final body = Padding(padding: padding ?? ui.pageInsets(top: 0, bottom: ui.itemGap),
@@ -109,7 +113,8 @@ class AppSheetFrame extends StatelessWidget {
     final bottom = footer == null ? null : Padding(
       padding: ui.pageInsets(top: ui.itemGap, bottom: ui.itemGap),
       child: SizedBox(width: double.infinity, child: footer!));
-    return BottomActionSheet.adapt(context, child: SafeArea(top: false,
+    // adapt owns both the IME and the bottom system inset. Do not add it twice.
+    return BottomActionSheet.adapt(context, child: SafeArea(top: false,bottom:false,
       child: LayoutBuilder(builder: (context, limits) {
         final enlarged = MediaQuery.textScalerOf(context).scale(14) > 21;
         if (limits.maxHeight < (enlarged ? 440 : 300)) {
@@ -121,13 +126,17 @@ class AppSheetFrame extends StatelessWidget {
               header, body, if (bottom != null) bottom,
             ]));
         }
-        return Column(mainAxisSize: MainAxisSize.min, children: [
-          header,
-          Flexible(child: SingleChildScrollView(key: scrollKey,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: body)),
-          if (bottom != null) bottom,
-        ]);
+        final fraction=maxHeightFraction;
+        final cap=fraction!=null&&limits.maxHeight>=500
+            ? limits.maxHeight*fraction : limits.maxHeight;
+        return ConstrainedBox(constraints:BoxConstraints(maxHeight:cap),
+          child:Column(mainAxisSize: MainAxisSize.min, children: [
+            header,
+            Flexible(child: SingleChildScrollView(key: scrollKey,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: body)),
+            if (bottom != null) bottom,
+          ]));
       }),
     ));
   }

@@ -104,8 +104,9 @@ class MainActivity : AudioServiceActivity(), SensorEventListener {
                     return@setMethodCallHandler
                 }
                 try {
-                    val file = android.util.AtomicFile(java.io.File(noBackupFilesDir, "stk_private_journal.bin"))
-                    val alias = "stk_private_journal_key_v1"
+                    val recovery = call.argument<String>("storage") == "recovery_notes"
+                    val file = android.util.AtomicFile(java.io.File(noBackupFilesDir, if (recovery) "stk_recovery_notes.bin" else "stk_private_journal.bin"))
+                    val alias = if (recovery) "stk_recovery_notes_key_v1" else "stk_private_journal_key_v1"
                     val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                     fun key(): javax.crypto.SecretKey {
                         val existing = store.getKey(alias, null) as? javax.crypto.SecretKey
@@ -120,7 +121,7 @@ class MainActivity : AudioServiceActivity(), SensorEventListener {
                     }
                     when (call.method) {
                         "read" -> {
-                            if (!file.baseFile.exists()) result.success("[]")
+                            if (!file.baseFile.exists() && !java.io.File(file.baseFile.path + ".bak").exists()) result.success("[]")
                             else {
                                 val bytes = file.readFully()
                                 require(bytes.size > 12)

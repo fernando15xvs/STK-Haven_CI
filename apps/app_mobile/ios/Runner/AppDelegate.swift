@@ -241,7 +241,9 @@ import WidgetKit
           var values = URLResourceValues()
           values.isExcludedFromBackup = true
           try dir.setResourceValues(values)
-          let file = dir.appendingPathComponent("journal.json")
+          let args = call.arguments as? [String: Any]
+          let recovery = args?["storage"] as? String == "recovery_notes"
+          let file = dir.appendingPathComponent(recovery ? "recovery_notes.json" : "journal.json")
           switch call.method {
           case "read":
             if manager.fileExists(atPath: file.path) {
