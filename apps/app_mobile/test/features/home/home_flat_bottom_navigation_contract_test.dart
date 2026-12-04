@@ -48,8 +48,11 @@ void main() {
     expect(source, contains('faithEnabled: faithEnabled'));
     expect(source, contains('coachEnabled: coachEnabled'));
     expect(source, contains("label: _isOpen ? 'Cerrar accesos rápidos'"));
-    expect(source, contains('width: 48,'));
-    expect(source, contains('height: 48,'));
+    final menu = File('lib/features/home/presentation/widgets/quick_access_menu.dart').readAsStringSync();
+    expect(source, contains('QuickAccessToggle('));
+    expect(menu, contains('width: 48,'));
+    expect(menu, contains('height: 48,'));
+    expect(menu, contains('barrierDismissible: true'));
     expect(source, contains('IndexedStack('));
   });
 }

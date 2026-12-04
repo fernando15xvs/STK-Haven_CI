@@ -260,147 +260,47 @@ class _FloatingMenuButton extends StatefulWidget {
   State<_FloatingMenuButton> createState() => _FloatingMenuButtonState();
 }
 
-class _FloatingMenuButtonState extends State<_FloatingMenuButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+class _FloatingMenuButtonState extends State<_FloatingMenuButton> {
   bool _isOpen = false;
-  OverlayEntry? _overlayEntry;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 180),
-    );
-  }
-
-  @override
-  void dispose() {
-    _overlayEntry?.remove();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _closeImmediately() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-    _controller.value = 0;
-    if (mounted) setState(() => _isOpen = false);
-  }
-
-  void _toggleMenu() {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_isOpen) {
-      if (reduceMotion) {
-        _closeImmediately();
-      } else {
-        _controller.reverse().then((_) => _closeImmediately());
-      }
-      return;
-    }
-
-    setState(() => _isOpen = true);
-    _overlayEntry = _createOverlayEntry();
-    Overlay.of(context).insert(_overlayEntry!);
-    if (reduceMotion) {
-      _controller.value = 1;
-    } else {
-      _controller.forward();
-    }
-  }
-
-  void _openPage(Widget page) {
-    _closeImmediately();
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-  }
-
-  OverlayEntry _createOverlayEntry() {
+  Future<void> _toggleMenu() async {
+    // The modal route owns dismissal, system back, focus and animation.
+    if (_isOpen) return;
     final renderBox = context.findRenderObject() as RenderBox;
-    final offset = renderBox.localToGlobal(Offset.zero);
-    return OverlayEntry(
-      builder: (overlayContext) => Stack(
-        children: [
-          Positioned.fill(
-            child: Semantics(
-              button: true,
-              label: 'Cerrar accesos rápidos',
-              child: ExcludeSemantics(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleMenu,
-                  child: ColoredBox(
-                    key: const ValueKey('quick_access_scrim'),
-                    color: QuickAccessMenu.scrimFor(Theme.of(overlayContext).brightness),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 12,
-            right: 12,
-            top: MediaQuery.paddingOf(overlayContext).top + 12,
-            bottom: MediaQuery.sizeOf(overlayContext).height - offset.dy + 20,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Material(
-                  color: Colors.transparent,
-                  child: ScaleTransition(
-                    scale: CurvedAnimation(
-                      parent: _controller,
-                      curve: Curves.easeOutCubic,
-                    ),
-                    alignment: Alignment.bottomCenter,
-                    child: QuickAccessMenu(
-                      children: [
-                        if (widget.coachEnabled)
-                          QuickAccessOption(
-                            icon: Icons.groups_2_outlined,
-                            label: 'Coach',
-                            onTap: () => _openPage(const CoachHubPage()),
-                          ),
-                        QuickAccessOption(
-                          icon: Icons.task_alt_outlined,
-                          label: 'Hábitos',
-                          onTap: () => _openPage(const StudyHabitsMobilePage()),
-                        ),
-                        if (widget.faithEnabled) ...[
-                          QuickAccessOption(
-                            icon: Icons.menu_book,
-                            label: 'Mi camino de fe',
-                            onTap: () => _openPage(const FaithPathPage()),
-                          ),
-                          QuickAccessOption(
-                            icon: Icons.auto_awesome,
-                            label: 'Haven Faith',
-                            onTap: () => _openPage(const AiChatPage()),
-                          ),
-                        ],
-                        QuickAccessOption(
-                          icon: Icons.favorite_outline_rounded,
-                          label: 'Bienestar',
-                          onTap: () => _openPage(
-                            const NutritionIntelligencePageMobile(),
-                          ),
-                        ),
-                        QuickAccessOption(
-                          icon: Icons.headphones_outlined,
-                          label: 'Motivation',
-                          onTap: () => _openPage(const MotivationPage()),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+    final anchor = renderBox.localToGlobal(Offset.zero) & renderBox.size;
+    setState(() => _isOpen = true);
+    Widget? destination;
+    try {
+      destination = await QuickAccessMenu.open<Widget>(
+        context: context,
+        anchor: anchor,
+        options: (routeContext) => [
+          if (widget.coachEnabled)
+            QuickAccessOption(icon: Icons.groups_2_outlined, label: 'Coach',
+              onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const CoachHubPage())),
+          QuickAccessOption(icon: Icons.task_alt_outlined, label: 'Hábitos',
+            onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const StudyHabitsMobilePage())),
+          if (widget.faithEnabled) ...[
+            QuickAccessOption(icon: Icons.menu_book, label: 'Mi camino de fe',
+              onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const FaithPathPage())),
+            QuickAccessOption(icon: Icons.auto_awesome, label: 'Haven Faith',
+              onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const AiChatPage())),
+          ],
+          QuickAccessOption(icon: Icons.favorite_outline_rounded, label: 'Bienestar',
+            onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const NutritionIntelligencePageMobile())),
+          QuickAccessOption(icon: Icons.headphones_outlined, label: 'Motivation',
+            onTap: () => QuickAccessMenu.dismiss<Widget>(routeContext, const MotivationPage())),
         ],
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _isOpen = false);
+    }
+    if (!mounted || destination == null) return;
+    // Recheck gated destinations in case access changed while the dock was open.
+    if (destination is CoachHubPage && !widget.coachEnabled ||
+        (destination is FaithPathPage || destination is AiChatPage) && !widget.faithEnabled) return;
+    final page = destination;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   @override
@@ -408,43 +308,13 @@ class _FloatingMenuButtonState extends State<_FloatingMenuButton>
     return Semantics(
       button: true,
       label: _isOpen ? 'Cerrar accesos rápidos' : 'Abrir accesos rápidos',
+      onTap: _isOpen ? null : _toggleMenu,
       child: ExcludeSemantics(
-        child: InkWell(
-          onTap: _toggleMenu,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.of(context).primary,
-                  AppColors.of(context).primary,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.of(context).primary.withValues(alpha: 0.30),
-                  blurRadius: 7,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: RotationTransition(
-              turns: Tween(begin: 0.0, end: 0.125).animate(_controller),
-              child: Icon(
-                Icons.add,
-                color: AppColors.of(context).onPrimary,
-                size: 28,
-              ),
-            ),
-          ),
+        child: QuickAccessToggle(
+          onTap: _isOpen ? null : _toggleMenu,
+          turns: AlwaysStoppedAnimation<double>(_isOpen ? 0.125 : 0),
         ),
       ),
     );
   }
 }
-

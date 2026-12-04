@@ -5,23 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/features/home/presentation/widgets/quick_access_menu.dart';
 
-const labels = ['Coach', 'Hábitos', 'La Biblia', 'Haven Faith', 'Bienestar',
-  'Motivation', 'Herramientas'];
+const labels = ['Coach', 'Hábitos', 'Mi camino de fe', 'Haven Faith', 'Bienestar', 'Motivation'];
+
+List<QuickAccessOption> options(ValueChanged<String> onOpen, [List<String> names = labels]) => [
+  for (final label in names)
+    QuickAccessOption(icon: Icons.task_alt_outlined, label: label, onTap: () => onOpen(label)),
+];
 
 void main() {
-  test('white labels meet WCAG AA even over a pure white underlying pixel', () {
+  test('dock text and icons meet AA on their own opaque surfaces', () {
     for (final brightness in Brightness.values) {
       final scrim = QuickAccessMenu.scrimFor(brightness);
-      final brightest = Color.alphaBlend(scrim, Colors.white);
-      expect(AppColors.contrast(Colors.white, brightest), greaterThanOrEqualTo(4.5));
+      expect(scrim.a, lessThan(0.5));
       for (final accent in AppAccent.values) {
         for (final oled in [false, true]) {
-          final palette = AppColors.from(AppearanceSettings(accent: accent, oledBlack: oled), brightness);
-          for (final surface in [palette.background, palette.surface, palette.surfaceHigh, palette.primary]) {
-            expect(AppColors.contrast(Colors.white, Color.alphaBlend(scrim, surface)),
-                greaterThanOrEqualTo(4.5));
-          }
-          expect(AppColors.contrast(palette.primary, palette.surfaceHigh), greaterThanOrEqualTo(4.5));
+          final colors = AppColors.from(AppearanceSettings(accent: accent, oledBlack: oled), brightness);
+          expect(AppColors.contrast(colors.textPrimary, colors.surface), greaterThanOrEqualTo(4.5));
+          expect(AppColors.contrast(colors.primary, QuickAccessMenu.iconSurface(colors)), greaterThanOrEqualTo(4.5));
         }
       }
     }
@@ -29,7 +29,7 @@ void main() {
 
   for (final width in [320.0, 390.0, 430.0]) {
     for (final scale in [1.0, 1.6, 2.0]) {
-      testWidgets('quick access labels fit at $width dp / $scale text', (tester) async {
+      testWidgets('dock fits $width dp / $scale text without clipping', (tester) async {
         tester.view.physicalSize = Size(width, 800);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -41,93 +41,137 @@ void main() {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal:12), child:
               Align(alignment:Alignment.bottomCenter, child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth:380,maxHeight:560),
-                child: QuickAccessMenu(children: [
-                  for(final label in labels)
-                    QuickAccessOption(icon:Icons.task_alt_outlined,label:label,onTap:()=>opened=label),
-                ]),
+                child: QuickAccessMenu(children: options((label) => opened = label)),
               )),
             ),
           ),
         )));
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('quick_access_dock')), findsOneWidget);
+        expect(find.text('Accesos rápidos'), findsNothing);
         for (final label in labels) {
           final finder = find.byKey(ValueKey('quick_access_label_$label'));
           expect(finder, findsOneWidget);
+          final context = tester.element(finder);
           final text = tester.widget<Text>(finder);
-          expect(text.style!.color, Colors.white);
-          expect(text.style!.fontSize, 12);
-          expect(text.style!.fontWeight, FontWeight.w600);
-          final paragraph = tester.renderObject<RenderParagraph>(finder);
-          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+          expect(text.style!.color, AppColors.of(context).textPrimary);
+          expect(tester.renderObject<RenderParagraph>(finder).didExceedMaxLines, isFalse, reason: label);
           final icon = find.byKey(ValueKey('quick_access_icon_$label'));
-          expect(tester.getSize(icon), const Size(44, 44));
+          expect(tester.getSize(icon), const Size(56, 56));
           final tapTarget = find.ancestor(of: icon, matching: find.byType(InkWell)).first;
           expect(tester.getSize(tapTarget).height, greaterThanOrEqualTo(48));
           expect(tester.getSize(tapTarget).width, greaterThanOrEqualTo(48));
         }
-        // Compare the actual row geometry, not text-box centers: a
-        // two-line label has a lower center even when perfectly aligned.
         final columns = scale > 1.85 ? 1 : scale > 1.3 ? 2 : 3;
         double? previousBottom;
         for (var start = 0; start < labels.length; start += columns) {
           final row = labels.skip(start).take(columns);
-          final firstIcon = tester.getRect(find.byKey(
-            ValueKey('quick_access_icon_${row.first}')));
-          final firstText = tester.getRect(find.byKey(
-            ValueKey('quick_access_label_${row.first}')));
-          if (previousBottom != null) {
-            expect(firstIcon.top, greaterThanOrEqualTo(previousBottom + 7));
-          }
+          final firstIcon = tester.getRect(find.byKey(ValueKey('quick_access_icon_${row.first}')));
+          final firstText = tester.getRect(find.byKey(ValueKey('quick_access_label_${row.first}')));
+          if (previousBottom != null) expect(firstIcon.top, greaterThan(previousBottom));
           var bottom = firstText.bottom;
           double? previousRight;
           for (final label in row) {
-            final icon = tester.getRect(find.byKey(
-              ValueKey('quick_access_icon_$label')));
-            final text = tester.getRect(find.byKey(
-              ValueKey('quick_access_label_$label')));
+            final icon = tester.getRect(find.byKey(ValueKey('quick_access_icon_$label')));
+            final text = tester.getRect(find.byKey(ValueKey('quick_access_label_$label')));
             expect(icon.center.dy, closeTo(firstIcon.center.dy, 1));
             expect(text.top, closeTo(firstText.top, 1));
-            expect(text.top - icon.bottom, closeTo(4, 1));
+            expect(text.top - icon.bottom, closeTo(AppSpacing.xs, 1));
             expect(text.center.dx, closeTo(icon.center.dx, 1));
-            if (previousRight != null) {
-              expect(icon.left, greaterThan(previousRight));
-            }
+            if (previousRight != null) expect(icon.left, greaterThan(previousRight));
             previousRight = icon.right;
             if (text.bottom > bottom) bottom = text.bottom;
           }
           previousBottom = bottom;
         }
-        await tester.ensureVisible(find.text('Herramientas'));
+        await tester.ensureVisible(find.text('Motivation'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Herramientas'));
+        await tester.tap(find.text('Motivation'));
         await tester.pumpAndSettle();
-        expect(opened, 'Herramientas');
+        expect(opened, 'Motivation');
         expect(tester.takeException(), isNull);
       });
     }
   }
 
-  testWidgets('accent circles and readable labels survive all appearance combinations', (tester) async {
+  testWidgets('dock uses every accent, theme and global shape style', (tester) async {
     for (final brightness in Brightness.values) {
-      for(final accent in AppAccent.values) {
-        for(final oled in brightness == Brightness.dark ? [false,true] : [false]) {
-          final colors = AppColors.from(AppearanceSettings(accent:accent,oledBlack:oled),brightness);
-          await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness,extensions:[colors]),
-            home:Scaffold(body:Center(child:ConstrainedBox(
-              constraints:const BoxConstraints(maxWidth:380),
-              child:QuickAccessMenu(children:[
-                QuickAccessOption(icon:Icons.menu_book,label:'La Biblia',onTap:(){}),
-              ]),
-            )))));
-          await tester.pumpAndSettle();
-          final label = tester.widget<Text>(find.text('La Biblia'));
-          expect(label.style!.color,Colors.white);
-          final circle = tester.widget<Container>(find.byKey(const ValueKey('quick_access_icon_La Biblia')));
-          expect((circle.decoration! as BoxDecoration).color,colors.surfaceHigh);
-          expect(tester.widget<Icon>(find.byIcon(Icons.menu_book)).color,colors.primary);
-          expect(tester.takeException(),isNull);
+      for (final accent in AppAccent.values) {
+        for (final oled in brightness == Brightness.dark ? [false,true] : [false]) {
+          for (final style in AppUiStyle.values) {
+            final colors = AppColors.from(AppearanceSettings(accent:accent,oledBlack:oled),brightness);
+            final ui = AppUiTokens.from(style);
+            await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness,extensions:[colors,ui]),
+              home:Scaffold(body:Center(child:ConstrainedBox(
+                constraints:const BoxConstraints(maxWidth:380),
+                child:QuickAccessMenu(children:options((_) {}, ['Mi camino de fe'])),
+              )))));
+            await tester.pumpAndSettle();
+            final label = tester.widget<Text>(find.text('Mi camino de fe'));
+            expect(label.style!.color, colors.textPrimary);
+            final tile = tester.widget<Container>(find.byKey(const ValueKey('quick_access_icon_Mi camino de fe')));
+            final decoration = tile.decoration! as BoxDecoration;
+            expect(decoration.color, QuickAccessMenu.iconSurface(colors));
+            expect(decoration.borderRadius, BorderRadius.circular(ui.buttonRadius));
+            expect(decoration.shape, BoxShape.rectangle);
+            final dock = tester.widget<DecoratedBox>(find.byKey(const ValueKey('quick_access_dock')));
+            expect((dock.decoration as BoxDecoration).color, colors.surface);
+            expect(tester.takeException(), isNull);
+          }
         }
       }
     }
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets('modal dock selection, outside tap and system back (reduced=$reduced)', (tester) async {
+      tester.view.physicalSize = const Size(390, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final key = GlobalKey();
+      String? selected;
+      await tester.pumpWidget(MaterialApp(home: MediaQuery(
+        data: MediaQueryData(size: const Size(390,700), disableAnimations: reduced),
+        child: Scaffold(body: Align(alignment: Alignment.bottomCenter,
+          child: Builder(builder: (context) => QuickAccessToggle(
+            key: key, turns: const AlwaysStoppedAnimation(0.0),
+            onTap: () async {
+              final box = key.currentContext!.findRenderObject()! as RenderBox;
+              selected = await QuickAccessMenu.open<String>(context: context,
+                anchor: box.localToGlobal(Offset.zero) & box.size,
+                options: (ctx) => options((label) => QuickAccessMenu.dismiss<String>(ctx, label),
+                  ['Hábitos','Bienestar','Motivation']));
+            },
+          ))),
+        ),
+      )));
+      Future<void> open() async {
+        await tester.tap(find.byKey(key));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('quick_access_dock')), findsOneWidget);
+        expect(find.text('Coach'), findsNothing);
+        expect(find.text('Mi camino de fe'), findsNothing);
+      }
+      await open();
+      await tester.tap(find.text('Hábitos'));
+      await tester.pumpAndSettle();
+      expect(selected, 'Hábitos');
+      expect(find.byKey(const ValueKey('quick_access_dock')), findsNothing);
+      await open();
+      await tester.tapAt(const Offset(20, 40));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('quick_access_dock')), findsNothing);
+      expect(selected, isNull);
+      await open();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('quick_access_dock')), findsNothing);
+      await open();
+      await tester.tap(find.byKey(const ValueKey('quick_access_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('quick_access_dock')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
