@@ -274,7 +274,10 @@ void main() {
     await tester.tap(find.text('Abrir planificación'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar,'Planificación'),findsOneWidget);
-    expect(find.text('2/5 sesiones'),findsOneWidget);
+    expect(find.text('2/5'),findsOneWidget);
+    expect(find.text('sesiones completadas'),findsOneWidget);
+    expect(find.byKey(const ValueKey('adaptive_program_summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('adaptive_week_strip')), findsOneWidget);
     await tester.ensureVisible(find.text('Vincular al programa'));
     await tester.tap(find.text('Vincular al programa'));
     await tester.pumpAndSettle();
@@ -283,7 +286,7 @@ void main() {
     expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,isTrue);
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
-    expect(find.text('3/5 sesiones'),findsOneWidget);
+    expect(find.text('3/5'),findsOneWidget);
     expect(find.text('Vincular al programa'),findsNothing);
     final container=ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet)));
     final plan=container.read(activeTrainingProgramProvider)!;

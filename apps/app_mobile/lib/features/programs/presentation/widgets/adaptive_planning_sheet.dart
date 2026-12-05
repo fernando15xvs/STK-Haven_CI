@@ -363,6 +363,28 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     finally{if(mounted)setState(()=>_busy=false);}
   }
 
+  AppWeekStripDay _calendarDay({
+    required DateTime date, required ProgramWeekPlan plan, required List<PlanOccurrence> rows,
+    required Set<int> habitualDays, required Set<DateTime> unavailable,
+    required Set<String> reservedIds, required DateTime now, required bool finalized,
+  }) {
+    final slots = plan.slots.where((s) => s.date != null &&
+      ProgramAdaptationPolicy.day(s.date!) == date).toList();
+    final raw = rows.where((r) => r.date != null &&
+      ProgramAdaptationPolicy.day(r.date!) == date).toList();
+    final status = slots.any((s) => s.isCompleted) ? AppWeekDayStatus.completed
+      : unavailable.contains(date) ? AppWeekDayStatus.adjustedRest
+      : slots.any((s) => reservedIds.contains(s.id)) ? AppWeekDayStatus.pendingReview
+      : slots.any((s) => s.isPaused) ? AppWeekDayStatus.paused
+      : slots.any((s) => s.status == PlanOccurrenceStatus.omitted) ||
+          raw.any((r) => r.status == PlanOccurrenceStatus.omitted) ? AppWeekDayStatus.omitted
+      : !finalized && slots.any((s) => s.status == PlanOccurrenceStatus.pending)
+          ? AppWeekDayStatus.planned : AppWeekDayStatus.none;
+    return AppWeekStripDay(weekday: date.weekday, date: date,
+      habitual: habitualDays.isEmpty ? null : habitualDays.contains(date.weekday),
+      status: status, isToday: date == ProgramAdaptationPolicy.day(now));
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = ref.watch(activeTrainingProgramProvider);
@@ -381,7 +403,13 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final projectedDates = {for (final slot in plan.slots) slot.id: slot.date};
     final nextMonday=TrainingProgram.shiftCalendarDays(state.week,7);
     final noMore=ProgramAdaptationPolicy.current(ProgramAdaptationPolicy.prepare(prepared,routines,nextMonday)).map((o)=>o.routineId).toList();
-    final forecastIds=_forecastNoMore?noMore:plan.nextWeekRoutineIds;
+    final finalized = active.durationWeeks > 0 && active.weekAt(now) > active.durationWeeks;
+    final forecastOutsideCycle = active.durationWeeks > 0 && active.weekAt(nextMonday) > active.durationWeeks;
+    final forecastIds = finalized || forecastOutsideCycle ? const <String>[] :
+        _forecastNoMore ? noMore : plan.nextWeekRoutineIds;
+    final habitualDays = active.scheduleMode == ProgramScheduleMode.fixed
+        ? active.fixedWeekdayRoutineIds.keys.toSet() : active.trainingWeekdays;
+
     final pending = rows.where((o) => o.status == PlanOccurrenceStatus.pending &&
       !state.bindings.containsValue(o.id)).toList();
     final past = state.occurrences.where((o) => !o.archived && o.week.isBefore(state.week) &&
@@ -532,17 +560,38 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         key: const ValueKey('adaptive_calendar_scroll'),
         padding: SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(active.name,style:AppTypography.headlineMedium),
-          Text('$mode$policy', style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
-          Text('${AppDateText.medium(state.week)} – ${AppDateText.medium(TrainingProgram.shiftCalendarDays(state.week,6))}',style:AppTypography.bodySmall),
-          const SizedBox(height:AppSpacing.sm),
-          Wrap(alignment: WrapAlignment.spaceBetween, spacing: AppSpacing.sm, runSpacing: AppSpacing.xxs, children:[
-            Text('Semana ${active.weekAt(now)}/${active.durationWeeks}',style:AppTypography.headlineSmall),
-            Text('${plan.completed}/${plan.target} sesiones',style:AppTypography.bodyMedium),
-          ]),
-          const SizedBox(height:AppSpacing.xs),
-          LinearProgressIndicator(key:const ValueKey('adaptive_week_progress'),
-            value:plan.target==0?0:(plan.completed/plan.target).clamp(0.0,1.0).toDouble()),
+          PremiumCard(
+            key: const ValueKey('adaptive_program_summary'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Programa activo', style: AppTypography.labelMedium.copyWith(color: colors.textSecondary)),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(active.name, style: AppTypography.headlineMedium),
+              SizedBox(height: ui.itemGap),
+              Text(active.durationWeeks > 0
+                ? 'Semana ${active.weekAt(now).clamp(1, active.durationWeeks)} de ${active.durationWeeks}'
+                : 'Semana ${active.weekAt(now)}',
+                style: AppTypography.headlineLarge),
+              const SizedBox(height: AppSpacing.xxs),
+              Text('$mode$policy', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+              SizedBox(height: ui.itemGap),
+              Divider(height: 1, color: colors.surfaceBorder),
+              SizedBox(height: ui.itemGap),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpacing.xs, runSpacing: AppSpacing.xxs, children: [
+                Text('${plan.completed}/${plan.target}', key: const ValueKey('adaptive_week_count'),
+                  style: AppTypography.displaySmall.copyWith(color: colors.primary)),
+                Text('sesiones completadas', style: AppTypography.bodyMedium.copyWith(color: colors.textSecondary)),
+              ]),
+              const SizedBox(height: AppSpacing.xs),
+              LinearProgressIndicator(key: const ValueKey('adaptive_week_progress'),
+                value: plan.target == 0 ? 0 : (plan.completed / plan.target).clamp(0.0, 1.0).toDouble(),
+                minHeight: 6, color: colors.primary, backgroundColor: colors.surfaceHigh,
+                borderRadius: BorderRadius.circular(AppRadius.full)),
+              const SizedBox(height: AppSpacing.xs),
+              Text('${AppDateText.short(state.week)} – ${AppDateText.short(TrainingProgram.shiftCalendarDays(state.week,6))}',
+                style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+            ]),
+          ),
+          if (finalized) const Padding(padding: EdgeInsets.only(top: AppSpacing.xs), child: Text('Programa finalizado')),
           if (plan.isPaused) const Padding(padding:EdgeInsets.only(top:8),child:Text('Programa en pausa')),
           if (plan.goalReached) const Padding(padding:EdgeInsets.only(top:8),child:Text('Objetivo semanal cumplido')),
           if (plan.closedBelowGoal) Padding(padding:const EdgeInsets.only(top:8),child:Text('Planificación cerrada · ${plan.completed} de ${plan.target} sesiones realizadas')),
@@ -550,8 +599,9 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             const Padding(padding:EdgeInsets.only(top:8),child:Text('Disponibilidad temporal ajustada esta semana')),
           if (_error != null) Padding(padding:const EdgeInsets.only(top:8),
             child:Text(_error!,style:TextStyle(color:colors.error))),
-          const SizedBox(height:AppSpacing.md),
-          if(candidates.isNotEmpty) PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(candidates.isNotEmpty) ...[
+            SizedBox(height:ui.sectionGap),
+            PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Entrenamientos sin vincular',style:AppTypography.headlineSmall),
             const Text('Puedes asociar un registro existente a la sesión pendiente correspondiente.'),
             for(final (session,matches) in candidates.values) ...[
@@ -563,32 +613,26 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               ]),
             ],
           ])),
-          const SizedBox(height:AppSpacing.md),
-          if(!flexible && active.scheduleMode==ProgramScheduleMode.continuous && active.trainingWeekdays.isNotEmpty)...[
-            Text('Días habituales',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
-            SizedBox(height:ui.itemGap),
-            AppWeekdaySelector(selectedDays:active.trainingWeekdays,onDayTapped:null,compactReadOnly:true),
-            SizedBox(height:ui.sectionGap),
           ],
           if(!flexible)...[
-            Text('Esta semana',style:AppTypography.headlineSmall),
-            Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xs,children:[
-              for(var i=0;i<7;i++) Builder(builder:(context){
-                final date=TrainingProgram.shiftCalendarDays(state.week,i);
-                final done=plan.slots.any((s)=>s.isCompleted&&s.date==date);
-                final scheduled=plan.slots.any((s)=>!s.isCompleted&&s.date==date);
-                final rest=state.unavailableDays.contains(date);
-                final label=done?'Completada':rest?'Descanso ajustado':scheduled?'Prevista':'Sin sesión prevista';
-                return Semantics(label:'${AppDateText.medium(date)} · $label',child:Chip(
-                  avatar:Icon(done?Icons.check_circle_outline:scheduled&&!rest?Icons.calendar_today:Icons.remove,size:16,
-                    color:done?colors.success:scheduled&&!rest?colors.primary:colors.textSecondary),
-                  label:Text('${date.day}')));
-              }),
+            SizedBox(height: ui.sectionGap),
+            Text(habitualDays.isNotEmpty ? 'Días habituales' : 'Esta semana', style: AppTypography.headlineMedium),
+            SizedBox(height: ui.itemGap),
+            AppWeekStrip(key: const ValueKey('adaptive_week_strip'), days: [
+              for (var i = 0; i < 7; i++) _calendarDay(
+                date: TrainingProgram.shiftCalendarDays(state.week, i),
+                plan: plan, rows: rows, habitualDays: habitualDays,
+                unavailable: state.unavailableDays, reservedIds: state.bindings.values.toSet(),
+                now: now, finalized: finalized),
             ]),
-            if(state.unavailableDays.isNotEmpty)Text('Descanso ajustado: ${state.unavailableDays.where((d)=>TrainingProgram.localWeekStart(d)==state.week).map(AppDateText.medium).join(' · ')}',style:AppTypography.bodySmall),
-            SizedBox(height:ui.itemGap),
+            const SizedBox(height: AppSpacing.xs),
+            Text(habitualDays.isNotEmpty
+              ? 'Días resaltados: habituales · Iconos: estado de esta semana'
+              : 'Iconos: estado de esta semana',
+              style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ],
-          Text(flexible ? 'Orden de rotación' : 'Sesiones de la semana',style:AppTypography.headlineSmall),
+          SizedBox(height: ui.sectionGap),
+          Text(flexible ? 'Orden de rotación' : 'Sesiones de la semana',style:AppTypography.headlineMedium),
           const SizedBox(height:AppSpacing.xs),
           if (rows.isNotEmpty)
             ActionNavigationGroup(children: [
@@ -608,9 +652,8 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                 missed?'Pendiente de recuperar':row.notBefore!=null&&row.notBefore!.isAfter(ProgramAdaptationPolicy.day(now))?'Pospuesta':
                 next?'Siguiente sesión':!flexible&&date==null&&active.scheduleMode==ProgramScheduleMode.continuous?'Pendiente · sin día disponible':'Pendiente';
               return ListTile(key:ValueKey('adaptive_slot_${row.id}'),
-                dense:true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                titleTextStyle: AppTypography.bodyMedium.copyWith(color: colors.textPrimary),
+                contentPadding: EdgeInsets.symmetric(horizontal: ui.cardPadding, vertical: AppSpacing.xxs),
+                titleTextStyle: AppTypography.headlineSmall.copyWith(color: colors.textPrimary),
                 subtitleTextStyle: AppTypography.bodySmall.copyWith(color: colors.textSecondary),
                 leading:done?Icon(Icons.check_circle_outline,color:colors.success):
                   paused?Icon(Icons.pause_circle_outline,color:colors.textSecondary):
