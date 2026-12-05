@@ -154,9 +154,9 @@ void main() {
         expect(find.text('Mi camino de fe'), findsNothing);
       }
       await open();
-      await tester.tap(find.text('Hábitos'));
+      await tester.tap(find.text('Motivation'));
       await tester.pumpAndSettle();
-      expect(selected, 'Hábitos');
+      expect(selected, 'Motivation');
       expect(find.byKey(const ValueKey('quick_access_dock')), findsNothing);
       await open();
       await tester.tapAt(const Offset(20, 40));

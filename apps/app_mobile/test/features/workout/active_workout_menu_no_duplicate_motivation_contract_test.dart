@@ -31,8 +31,18 @@ void main() {
       'lib/features/workout/presentation/active_workout_page_content.dart',
     ).readAsStringSync();
 
-    expect(home, contains("label: 'Motivation'"));
-    expect(home, contains('onTap: () => _openPage(const MotivationPage())'));
+    // The dock returns the selected destination through the guarded modal
+    // result, then the shell pushes it. Keep checking the real route mapping
+    // rather than requiring the removed overlay helper.
+    expect(home, contains(RegExp(
+      r"QuickAccessOption\(icon: Icons\.headphones_outlined,\s*label: 'Motivation',\s*"
+      r"onTap: \(\) => QuickAccessMenu\.dismiss<Widget>\(routeContext, const MotivationPage\(\)\)\)",
+    )));
+    expect(home, contains('destination = await QuickAccessMenu.open<Widget>('));
+    expect(home, contains('if (!mounted || destination == null) return;'));
+    expect(home, contains('final page = destination;'));
+    expect(home, contains('await Navigator.push(context, MaterialPageRoute(builder: (_) => page));'));
+    expect(home, contains('const MotivationHomeMiniPlayer()'));
     expect(workout, contains(
       'const MotivationMiniPlayer(showLauncherWhenEmpty: false)',
     ));
