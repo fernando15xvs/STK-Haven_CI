@@ -4,7 +4,6 @@ import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:gym_tracker/features/profile/presentation/pages/personal_profile_page.dart';
@@ -44,8 +43,6 @@ class ProfilePage extends ConsumerWidget {
                 const PersonalProfilePage(),
               ),
             ),
-            SizedBox(height:tokens.itemGap),
-            ActionNavigationGroup(children:[ActionNavigationTile(key:const ValueKey('profile_open_account'),icon:Icons.person_outline,title:'Cuenta STK Haven',compact:true,onTap:()=>_open(context,const AccountEntryPage()))]),
             if(profileState.isLoading&&profile==null)const LinearProgressIndicator(),
             if(profileState.hasError&&profile==null)TextButton(onPressed:()=>ref.invalidate(userExperienceProfileProvider),child:const Text('Reintentar cargar perfil')),
             if (profile?.needsOptionalTrainingFollowup == true) ...[

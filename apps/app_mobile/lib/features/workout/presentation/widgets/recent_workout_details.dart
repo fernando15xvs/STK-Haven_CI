@@ -73,20 +73,29 @@ class _ExerciseDetail extends StatelessWidget{
     final colors=AppColors.of(context),ui=AppUiTokens.of(context);
     final working=exercise.sets.where((s)=>s.setType==WorkoutSetType.working).toList();
     final done=working.where((s)=>s.completed).length;
+    final outline = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(ui.cardRadius));
     return ExpansionTile(key:PageStorageKey('sets_${exercise.instanceId}'),
+      // PremiumCard owns the border. ExpansionTile must not paint its default
+      // full-width top/bottom border when expanded.
+      shape: outline,
+      collapsedShape: outline,
+      clipBehavior: Clip.antiAlias,
+      iconColor: colors.primary,
+      collapsedIconColor: colors.textSecondary,
       tilePadding:EdgeInsets.symmetric(horizontal:ui.compactPadding),
       childrenPadding:EdgeInsets.fromLTRB(ui.compactPadding,0,ui.compactPadding,ui.compactPadding),
       leading:Icon(working.isNotEmpty&&done==working.length?Icons.check_circle_outline:Icons.list_alt,
-        color:working.isNotEmpty&&done==working.length?colors.success:colors.textSecondary),
+        color:working.isNotEmpty&&done==working.length?colors.primary:colors.textSecondary),
       title:Text(exercise.exerciseNameSnapshot,style:AppTypography.bodyMedium),
       subtitle:Text('$done/${working.length} series efectivas',style:AppTypography.bodySmall),
       children:[
         for(final (i,set) in exercise.sets.indexed) ...[
-          const Divider(height:1),
+          Divider(height:1, color:colors.surfaceBorder),
           Padding(padding:EdgeInsets.symmetric(vertical:AppSpacing.sm),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Wrap(alignment:WrapAlignment.spaceBetween,spacing:AppSpacing.sm,children:[
               Text('${i+1} · ${set.setType.label}',style:AppTypography.labelMedium),
-              Text(status(set),style:AppTypography.bodySmall.copyWith(color:set.completed?colors.success:colors.textSecondary))]),
+              Text(status(set),style:AppTypography.bodySmall.copyWith(color:set.completed?colors.primary:colors.textSecondary))]),
             if(set.completed||set.leftCompleted||set.rightCompleted)
               Text(FitnessFormatter.formatRecordedSet(set,unit),style:AppTypography.bodyMedium)
             else const Text('Sin resultado completado'),

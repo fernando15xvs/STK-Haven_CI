@@ -23,7 +23,15 @@ class ActionNavigationGroup extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: colors.surfaceBorder),
+            if (i > 0) Divider(height: 1, color: colors.surfaceBorder,
+              indent: children[i] is ActionNavigationTile &&
+                  children[i - 1] is ActionNavigationTile &&
+                  (children[i] as ActionNavigationTile).compact ==
+                      (children[i - 1] as ActionNavigationTile).compact
+                ? tokens.cardPadding + (children[i] as ActionNavigationTile).leadingWidth + AppSpacing.sm
+                : 0,
+              endIndent: tokens.cardPadding,
+            ),
             children[i],
           ],
         ],
@@ -32,24 +40,32 @@ class ActionNavigationGroup extends StatelessWidget {
   }
 }
 
+/// Normal navigation follows the chosen accent. Neutral is available for
+/// contexts where an action should not compete with a primary affordance.
+enum ActionNavigationTone { accent, neutral }
+
 /// Full-width Material action with feedback and wrapping text.
 class ActionNavigationTile extends StatelessWidget {
   const ActionNavigationTile({
     super.key, required this.icon, required this.title, this.subtitle, this.value, this.compact=false,
-    required this.onTap,
+    this.tone = ActionNavigationTone.accent, required this.onTap,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final String? value;
   final bool compact;
+  final ActionNavigationTone tone;
   final VoidCallback? onTap;
+  double get leadingWidth => compact ? 22 : 40;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final tokens = AppUiTokens.of(context);
     final enabled = onTap != null;
+    final actionColor = !enabled ? colors.textDisabled :
+        tone == ActionNavigationTone.accent ? colors.primary : colors.textSecondary;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -59,14 +75,14 @@ class ActionNavigationTile extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: tokens.cardPadding, vertical:compact?tokens.compactPadding/2:tokens.itemGap),
-            child: Row(children: [
-              if(compact) Icon(icon,size:22,color:enabled?colors.textSecondary:colors.textDisabled) else Container(
-                width: 40, height: 40,
+            child: LayoutBuilder(builder: (context, constraints) => Row(children: [
+              if (compact) Icon(icon, size: leadingWidth, color: actionColor) else Container(
+                width: leadingWidth, height: leadingWidth,
                 decoration: BoxDecoration(
-                  color: enabled ? colors.primaryFaded : colors.surfaceHigh,
+                  color: enabled && tone == ActionNavigationTone.accent ? colors.primaryFaded : colors.surfaceHigh,
                   borderRadius: BorderRadius.circular(tokens.buttonRadius),
                 ),
-                child: Icon(icon, color: enabled ? colors.primary : colors.textDisabled,
+                child: Icon(icon, color: actionColor,
                   size: 22),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -83,11 +99,22 @@ class ActionNavigationTile extends StatelessWidget {
                   ],
                 ],
               )),
-              if(value!=null)...[SizedBox(width:tokens.itemGap),Flexible(child:Text(value!,textAlign:TextAlign.end,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)))],
+              // A bounded, intrinsic trailing value is not a second flex
+              // sibling. The title consumes all remaining space; every
+              // chevron remains at the trailing edge even with short values.
+              if (value != null && value!.isNotEmpty) ...[
+                SizedBox(width: tokens.itemGap),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth:
+                    (constraints.maxWidth * 0.32).clamp(0.0, 160.0).toDouble()),
+                  child: Text(value!, textAlign: TextAlign.end, softWrap: true,
+                    style: AppTypography.bodySmall.copyWith(color: actionColor)),
+                ),
+              ],
               const SizedBox(width: AppSpacing.xs),
               Icon(Icons.chevron_right, size: 20,
                 color: enabled ? colors.textSecondary : colors.textDisabled),
-            ]),
+            ])),
           ),
         ),
       ),

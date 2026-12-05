@@ -29,7 +29,6 @@ class ProfileSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context,WidgetRef ref) {
     final settings=ref.watch(settingsProvider);
-    final colors = AppColors.of(context);
     final tokens = AppUiTokens.of(context);
 
     return Scaffold(
@@ -99,10 +98,6 @@ class ProfileSettingsPage extends ConsumerWidget {
               ),
             ]),
             SizedBox(height: tokens.sectionGap),
-            Center(child: Text('STK Haven',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colors.textSecondary))),
-            const SizedBox(height: 24),
           ],
         ),
       ),

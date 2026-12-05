@@ -18,6 +18,8 @@ void main() {
     expect(settings, isNot(contains('Aspecto rápido')));
     expect(settings, contains("SectionHeading(title: 'SERVICIOS Y PRIVACIDAD')"));
     expect(screen, contains("ValueKey('profile_open_settings')"));
+    expect(screen, isNot(contains('Cuenta STK Haven')));
+    expect(settings, contains("title:'Cuenta STK Haven'"));
     expect(screen, isNot(contains("SectionHeading(title: 'PREFERENCIAS')")));
     expect(screen, contains("SectionHeading(title: 'DATOS PERSONALES')"));
     expect(screen, contains("SectionHeading(title: 'RECONOCIMIENTOS')"));

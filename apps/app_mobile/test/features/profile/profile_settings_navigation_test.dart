@@ -76,6 +76,8 @@ void main() {
     expect(find.text('Perfil de prueba'), findsOneWidget);
     expect(tester.widget<ProfileAvatar>(find.byType(ProfileAvatar)).radius, 54);
     expect(find.text('Editar perfil'), findsOneWidget);
+    expect(find.text('Cuenta STK Haven'), findsNothing);
+    expect(find.byKey(const ValueKey('profile_open_account')), findsNothing);
     expect(find.text('Perfil'), findsNothing);
     expect(tester.getCenter(find.byType(ProfileAvatar)).dx,
       closeTo(tester.getCenter(find.text('Editar perfil')).dx, 1));
@@ -95,6 +97,7 @@ void main() {
     expect(find.text('PERSONALIZACIÓN'), findsOneWidget);
     expect(find.text('Contenido e Inicio'), findsOneWidget);
     expect(find.text('Cuenta STK Haven'), findsOneWidget);
+    expect(find.text('STK Haven'), findsNothing);
     expect(find.text('Tu experiencia'), findsNothing);
     expect(find.byKey(const ValueKey('settings_quick_light')), findsNothing);
     expect(find.byKey(const ValueKey('settings_quick_dark')), findsNothing);

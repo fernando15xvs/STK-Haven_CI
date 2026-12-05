@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
@@ -352,13 +353,56 @@ void main() {
     final recordedRir = find.textContaining('RIR 2');
     await reveal(recordedRir);
     expect(recordedRir, findsOneWidget);
+    final detailColors = AppColors.of(tester.element(recordedRir));
+    for (final completed in tester.widgetList<Text>(find.text('Completada'))) {
+      expect(completed.style!.color, detailColors.primary);
+    }
+    expect(find.text('Completada'), findsNWidgets(2));
+    final expansion = tester.widget<ExpansionTile>(find.byType(ExpansionTile));
+    expect((expansion.shape! as RoundedRectangleBorder).side, BorderSide.none);
+    expect((expansion.collapsedShape! as RoundedRectangleBorder).side, BorderSide.none);
     final skipped = find.text('Omitida');
     await reveal(skipped);
+    expect(tester.widget<Text>(skipped).style!.color, detailColors.textSecondary);
     expect(skipped, findsOneWidget);
     expect(tester.takeException(),isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Abrir detalle'),findsOneWidget);
+  });
+
+  testWidgets('fully recorded exercise uses actual accent in historical detail', (tester) async {
+    final date = DateTime(2026,12,2,9);
+    final session = WorkoutSession(id:'accent-detail', routineId:'r0',
+      routineNameSnapshot:'Rutina histórica', startedAt:date,
+      finishedAt:date.add(const Duration(minutes:20)), durationSeconds:1200,
+      exercises: const [
+        WorkoutExercise(exerciseId:'e',exerciseNameSnapshot:'Ejercicio histórico',
+          muscleGroupSnapshot:'Torso', sets:[WorkoutSet(weight:10,reps:8,completed:true)]),
+      ]);
+    for (final brightness in Brightness.values) {
+      for (final accent in AppAccent.values) {
+        await tester.pumpWidget(MaterialApp(
+          theme: AppearanceTheme.build(AppearanceSettings(accent:accent,
+            oledBlack:brightness == Brightness.dark), brightness),
+          home: Scaffold(body: Builder(builder:(context)=>TextButton(
+            onPressed:()=>RecentWorkoutDetails.show(context,session,WeightUnit.kg),
+            child:const Text('Abrir detalle')))),
+        ));
+        await tester.tap(find.text('Abrir detalle'));
+        await tester.pumpAndSettle();
+        final check = find.byIcon(Icons.check_circle_outline);
+        expect(check, findsOneWidget);
+        final colors = AppColors.of(tester.element(check));
+        expect(tester.widget<Icon>(check).color, colors.primary);
+        await tester.tap(find.text('Ejercicio histórico'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(find.text('Completada')).style!.color, colors.primary);
+        expect(tester.takeException(), isNull);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    }
   });
 
   setUpAll(() async => initializeDateFormatting('es'));
