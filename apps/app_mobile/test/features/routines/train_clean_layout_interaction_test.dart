@@ -407,7 +407,23 @@ void main() {
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(find.text('Disponibilidad temporal ajustada esta semana'),findsOneWidget);
-    expect(find.text('0/4 sesiones'),findsOneWidget);
+    final summary = find.byKey(const ValueKey('adaptive_program_summary'));
+    final count = find.byKey(const ValueKey('adaptive_week_count'));
+    expect(find.descendant(of: summary, matching: count), findsOneWidget);
+    expect(tester.widget<Text>(count).data, '0/4');
+    expect(find.descendant(of: summary, matching: find.text('sesiones completadas')), findsOneWidget);
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byKey(const ValueKey('adaptive_week_progress')));
+    expect(progress.value, 0.0);
+    final container = ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet)));
+    final saved = container.read(activeTrainingProgramProvider)!;
+    final now = container.read(trainingDayClockProvider);
+    final plan = ProgramWeekPlan.calculate(program: saved, routines: _routines, now: now);
+    expect(plan.completed, 0);
+    expect(plan.target, 4);
+    expect(plan.slots.where((slot) => !slot.isCompleted), hasLength(4));
+    expect(saved.adaptation!.unavailableDays, contains(ProgramAdaptationPolicy.day(now)));
+    expect(container.read(workoutHistoryProvider), isEmpty);
     await tester.ensureVisible(find.text('Próxima semana'));
     await tester.tap(find.text('Próxima semana'));
     await tester.pumpAndSettle();
