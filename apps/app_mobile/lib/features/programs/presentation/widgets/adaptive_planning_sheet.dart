@@ -365,7 +365,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
 
   AppWeekStripDay _calendarDay({
     required DateTime date, required ProgramWeekPlan plan, required List<PlanOccurrence> rows,
-    required Set<int> habitualDays, required Set<DateTime> unavailable,
+    required Set<int> habitualDays, required Iterable<DateTime> unavailable,
     required Set<String> reservedIds, required DateTime now, required bool finalized,
   }) {
     final slots = plan.slots.where((s) => s.date != null &&

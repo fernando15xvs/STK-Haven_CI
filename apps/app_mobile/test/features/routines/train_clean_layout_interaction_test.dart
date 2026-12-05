@@ -288,6 +288,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3/5'),findsOneWidget);
     expect(find.text('Vincular al programa'),findsNothing);
+    // Actual completion and adjusted rest must remain distinct from the
+    // habitual weekdays after the persisted retrospective link.
+    expect(tester.widget<Icon>(find.byKey(const ValueKey('app_week_status_3'))).icon,
+      Icons.check_circle_outline);
+    expect(tester.widget<Icon>(find.byKey(const ValueKey('app_week_status_4'))).icon,
+      Icons.bedtime_outlined);
+    expect(tester.widget<Icon>(find.byKey(const ValueKey('app_week_status_5'))).icon,
+      Icons.calendar_today_outlined);
     final container=ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet)));
     final plan=container.read(activeTrainingProgramProvider)!;
     final projection=ProgramWeekPlan.calculate(program:plan,routines:_routines,now:_retroNow);
