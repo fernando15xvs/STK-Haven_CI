@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:core/domain/models/appearance_settings.dart';
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
@@ -87,11 +88,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('recovery_rating_Estrés_5')));
     await tester.pumpAndSettle();
     expect(result,5);
-    expect(find.text('Desfavorable'),findsOneWidget);
+    expect(find.text('Desfavorable'),findsNothing);
+    Color selectedColor(int value){
+      final rating=find.byKey(ValueKey('recovery_rating_Estrés_$value'));
+      final tile=find.descendant(of:rating,matching:find.byType(AnimatedContainer));
+      return (tester.widget<AnimatedContainer>(tile).decoration! as BoxDecoration).color!;
+    }
+    final accent=AppColors.of(tester.element(find.byType(AppRatingSelector))).primary;
+    expect(selectedColor(5),accent);
     await tester.tap(find.byKey(const ValueKey('recovery_rating_Estrés_1')));
     await tester.pumpAndSettle();
     expect(result,1);
-    expect(find.text('Favorable'),findsOneWidget);
+    expect(find.text('Favorable'),findsNothing);
+    expect(selectedColor(1),accent);
     expect(tester.takeException(),isNull);
   });
 }

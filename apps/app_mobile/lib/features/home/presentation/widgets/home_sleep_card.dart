@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
@@ -31,7 +32,7 @@ Future<void> _showSleepSettings(BuildContext context) =>
 Future<bool?> _showDurationSheet(BuildContext context,DateTime date,{required _SleepEditorMode mode}) =>
   BottomActionSheet.open<bool>(context:context,builder:(_)=>_DurationEditor(date:date,mode:mode));
 
-String _duration(int minutes) => '${minutes ~/ 60} h ${minutes % 60} min';
+String _duration(int minutes) => FitnessFormatter.formatDurationMinutes(minutes);
 
 class HomeSleepCard extends ConsumerWidget {
   const HomeSleepCard({super.key,required this.now});
@@ -191,15 +192,13 @@ class _DurationEditorState extends ConsumerState<_DurationEditor> {
     final diary=ref.watch(sleepDiaryProvider);
     final value=total, recorded=diary.minutesFor(date);
     final suggestion=quick&&diary.shouldSuggestSetup;
-    final inline=MediaQuery.sizeOf(context).width>=360&&MediaQuery.textScalerOf(context).scale(14)<=17.5;
     final invalid=value==null&&!SleepDurationDraft.isEmpty(hours.text,minutes.text);
-    final actionLabel=busy?'Guardando…':goal?'Guardar meta':'Guardar';
+    final actionLabel=busy?'Guardando…':goal?'Guardar meta':initial==null?'Guardar':'Actualizar';
     return PopScope(canPop:(!editing||!dirty)&&!busy,onPopInvokedWithResult:(popped,_){if(!popped)close();},
       child:AppSheetFrame(
         title:goal?'Meta personal':'Sueño y descanso',
         onClose:busy?null:close,closeTooltip:'Cerrar sueño',
         maxHeightFraction:quick ? .72 : null,
-        headerAction:editing&&inline?TextButton(key:const ValueKey('sleep_save'),onPressed:valid?save:null,child:Text(actionLabel)):null,
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           if(selectableDate)
             ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.calendar_today_outlined,color:colors.primary),
@@ -213,15 +212,22 @@ class _DurationEditorState extends ConsumerState<_DurationEditor> {
           if(!editing&&recorded!=null)...[
             Icon(Icons.bedtime_outlined,color:colors.primary,size:32),
             SizedBox(height:ui.itemGap),
-            Text('Dormiste',textAlign:TextAlign.center,style:AppTypography.bodySmall),
+            Text('Duración registrada',textAlign:TextAlign.center,style:AppTypography.bodySmall),
             Text(_duration(recorded),key:const ValueKey('sleep_saved_duration'),textAlign:TextAlign.center,style:AppTypography.headlineLarge),
             SizedBox(height:ui.itemGap/2),
             Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-              Icon(Icons.check_circle_outline,color:colors.success,size:18),const SizedBox(width:AppSpacing.xs),
-              Flexible(child:Text('Registro guardado',style:AppTypography.bodySmall.copyWith(color:colors.success))),
+              Icon(Icons.check_circle_outline,color:colors.primary,size:18),const SizedBox(width:AppSpacing.xs),
+              Flexible(child:Text('Registro guardado',style:AppTypography.bodySmall.copyWith(color:colors.primary))),
             ]),
-            TextButton.icon(onPressed:busy?null:()=>setState((){_load();editing=true;error=null;}),
-              icon:const Icon(Icons.edit_outlined),label:const Text('Editar duración')),
+            if(diary.goalMinutes!=null)...[
+              SizedBox(height:ui.itemGap),
+              PremiumCard(padding:ui.compactCardInsets,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text('Meta personal: ${_duration(diary.goalMinutes!)}',style:AppTypography.bodySmall),
+                SizedBox(height:ui.itemGap/2),
+                LinearProgressIndicator(value:(recorded/diary.goalMinutes!).clamp(0.0,1.0).toDouble(),
+                  minHeight:6,borderRadius:BorderRadius.circular(AppRadius.full),color:colors.primary,backgroundColor:colors.surfaceBorder),
+              ])),
+            ],
           ]else if(editing)...[
             Icon(Icons.bedtime_outlined,color:colors.primary,size:28),
             SizedBox(height:ui.itemGap/2),
@@ -235,7 +241,6 @@ class _DurationEditorState extends ConsumerState<_DurationEditor> {
             })),
             if(invalid)Text(goal?'Introduce una meta mayor que cero, hasta 24 h.':'Introduce entre 0 y 24 h; minutos de 0 a 59.',
               style:AppTypography.bodySmall.copyWith(color:colors.error),textAlign:TextAlign.center),
-            if(quick&&initial!=null)TextButton(onPressed:busy?null:cancelEdit,child:const Text('Cancelar edición')),
           ]else
             TextButton(onPressed:busy?null:()=>setState((){_load();editing=true;}),child:const Text('Registrar duración')),
           if(suggestion)...[
@@ -256,8 +261,19 @@ class _DurationEditorState extends ConsumerState<_DurationEditor> {
         ]),
         footer:editing?Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           KeyboardFieldNavigation(fields:nodes,androidFallback:true),
-          if(!inline)FilledButton(key:const ValueKey('sleep_save'),onPressed:valid?save:null,child:Text(actionLabel)),
-        ]):null,
+          LayoutBuilder(builder:(context,limits){
+            final cancel=OutlinedButton(onPressed:busy?null:quick&&initial!=null?cancelEdit:()=>close(),child:const Text('Cancelar'));
+            final saveButton=FilledButton(key:const ValueKey('sleep_save'),onPressed:valid?save:null,child:Text(actionLabel));
+            return limits.maxWidth<280||MediaQuery.textScalerOf(context).scale(14)>19
+              ?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[saveButton,cancel])
+              :Row(children:[Expanded(child:cancel),SizedBox(width:ui.itemGap),Expanded(child:saveButton)]);
+          }),
+        ]):recorded==null?null:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          OutlinedButton.icon(onPressed:busy?null:()=>setState((){_load();editing=true;error=null;}),
+            icon:const Icon(Icons.edit_outlined),label:const Text('Editar duración')),
+          TextButton.icon(onPressed:busy?null:()=>showSleepHistoryPage(context),
+            icon:const Icon(Icons.insights_outlined),label:const Text('Ver historial')),
+        ]),
       ));
   }
 }

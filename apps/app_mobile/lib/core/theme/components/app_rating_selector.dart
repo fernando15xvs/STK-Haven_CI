@@ -17,10 +17,9 @@ class AppRatingSelector extends StatelessWidget {
     final colors=AppColors.of(context);
     final ui=AppUiTokens.of(context);
     final rating=value;
-    final favorable=rating==null?null:reverse?6-rating:rating;
-    final status=favorable==null?'':favorable>=4?'Favorable':favorable==3?'Moderada':'Desfavorable';
-    final tint=favorable==null?colors.primary:favorable>=4?colors.success:favorable==3?colors.warning:colors.error;
-    final ink=AppColors.contrast(tint,Colors.white)>=4.5?Colors.white:Colors.black;
+    // Subjective answer selection must not reward or punish a response.
+    final tint=colors.primary;
+    final ink=colors.onPrimary;
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[Icon(icon,size:20,color:colors.primary),SizedBox(width:ui.itemGap),
         Expanded(child:Text(label,style:AppTypography.headlineSmall))]),
@@ -44,7 +43,6 @@ class AppRatingSelector extends StatelessWidget {
       ))]),
       SizedBox(height:ui.itemGap/2),
       Row(children:[Expanded(child:Text(low,style:AppTypography.bodySmall)),
-        if(rating!=null)Expanded(child:Text(status,textAlign:TextAlign.center,style:AppTypography.labelSmall.copyWith(color:colors.textPrimary))),
         Expanded(child:Text(high,textAlign:TextAlign.end,style:AppTypography.bodySmall))]),
     ]);
   }

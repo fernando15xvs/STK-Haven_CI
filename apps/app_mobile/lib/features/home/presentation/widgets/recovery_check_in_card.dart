@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_rating_selector.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/features/recovery/application/recovery_history.dart';
@@ -28,7 +29,8 @@ class RecoveryCheckInCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final checkIn = ref.watch(recoveryProvider);
+    final saved = ref.watch(recoveryProvider);
+    final checkIn = saved != null && SleepDiary.dayKey(saved.date) == SleepDiary.dayKey(DateTime.now()) ? saved : null;
     final history = compact ? const <RecoveryCheckIn>[] : ref.watch(recoveryHistoryProvider);
     final snapshot = RecoveryHistorySnapshot.fromEntries(history);
     final onHistory = compact || history.isEmpty
@@ -41,7 +43,8 @@ class RecoveryCheckInCard extends ConsumerWidget {
     return PremiumCard(
       padding: compact ? AppUiTokens.of(context).compactCardInsets : null,
       onTap: () => _showCheckInSheet(context, ref, checkIn),
-      borderColor: _statusColor(context, checkIn).withValues(alpha: 0.32),
+      borderColor: checkIn != null && checkIn.status != RecoveryStatus.ready
+          ? _statusColor(context, checkIn).withValues(alpha: 0.32) : null,
       child: checkIn == null
           ? _EmptyRecoveryState(
               onHistory: onHistory,
@@ -65,7 +68,7 @@ class RecoveryCheckInCard extends ConsumerWidget {
   static Color _statusColor(BuildContext context, RecoveryCheckIn? checkIn) {
     if (checkIn == null) return AppColors.of(context).primary;
     return switch (checkIn.status) {
-      RecoveryStatus.ready => AppColors.of(context).success,
+      RecoveryStatus.ready => AppColors.of(context).primary,
       RecoveryStatus.moderate => AppColors.of(context).warning,
       RecoveryStatus.low => AppColors.of(context).error,
     };
@@ -197,7 +200,7 @@ class _RecoverySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (checkIn.status) {
-      RecoveryStatus.ready => AppColors.of(context).success,
+      RecoveryStatus.ready => AppColors.of(context).primary,
       RecoveryStatus.moderate => AppColors.of(context).warning,
       RecoveryStatus.low => AppColors.of(context).error,
     };
@@ -214,7 +217,7 @@ class _RecoverySummary extends StatelessWidget {
     if (compact) {
       return Row(
         children: [
-          Icon(Icons.favorite_rounded, size: 24, color: color),
+          Icon(Icons.favorite_border_rounded, size: 24, color: AppColors.of(context).primary),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -226,7 +229,7 @@ class _RecoverySummary extends StatelessWidget {
                     style: AppTypography.bodyMedium.copyWith(
                       fontWeight: FontWeight.w600,
                     )),
-                Text('${checkIn.status.label} · ${checkIn.score}/100',
+                Text('${recoveryDisplayLabel(checkIn.status)} · ${checkIn.score}/100',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.bodySmall.copyWith(
@@ -285,7 +288,7 @@ class _RecoverySummary extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    checkIn.status.label,
+                    recoveryDisplayLabel(checkIn.status),
                     style: AppTypography.headlineMedium,
                   ),
                 ],
@@ -366,23 +369,38 @@ class _TrendChip extends StatelessWidget {
   }
 }
 
+/// A subjective score is not clearance for exercise.
+String recoveryDisplayLabel(RecoveryStatus status) => switch (status) {
+  RecoveryStatus.ready => 'Recuperación favorable',
+  RecoveryStatus.moderate => 'Recuperación moderada',
+  RecoveryStatus.low => 'Recuperación baja',
+};
+
 /// Single editor used for today's and historical check-ins. The rating is
 /// persisted only with the recovery record; legacy standalone ratings can
 /// prefill the field but are not written back to the sleep diary.
-Future<void> showRecoveryCheckInSheet(BuildContext context,DateTime date,{RecoveryCheckIn? current}) async {
-  await BottomActionSheet.open<void>(context:context,
-    builder:(_)=>_CheckInEditor(date:date,current:current));
+Future<void> showRecoveryCheckInSheet(BuildContext context,DateTime date,{RecoveryCheckIn? current,bool edit=false}) async {
+  final result = await BottomActionSheet.open<String>(context:context,
+    builder:(_)=>_CheckInEditor(date:date,current:current,edit:edit));
+  if (result == 'history' && context.mounted) {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const RecoveryHistoryPage()));
+  }
 }
 class _CheckInEditor extends ConsumerStatefulWidget {
-  const _CheckInEditor({required this.date,this.current});
+  const _CheckInEditor({required this.date,this.current,this.edit=false});
   final DateTime date;
   final RecoveryCheckIn? current;
+  final bool edit;
   @override
   ConsumerState<_CheckInEditor> createState()=>_CheckInEditorState();
 }
 class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
   late final Object? storage;
   late final String owner;
+  RecoveryCheckIn? _record;
+  late bool editing;
+  late final bool openedToday;
+  int noteGeneration=0;
   late int? energy,sleep,stress,soreness;
   bool? pain;
   late Set<String> areas;
@@ -398,23 +416,37 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
     super.initState();
     storage=ref.read(recoveryProvider.notifier).storageIdentity;
     owner=RecoveryNoteRepository.scope;
-    final current=widget.current;
+    openedToday = SleepDiary.dayKey(widget.date)==SleepDiary.dayKey(DateTime.now());
+    _record = widget.current != null && SleepDiary.dayKey(widget.current!.date)==SleepDiary.dayKey(widget.date)
+      ? widget.current : null;
+    editing = _record == null || widget.edit;
+    _resetDraft();
+    if(editing && _record?.privateNoteId!=null)loadNote();
+  }
+  void _resetDraft() {
+    final current=_record;
     energy=current?.energy;stress=current?.stress;soreness=current?.soreness;
     sleep=current?.sleep??ref.read(sleepDiaryProvider).qualityFor(widget.date);
     pain=current?.painReported;areas={...?current?.fatiguedAreas};
-    if(current?.privateNoteId!=null)loadNote();
+    noteGeneration++;note.clear();step=0;dirty=false;noteDirty=false;noteUnavailable=false;noteLoading=false;error=null;
+  }
+  void _editRecord() {
+    if(busy || sessionChanged)return;
+    setState((){_resetDraft();editing=true;});
+    if(_record?.privateNoteId!=null)loadNote();
   }
   @override
   void dispose(){note.dispose();super.dispose();}
   Future<void> loadNote() async {
-    final id=widget.current?.privateNoteId;
+    final id=_record?.privateNoteId;
+    final generation=++noteGeneration;
     if(id==null)return;
     setState((){noteLoading=true;noteUnavailable=false;});
     try {
       final text=await ref.read(recoveryNoteRepositoryProvider).read(id,owner);
-      if(!mounted||sessionChanged||owner!=RecoveryNoteRepository.scope)return;
+      if(!mounted||sessionChanged||owner!=RecoveryNoteRepository.scope||generation!=noteGeneration||!editing)return;
       setState((){note.text=text??'';noteUnavailable=text==null;noteLoading=false;});
-    }catch(_){if(mounted)setState((){noteLoading=false;noteUnavailable=true;});}
+    }catch(_){if(mounted&&generation==noteGeneration&&editing)setState((){noteLoading=false;noteUnavailable=true;});}
   }
   void change(VoidCallback update){if(!busy&&!sessionChanged)setState((){update();dirty=true;error=null;});}
   void go(int target) {
@@ -430,14 +462,22 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
       actions:[TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('Seguir editando')),
         FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Descartar'))]))==true;
     closing=false;
-    if(mounted&&discard)Navigator.pop(context);
+    if(mounted&&discard){
+      if(editing && _record!=null && !sessionChanged){
+        FocusScope.of(context).unfocus();
+        setState((){editing=false;dirty=false;noteDirty=false;noteGeneration++;note.clear();error=null;});
+      }else{Navigator.pop(context);}
+    }
   }
   Future<void> save()async{
-    if(!canSave)return;
+    if(!canSave || (_record!=null && !dirty))return;
+    if(openedToday && SleepDiary.dayKey(widget.date)!=SleepDiary.dayKey(DateTime.now())){
+      setState(()=>error='Cambió el día. Cierra y vuelve a abrir el check-in.');return;
+    }
     FocusScope.of(context).unfocus();
     setState((){busy=true;error=null;});
     final repo=ref.read(recoveryNoteRepositoryProvider);
-    final prior=widget.current?.privateNoteId;
+    final prior=_record?.privateNoteId;
     final replace=noteDirty&&!noteUnavailable;
     String? created;
     bool committed=false;
@@ -457,7 +497,14 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
             content:Text('Check-in guardado. No se pudo limpiar la versión anterior de la nota.')));
         }
       }
-      if(mounted)Navigator.pop(context);
+      if(!mounted)return;
+      if(owner!=RecoveryNoteRepository.scope || sessionChanged){
+        setState((){busy=false;sessionChanged=true;note.clear();});return;
+      }
+      final saved = ref.read(recoveryProvider.notifier).recent(limit:null).where((e)=>
+        SleepDiary.dayKey(e.date)==SleepDiary.dayKey(widget.date)).firstOrNull;
+      if(saved==null){Navigator.pop(context);return;}
+      setState((){_record=saved;editing=false;busy=false;dirty=false;noteDirty=false;note.clear();error=null;});
     }catch(_){
       if(!committed&&created!=null){
         try{await repo.delete(created,owner);}catch(_){/* Unlinked protected text is never displayed. */}
@@ -474,16 +521,24 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
         setState((){sessionChanged=true;note.clear();noteLoading=false;error='La cuenta cambió. Cierra y vuelve a abrir el check-in.';});
       }
     });
+    if(sessionChanged || owner!=RecoveryNoteRepository.scope){
+      return AppSheetFrame(title:'Check-in diario',onClose:busy?null:()=>Navigator.pop(context),
+        content:const Text('La cuenta cambió. Cierra y vuelve a abrir el check-in.'));
+    }
+    if(!editing && _record!=null){
+      return _RecoveryRecordSummary(record:_record!,onEdit:_editRecord,
+        onClose:()=>Navigator.pop(context),onHistory:()=>Navigator.pop(context,'history'));
+    }
     final enabled=!busy&&!sessionChanged;
     final finalStep=step==2;
-    return PopScope(canPop:!busy&&!dirty,onPopInvokedWithResult:(didPop,_) {if(!didPop)close();},
+    return PopScope(canPop:!busy&&!dirty&&_record==null,onPopInvokedWithResult:(didPop,_) {if(!didPop)close();},
       child:AppSheetFrame(title:'Check-in diario',onClose:busy?null:close,closeTooltip:'Cerrar check-in',
         maxHeightFraction:.80,
         scrollKey:ValueKey('recovery_check_in_body_$step'),
         content:Column(key:ValueKey(step),mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('${widget.date.day}/${widget.date.month} · Paso ${step+1} de 3',style:AppTypography.bodySmall),
+          Text('${AppDateText.medium(widget.date)} · Paso ${step+1} de 3',style:AppTypography.bodySmall),
           SizedBox(height:ui.itemGap/2),
-          Semantics(label:'Paso ${step+1} de 3',child:LinearProgressIndicator(value:(step+1)/3)),
+          Semantics(label:'Paso ${step+1} de 3',child:LinearProgressIndicator(value:(step+1)/3,minHeight:6,borderRadius:BorderRadius.circular(AppRadius.full))),
           SizedBox(height:ui.itemGap),
           if(step==0)...[
             AppRatingSelector(icon:Icons.bolt_outlined,label:'Energía',low:'Muy baja',high:'Excelente',value:energy,enabled:enabled,onChanged:(v)=>change(()=>energy=v)),
@@ -529,10 +584,80 @@ class _CheckInEditorState extends ConsumerState<_CheckInEditor>{
             child:Text(step==0?'Cancelar':'Atrás'))),
           SizedBox(width:ui.itemGap),
           Expanded(child:FilledButton(
-            onPressed:!enabled?null:finalStep?(canSave?save:null):
+            onPressed:!enabled?null:finalStep?(canSave&&(_record==null||dirty)?save:null):
               (step==0?firstComplete:secondComplete)?()=>go(step+1):null,
-            child:Text(busy?'Guardando…':finalStep?(widget.current==null?'Guardar':'Actualizar'):'Siguiente'))),
+            child:Text(busy?'Guardando…':finalStep?(_record==null?'Guardar':'Actualizar'):'Siguiente'))),
         ]),
       ));
+  }
+}
+
+
+/// Read-only persisted record; no writes from viewing the summary.
+class _RecoveryRecordSummary extends StatelessWidget {
+  const _RecoveryRecordSummary({required this.record,required this.onEdit,required this.onClose,required this.onHistory});
+  final RecoveryCheckIn record;
+  final VoidCallback onEdit,onClose,onHistory;
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    final today=SleepDiary.dayKey(record.date)==SleepDiary.dayKey(DateTime.now());
+    final metrics=[(Icons.bolt_outlined,'Energía',record.energy),
+      (Icons.bedtime_outlined,'Calidad del sueño',record.sleep),
+      (Icons.psychology_alt_outlined,'Estrés',record.stress),
+      (Icons.accessibility_new_outlined,'Fatiga muscular',record.soreness)];
+    return AppSheetFrame(title:today?'Recuperación de hoy':'Check-in registrado',
+      onClose:onClose,closeTooltip:'Cerrar resumen de recuperación',maxHeightFraction:.88,
+      scrollKey:const ValueKey('recovery_summary_body'),
+      content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+        Text('${today?'Hoy · ':''}${AppDateText.medium(record.date)}',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+        SizedBox(height:ui.itemGap),
+        Center(child:SizedBox(width:112,height:112,child:Stack(alignment:Alignment.center,children:[
+          SizedBox.expand(child:CircularProgressIndicator(value:record.score/100,strokeWidth:7,
+            color:colors.primary,backgroundColor:colors.surfaceBorder)),
+          FittedBox(fit:BoxFit.scaleDown,child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text('${record.score}',style:AppTypography.headlineLarge),
+            Text('de 100',style:AppTypography.bodySmall),
+          ])),
+        ]))),
+        SizedBox(height:ui.itemGap),
+        Text(recoveryDisplayLabel(record.status),textAlign:TextAlign.center,style:AppTypography.headlineMedium),
+        Text('Check-in registrado',textAlign:TextAlign.center,style:AppTypography.bodySmall.copyWith(color:colors.primary)),
+        SizedBox(height:ui.itemGap),
+        Divider(color:colors.surfaceBorder),
+        Text('Tus respuestas',style:AppTypography.headlineSmall),
+        SizedBox(height:ui.itemGap),
+        LayoutBuilder(builder:(context,limits){
+          final two=limits.maxWidth>=280&&MediaQuery.textScalerOf(context).scale(14)<=18;
+          final width=two?(limits.maxWidth-ui.itemGap)/2:limits.maxWidth;
+          return Wrap(spacing:ui.itemGap,runSpacing:ui.itemGap,children:[
+            for(final (icon,label,value) in metrics)SizedBox(width:width,child:PremiumCard(
+              padding:ui.compactCardInsets,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Row(children:[Icon(icon,color:colors.primary,size:18),const SizedBox(width:AppSpacing.xs),
+                  Expanded(child:Text(label,style:AppTypography.bodySmall))]),
+                const SizedBox(height:AppSpacing.xs),
+                Text('$value/5',key:ValueKey('recovery_summary_$label'),style:AppTypography.headlineMedium),
+                Row(children:[for(var i=1;i<=5;i++)Expanded(child:Padding(
+                  padding:EdgeInsets.only(right:i==5?0:AppSpacing.xxs),
+                  child:Container(height:4,decoration:BoxDecoration(
+                    color:i<=value?colors.primary:colors.surfaceBorder,borderRadius:AppRadius.sm_))))]),
+              ]))),
+          ]);
+        }),
+        SizedBox(height:ui.itemGap),
+        Text('Dolor o lesión: ${record.painReported?'Sí':'No'}',style:AppTypography.bodyMedium),
+        Text('Zonas fatigadas: ${record.fatiguedAreas.isEmpty?'Sin indicar':record.fatiguedAreas.join(' · ')}',style:AppTypography.bodySmall),
+        if(record.privateNoteId!=null)RecoveryPrivateNote(id:record.privateNoteId!),
+        SizedBox(height:ui.itemGap),
+        PremiumCard(padding:ui.compactCardInsets,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Sobre tu recuperación',style:AppTypography.headlineSmall),
+          const Text('Resultado orientativo basado en tus respuestas. No determina si es seguro entrenar. Respeta tus necesidades de descanso.'),
+          if(record.painReported)Text('Si el dolor es intenso o persiste, busca valoración profesional.',style:AppTypography.bodySmall.copyWith(color:colors.warning)),
+        ])),
+      ]),footer:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        OutlinedButton.icon(onPressed:onEdit,icon:const Icon(Icons.edit_outlined),label:const Text('Editar check-in')),
+        TextButton.icon(onPressed:onHistory,icon:const Icon(Icons.insights_outlined),label:const Text('Ver historial')),
+      ]));
   }
 }

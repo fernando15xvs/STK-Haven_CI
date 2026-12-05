@@ -12,9 +12,21 @@ class _RecoveryStub extends RecoveryNotifier {
   _RecoveryStub(this.value);
 
   final RecoveryCheckIn? value;
+  int writes=0;
 
   @override
   RecoveryCheckIn? build() => value;
+  @override
+  List<RecoveryCheckIn> recent({int? limit=14}) => state==null?const []:[state!];
+  @override
+  Future<void> save({required int energy,required int sleep,required int stress,required int soreness,
+    List<String> fatiguedAreas=const [],bool painReported=false,DateTime? date,Object? expectedStorage,
+    String? privateNoteId,bool replacePrivateNote=false}) async {
+    writes++;
+    state=RecoveryCheckIn(date:date??DateTime.now(),energy:energy,sleep:sleep,stress:stress,soreness:soreness,
+      updatedAt:DateTime.now(),fatiguedAreas:fatiguedAreas,painReported:painReported,
+      privateNoteId:replacePrivateNote?privateNoteId:state?.privateNoteId);
+  }
 }
 
 void main() {
@@ -117,7 +129,7 @@ void main() {
             await tester.pump();
             expect(find.text('Recuperación de hoy'), findsOneWidget);
             expect(find.text(
-              recorded.status.label + ' · ' +
+              recoveryDisplayLabel(recorded.status) + ' · ' +
               recorded.score.toString() + '/100'), findsOneWidget);
             expect(tester.takeException(), isNull,
                 reason: 'Compact Home width=' + width.toString() +
@@ -165,12 +177,74 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Recuperación de hoy'), findsOneWidget);
-    expect(find.text('${recorded.status.label} · ${recorded.score}/100'),
+    expect(find.text('${recoveryDisplayLabel(recorded.status)} · ${recorded.score}/100'),
         findsOneWidget);
     expect(find.text('Check-in rápido · 20 segundos'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('saved check-in opens summary and explicit edit restores answers', (tester) async {
+    final recorded=RecoveryCheckIn(date:DateTime.now(),energy:4,sleep:3,stress:2,soreness:3,updatedAt:DateTime.now());
+    await tester.pumpWidget(app(timing:RecoveryCheckInTiming.completed,scale:1,checkIn:recorded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recuperación de hoy'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
+    expect(find.byType(AppRatingSelector),findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('recovery_summary_Energía'))).data,'4/5');
+    await tester.tap(find.text('Editar check-in'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppRatingSelector>(find.widgetWithText(AppRatingSelector,'Energía')).value,4);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
+    expect(find.byType(AppRatingSelector),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('new save and update return to the persisted summary', (tester) async {
+    await tester.pumpWidget(app(timing:RecoveryCheckInTiming.planned,scale:1));
+    await tester.pumpAndSettle();
+    final container=ProviderScope.containerOf(tester.element(find.byType(RecoveryCheckInCard)));
+    final stub=container.read(recoveryProvider.notifier) as _RecoveryStub;
+    await tester.tap(find.text('¿Cómo está tu cuerpo hoy?'));
+    await tester.pumpAndSettle();
+    Future<void> rating(String label,int value) async {
+      final target=find.byKey(ValueKey('recovery_rating_${label}_$value'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    Future<void> action(String label) async {
+      final target=find.widgetWithText(FilledButton,label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await rating('Energía',4);
+    await rating('Calidad del sueño',4);
+    await action('Siguiente');
+    await rating('Estrés',2);
+    await rating('Fatiga muscular',2);
+    await action('Siguiente');
+    await tester.ensureVisible(find.text('No'));
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    await action('Guardar');
+    expect(stub.writes,1);
+    expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
+    expect(find.byType(AppRatingSelector),findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('recovery_summary_Energía'))).data,'4/5');
+    await tester.tap(find.text('Editar check-in'));
+    await tester.pumpAndSettle();
+    await rating('Energía',3);
+    await action('Siguiente');
+    await action('Siguiente');
+    await action('Actualizar');
+    expect(stub.writes,2);
+    expect(stub.recent(),hasLength(1));
+    expect(tester.widget<Text>(find.byKey(const ValueKey('recovery_summary_Energía'))).data,'3/5');
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('three steps gate progress, preserve answers and confirm discard', (tester) async {
     await tester.pumpWidget(app(timing:RecoveryCheckInTiming.planned,scale:1));
     await tester.pumpAndSettle();

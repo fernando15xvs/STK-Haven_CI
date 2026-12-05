@@ -161,6 +161,16 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
                   style: AppTypography.labelLarge,
                 ),
               ),
+              if(widget.compact) AppContextMenu<int>(
+                  tooltip: 'Más cantidades y acciones de agua',
+                  icon: Icon(Icons.more_horiz, color: colors.textSecondary),
+                  enabled: !_addingWater,
+                  onSelected: (value){if(value==0){if(hydration.canUndoLast)_undo(hydration.dateString,hydration.lastRegistrationId!,hydration.lastRegistrationMl,hydration.lastRegistrationDuringWorkout);}else{_addWater(value);}},
+                  itemBuilder: (_) => [
+                    for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'+$amount ml')),
+                    if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer registro')),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -210,28 +220,11 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
           ],
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
           if (widget.compact)
-            Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextButton(
-                  key: const ValueKey('home_hydration_quick_add'),
-                  onPressed: _addingWater ? null : () => _addWater(preferences.bottleMl),
-                  child: Text('+${preferences.bottleMl} ml'),
-                ),
-                AppContextMenu<int>(
-                  tooltip: 'Más cantidades y acciones de agua',
-                  icon: Icon(Icons.more_horiz, color: colors.textSecondary),
-                  enabled: !_addingWater,
-                  onSelected: (value){if(value==0){if(hydration.canUndoLast)_undo(hydration.dateString,hydration.lastRegistrationId!,hydration.lastRegistrationMl,hydration.lastRegistrationDuringWorkout);}else{_addWater(value);}},
-                  itemBuilder: (_) => [
-                    for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'+$amount ml')),
-                    if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer registro')),
-                  ],
-                ),
-              ],
-            )
+            SizedBox(width:double.infinity,child:OutlinedButton(
+              key: const ValueKey('home_hydration_quick_add'),
+              onPressed: _addingWater ? null : () => _addWater(preferences.bottleMl),
+              child: Text('+${preferences.bottleMl} ml'),
+            ))
           else
             Wrap(
               spacing: AppSpacing.sm,

@@ -5,6 +5,12 @@ import 'package:core/domain/models/personal_record.dart';
 import 'package:core/domain/models/progression_suggestion.dart';
 
 void main() {
+  test('recorded duration omits redundant zero units but preserves zero', () {
+    expect(FitnessFormatter.formatDurationMinutes(540), '9 h');
+    expect(FitnessFormatter.formatDurationMinutes(510), '8 h 30 min');
+    expect(FitnessFormatter.formatDurationMinutes(45), '45 min');
+    expect(FitnessFormatter.formatDurationMinutes(0), '0 min');
+  });
   group('FitnessFormatter', () {
     test('formatWeight formats properly based on unit', () {
       expect(FitnessFormatter.formatWeight(100.0, WeightUnit.kg), '100 kg');

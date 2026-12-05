@@ -70,17 +70,25 @@ class AppFilterSection extends StatelessWidget {
 /// Compact, accessible choices keep the application's global Chip theme.
 class AppFilterChoice extends StatelessWidget {
   const AppFilterChoice({super.key,required this.label,required this.selected,
-    required this.onSelected,this.avatar});
+    required this.onSelected,this.avatar,this.accentSelection=false});
   final Widget label;
   final bool selected;
   final ValueChanged<bool>? onSelected;
   final Widget? avatar;
+  final bool accentSelection;
   @override
-  Widget build(BuildContext context)=>ConstrainedBox(
+  Widget build(BuildContext context){
+    final colors=AppColors.of(context);
+    return ConstrainedBox(
     constraints:const BoxConstraints(minHeight:48,minWidth:48),
     child:ChoiceChip(label:label,selected:selected,avatar:avatar,onSelected:onSelected,
+      selectedColor:accentSelection?colors.primaryFaded:null,
+      checkmarkColor:accentSelection?colors.primary:null,
+      side:accentSelection&&selected?BorderSide(color:colors.primary,width:AppUiTokens.of(context).borderWidth):null,
+      labelStyle:accentSelection?AppTypography.bodyMedium.copyWith(color:selected?colors.primary:colors.textSecondary):null,
       visualDensity:VisualDensity.standard,padding:EdgeInsets.symmetric(horizontal:AppUiTokens.of(context).itemGap/2),
       materialTapTargetSize:MaterialTapTargetSize.padded));
+  }
 }
 
 class AppFilterToggle extends StatelessWidget {

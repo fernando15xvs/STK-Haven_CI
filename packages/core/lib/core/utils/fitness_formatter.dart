@@ -8,6 +8,14 @@ import 'package:core/domain/models/workout_session.dart';
 class FitnessFormatter {
   FitnessFormatter._();
 
+  /// Whole-minute recorded duration, preserving a measured zero.
+  static String formatDurationMinutes(int minutes) {
+    final hours = minutes ~/ 60;
+    final remainder = minutes % 60;
+    return [if (hours > 0) '$hours h',
+      if (remainder > 0 || hours == 0) '$remainder min'].join(' ');
+  }
+
   static String formatWeight(double weightKg, WeightUnit unit) {
     return WeightConverter.formatWeight(weightKg, unit);
   }

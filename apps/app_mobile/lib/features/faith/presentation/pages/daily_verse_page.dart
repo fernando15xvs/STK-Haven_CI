@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
+import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:core/features/faith/application/daily_verse_provider.dart';
 import 'package:core/features/faith/data/contextual_passage_catalog.dart';
 import 'package:core/features/faith/application/bible_reader_provider.dart';
@@ -56,13 +58,13 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reflexión Diaria'),
+        title: const Text('Reflexión diaria'),
         backgroundColor: AppColors.of(context).background,
         elevation: 0,
         actions: [
           IconButton(
             tooltip: 'Mis reflexiones',
-            icon: const Icon(Icons.history_edu_outlined),
+            icon: Icon(Icons.bookmarks_outlined,color:AppColors.of(context).primary),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const ReflectionHistoryPage()),
@@ -72,17 +74,17 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
       ),
       body: SingleChildScrollView(
         padding: SecondaryScreenInsets.scrollPadding(context,
-          AppSpacing.pagePadding.copyWith(top: tokens.itemGap, bottom: tokens.sectionGap)),
+          tokens.pageInsets(top: tokens.itemGap, bottom: tokens.sectionGap)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '¿CÓMO TE SIENTES?',
+              '¿Cómo te sientes?',
               style: AppTypography.labelLarge.copyWith(
                 color: AppColors.of(context).textSecondary,
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: tokens.itemGap),
             stateAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (_, _) => Center(child: TextButton(
@@ -90,23 +92,14 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                 child: const Text('Reintentar reflexión'),
               )),
               data: (state) => Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: tokens.itemGap/2,
+                runSpacing: tokens.itemGap/2,
                 children: ContextualPassageCatalog.moodOptions.map((m) {
                   final isSelected = state.mood == m;
-                  return ChoiceChip(
+                  return AppFilterChoice(
                     label: Text(m),
                     selected: isSelected,
-                    selectedColor: AppColors.of(context).primary,
-                    backgroundColor: AppColors.of(context).surfaceHigh,
-                    labelStyle: TextStyle(
-                      color: isSelected
-                          ? AppColors.of(context).onPrimary
-                          : AppColors.of(context).textSecondary,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
+                    accentSelection: true,
                     onSelected: (selected) {
                       if (selected) {
                         ref.read(dailyVerseProvider.notifier).changeMood(m);
@@ -116,7 +109,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: tokens.itemGap),
             Text(
               mood == 'General'
                   ? 'Mensaje del día: permanece igual hasta mañana.'
@@ -125,9 +118,9 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                 color: AppColors.of(context).textSecondary,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: tokens.sectionGap),
             stateAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const SizedBox.shrink(),
               error: (err, stack) => const SizedBox(),
               data: (state) {
                 if (state.isLoading || (state.mood != 'General' &&
@@ -172,7 +165,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                           Text(
                             '“${verse.text}”',
                             style: AppTypography.bodyLarge.copyWith(
-                              height: 1.5,
+                              height: 1.5, fontStyle: FontStyle.italic,
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -184,6 +177,8 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                          SizedBox(height: tokens.itemGap),
+                          Divider(color: AppColors.of(context).surfaceBorder),
                           ContextualPassageDetails(
                             verse: verse,
                             compact: true,
@@ -225,13 +220,11 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
             ),
             if (VerseWidgetSync.isSupportedPlatform) ...[
               SizedBox(height: tokens.sectionGap),
-              PremiumCard(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.widgets_outlined),
-                  title: const Text('Widget del versículo'),
-                  subtitle: const Text('Cómo añadirlo a tu dispositivo'),
-                  trailing: const Icon(Icons.chevron_right),
+              ActionNavigationGroup(children:[
+                ActionNavigationTile(
+                  icon: Icons.widgets_outlined,
+                  title: 'Widget del versículo',
+                  subtitle: 'Cómo añadirlo a tu dispositivo',
                   onTap: () async {
                     final ios = Theme.of(context).platform == TargetPlatform.iOS;
                     final diagnostics = ios ? await VerseWidgetSync.diagnostics() : null;
@@ -259,7 +252,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                     );
                   },
                 ),
-              ),
+              ]),
             ],
           ],
         ),

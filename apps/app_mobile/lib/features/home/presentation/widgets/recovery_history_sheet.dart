@@ -1,4 +1,5 @@
 import 'package:core/features/recovery/application/recovery_history.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
 import 'package:flutter/material.dart';
@@ -71,7 +72,7 @@ class _RecoveryHistoryPageState extends ConsumerState<RecoveryHistoryPage>{
           ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Contexto de sesiones comparables'),children:[
             for(final point in performance.points.where((p)=>p.sleepMinutes!=null||p.rirChange!=null).take(visible))
               ListTile(contentPadding:EdgeInsets.zero,title:Text('${_compactDate(point.date)} · ${point.routineName}'),
-                subtitle:Text([if(point.sleepMinutes!=null)'Sueño: ${point.sleepMinutes!~/60} h ${point.sleepMinutes!%60} min',
+                subtitle:Text([if(point.sleepMinutes!=null)'Sueño: ${FitnessFormatter.formatDurationMinutes(point.sleepMinutes!)}',
                   if(point.rirChange!=null)'Cambio RIR medio: ${point.rirChange!.toStringAsFixed(1)}'].join(' · '))),
           ]),
         ],
@@ -80,9 +81,9 @@ class _RecoveryHistoryPageState extends ConsumerState<RecoveryHistoryPage>{
         SizedBox(height:ui.itemGap),
         for(final entry in history.entries.take(visible))Padding(padding:EdgeInsets.only(bottom:ui.itemGap),
           child:PremiumCard(child:ExpansionTile(tilePadding:EdgeInsets.zero,
-            title:Text(_dateLabel(entry.date)),subtitle:Text('${entry.status.label} · ${entry.score}/100'),
+            title:Text(_dateLabel(entry.date)),subtitle:Text('${recoveryDisplayLabel(entry.status)} · ${entry.score}/100'),
             children:[_HistoryEntryCard(entry:entry),
-              TextButton(onPressed:()=>showRecoveryCheckInSheet(context,entry.date,current:entry),child:const Text('Editar check-in'))]))),
+              TextButton(onPressed:()=>showRecoveryCheckInSheet(context,entry.date,current:entry,edit:true),child:const Text('Editar check-in'))]))),
         if(history.entries.length>visible)TextButton(onPressed:()=>setState(()=>visible+=30),child:const Text('Mostrar más registros')),
       ]));
   }

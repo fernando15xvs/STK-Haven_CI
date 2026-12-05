@@ -39,6 +39,8 @@ void main(){
     testWidgets('quick sleep records only duration, summary and editing at $width / $scale',(tester)async{
       final stub=await mount(tester,SleepDiary.empty().withGoal(480),width:width,scale:scale);
       expect(fixedDate,findsOneWidget);
+      expect(tester.widget(save),isA<FilledButton>());
+      expect(tester.getCenter(save).dy,greaterThan(tester.getCenter(find.byTooltip('Cerrar sueño')).dy));
       expect(find.text('Gestionar sueño'),findsNothing);
       expect(find.text('Fecha de despertar'),findsNothing);
       expect(find.text('Calidad percibida'),findsNothing);
@@ -75,7 +77,7 @@ void main(){
       expect(find.text('Registro guardado'),findsOneWidget);
       expect(find.byType(TextField),findsNothing);
       expect(stub.writes,1);
-      expect(tester.widget<Text>(find.byKey(const ValueKey('sleep_saved_duration'))).data,'8 h 0 min');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('sleep_saved_duration'))).data,'8 h');
       await tester.ensureVisible(find.text('Editar duración'));
       await tester.tap(find.text('Editar duración'));
       await tester.pumpAndSettle();
@@ -106,7 +108,7 @@ void main(){
     await mount(tester,SleepDiary.empty().withEntry(now,0).withGoal(480),cardDate:prior);
     expect(find.textContaining('Hoy ·'),findsOneWidget);
     expect(find.byKey(const ValueKey('sleep_saved_duration')),findsOneWidget);
-    expect(find.text('0 h 0 min'),findsOneWidget);
+    expect(find.text('0 min'),findsOneWidget);
     expect(find.byType(TextField),findsNothing);
     expect(tester.takeException(),isNull);
   });
