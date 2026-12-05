@@ -61,13 +61,25 @@ void main() {
     expect(card, contains('Check-in rápido · 20 segundos'));
     expect(card, contains('if (compact) {'));
     expect(card, contains("Text('Recuperación de hoy'"));
-    expect(card, contains('checkIn.status.label'));
+    expect(card, contains('recoveryDisplayLabel(checkIn.status)'));
+    expect(card, contains("RecoveryStatus.ready => 'Recuperación favorable'"));
+    expect(card, contains("RecoveryStatus.moderate => 'Recuperación moderada'"));
+    expect(card, contains("RecoveryStatus.low => 'Recuperación baja'"));
     expect(card, contains('checkIn.score'));
     // Existing sheet and trends remain reachable and continue writing
     // through the original provider, not a new duplicate data store.
     expect(card, contains('showRecoveryHistorySheet('));
     expect(card, contains('recoveryProvider.notifier'));
-    expect(card, contains('await BottomActionSheet.open<void>('));
+    // The same modal now returns a history destination when requested;
+    // its saved-record state is read-only until explicit editing.
+    expect(card, contains('await BottomActionSheet.open<String>('));
+    expect(card, contains('editing = _record == null || widget.edit;'));
+    expect(card, contains('if(!editing && _record!=null)'));
+    expect(card, contains('_RecoveryRecordSummary(record:_record!'));
+    expect(card, contains('onEdit:_editRecord'));
+    expect(card, contains('date:widget.date,expectedStorage:storage'));
+    expect(card, contains('ref.read(recoveryProvider.notifier).recent(limit:null)'));
+    expect(card, contains("result == 'history'"));
     expect(card, contains("'TENDENCIA RECIENTE'"));
     expect(card, contains("'Energía'"));
     expect(card, contains("'Sueño'"));

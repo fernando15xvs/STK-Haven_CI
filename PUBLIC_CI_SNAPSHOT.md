@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: 7b4b71a06f6a07ca081b45d7a8979dc5aaaedfc2
-Inicio 3.0 first delivery: saved recovery summary, explicit edit and save/update tests, sleep footer and duration formatting, shared reflection controls, hydration menu. Existing storage and workflow gates unchanged. Mobile and Core validation only; Web paused.
+Canonical main: db88ea16ea9e37a2911806247ce983deeebe3b71
+Inicio 3.0: update H05-H06 contract for saved recovery summary, status labels, explicit editing and history route. No production or workflow changes.
 Product files: 1778; manifest: ci/public/product_snapshot.json.
 No hosted deployment, private documentation or credentials. Physical QA and remaining roadmap integration pending.
