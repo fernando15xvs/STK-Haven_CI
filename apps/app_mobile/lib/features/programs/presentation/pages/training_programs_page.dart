@@ -1,5 +1,6 @@
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/routine_overview_page.dart';
 import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
@@ -1100,7 +1101,7 @@ class _ProgramCard extends StatelessWidget {
               item('activate',paused||program.completions.isNotEmpty?'Reanudar programa':'Activar programa',Icons.play_arrow),
             if(onPause!=null&&!finished)item('pause','Pausar programa',Icons.pause),
             if(onResume!=null&&program.isActive&&!finished)item('resume','Reanudar programa',Icons.play_arrow),
-            item('edit','Editar programa',Icons.edit_outlined),
+            if(program.isTemplate)item('edit','Editar programa',Icons.edit_outlined),
             if(!program.isTemplate)item('duplicate','Duplicar programa',Icons.copy_outlined),
             if(onSaveTemplate!=null)item('template','Guardar como plantilla',Icons.bookmark_add_outlined),
             item('delete','Eliminar',Icons.delete_outline,destructive:true),
@@ -1124,11 +1125,16 @@ class _ProgramCard extends StatelessWidget {
           trailing:const Icon(Icons.chevron_right),onTap:onPlanning),
       ],
       ExpansionTile(tilePadding:EdgeInsets.zero, title:const Text('Rotación del programa'),
-        subtitle:Text('${program.routineIds.length} rutinas'),
+        shape: const Border(), collapsedShape: const Border(),
         children:[
           for(final (index,id) in program.routineIds.indexed)
-            ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Text('${index+1}'),
-              title:Text(routineById[id]?.name??'Rutina no disponible')),
+            ListTile(contentPadding:EdgeInsets.zero,
+              leading:Text('${index+1}',style:AppTypography.labelLarge.copyWith(color:colors.primary)),
+              title:Text(routineById[id]?.name??'Rutina no disponible'),
+              trailing: routineById.containsKey(id) ? const Icon(Icons.chevron_right) : null,
+              onTap: routineById.containsKey(id) ? () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => RoutineOverviewPage(routineId: id)),
+              ) : null),
         ]),
       if(_friendlyProgramNote(program.notes).isNotEmpty)
         Text(_friendlyProgramNote(program.notes),style:AppTypography.bodySmall),

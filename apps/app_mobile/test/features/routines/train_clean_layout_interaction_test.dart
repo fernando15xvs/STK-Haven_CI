@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routines_page.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/next_training_session_hero.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -860,5 +861,51 @@ void main() {
     expect(find.widgetWithText(OutlinedButton,'Crear programa'),findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('catalog filter draft closes without applying and chips remove applied filters', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        userExperienceProfileProvider.overrideWith(_Profile.new),
+        settingsProvider.overrideWith(_TrainSettings.new),
+      ],
+      child: const MaterialApp(home: RoutineTemplatesPage()),
+    ));
+    await tester.pumpAndSettle();
+
+    final filter = find.byTooltip('Filtros (0 activos)');
+    await tester.scrollUntilVisible(filter, 140);
+    await tester.ensureVisible(filter);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    final beginner = find.byKey(const ValueKey('template_level_Principiante'));
+    await tester.ensureVisible(beginner);
+    await tester.tap(beginner);
+    await tester.pumpAndSettle();
+    expect(find.text('1 filtro activo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(filter, findsOneWidget);
+    expect(find.byType(InputChip), findsNothing);
+
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(beginner);
+    await tester.tap(beginner);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar filtros'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Filtros (1 activo)'), findsOneWidget);
+    final applied = find.widgetWithText(InputChip, 'Principiante');
+    expect(applied, findsOneWidget);
+    tester.widget<InputChip>(applied).onDeleted!();
+    await tester.pumpAndSettle();
+    expect(filter, findsOneWidget);
+    expect(applied, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

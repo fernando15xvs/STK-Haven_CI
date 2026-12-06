@@ -31,7 +31,12 @@ class RoutineOverviewPage extends ConsumerWidget {
         padding: SecondaryScreenInsets.scrollPadding(context, ui.pageInsets(top: ui.itemGap, bottom: ui.sectionGap)),
         children: [
           PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${ordered.length} ejercicios', style: AppTypography.headlineSmall),
+            Row(children: [
+              Icon(Icons.fitness_center_outlined, color: colors.primary),
+              SizedBox(width: ui.itemGap),
+              Expanded(child: Text('${ordered.length} ejercicios',
+                style: AppTypography.headlineSmall)),
+            ]),
             if (muscles.isNotEmpty) Text(muscles.join(' · '), style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
             if (routine.hasNotes) ...[
               SizedBox(height: ui.itemGap),
@@ -46,7 +51,8 @@ class RoutineOverviewPage extends ConsumerWidget {
           for (final phase in RoutineExercisePhase.values)
             if (ordered.any((e) => e.phase == phase)) ...[
               SizedBox(height: ui.sectionGap),
-              Text(phase.label, style: AppTypography.headlineSmall),
+              Semantics(header: true, child: Text(phase.label,
+                style: AppTypography.headlineSmall.copyWith(color: colors.primary))),
               SizedBox(height: ui.itemGap),
               for (final exercise in ordered.where((e) => e.phase == phase))
                 Padding(padding: EdgeInsets.only(bottom: ui.itemGap), child: PremiumCard(
@@ -54,7 +60,8 @@ class RoutineOverviewPage extends ConsumerWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(exercises[exercise.exerciseId]?.name ?? 'Ejercicio no disponible', style: AppTypography.headlineSmall),
                     const SizedBox(height: AppSpacing.xxs),
-                    Text('${exercise.targetSets} series · ${exercise.targetRepsMin}–${exercise.targetRepsMax} repeticiones'),
+                    Text('${exercise.targetSets} series · ${exercise.targetRepsMin}–${exercise.targetRepsMax} repeticiones',
+                      style: AppTypography.bodyMedium.copyWith(color: colors.primary)),
                     Text('Descanso configurado: ${exercise.restSeconds} s', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
                     if (exercise.warmupSets > 0 || exercise.approachSets > 0)
                       Text([if (exercise.warmupSets > 0) '${exercise.warmupSets} calentamiento',

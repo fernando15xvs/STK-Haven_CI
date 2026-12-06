@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/constants/preset_exercises.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/routine_template.dart';
@@ -45,6 +46,51 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
     Navigator.push(context,MaterialPageRoute(builder:(_)=>_PresetDetail(preset:preset)));
   }
 
+  int _countFilters(String level, int? days, String equipment) =>
+      (level == 'Todos' ? 0 : 1) + (days == null ? 0 : 1) +
+      (equipment == 'Todos' ? 0 : 1);
+
+  Future<void> _openFilters() async {
+    var level = _level;
+    var days = _days;
+    var equipment = _equipment;
+    final selected = await BottomActionSheet.open<(String, int?, String)>(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, update) {
+        final ui = AppUiTokens.of(context);
+        final count = _countFilters(level, days, equipment);
+        return AppFilterSheet(
+          title: 'Filtros de plantillas', activeCount: count,
+          resetEnabled: count > 0,
+          onReset: () => update(() { level = 'Todos'; days = null; equipment = 'Todos'; }),
+          onApply: () => Navigator.of(sheetContext).pop((level, days, equipment)),
+          content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppFilterSection(title: 'Nivel', children: [
+              Wrap(spacing: ui.itemGap / 2, runSpacing: ui.itemGap / 2, children: [
+                for (final option in ['Todos', 'Principiante', 'Intermedio', 'Avanzado'])
+                  AppFilterChoice(key: ValueKey('template_level_$option'),
+                    label: Text(option), selected: level == option, accentSelection: true,
+                    onSelected: (_) => update(() => level = option)),
+              ]),
+            ]),
+            SizedBox(height: ui.itemGap),
+            AppFilterField<int>(compact: true, value: days, label: 'Días por semana',
+              options: [const DropdownMenuItem<int>(value: null, child: Text('Cualquier frecuencia')),
+                for (final d in [1,2,3,4,5,6]) DropdownMenuItem(value: d, child: Text('$d días'))],
+              onChanged: (value) => update(() => days = value)),
+            SizedBox(height: ui.itemGap),
+            AppFilterField<String>(compact: true, value: equipment, label: 'Equipamiento',
+              options: [for (final option in ['Todos','Gimnasio','Mancuernas y apoyo firme'])
+                DropdownMenuItem(value: option, child: Text(option))],
+              onChanged: (value) => update(() => equipment = value ?? 'Todos')),
+          ]),
+        );
+      }),
+    );
+    if (!mounted || selected == null) return;
+    setState(() { _level = selected.$1; _days = selected.$2; _equipment = selected.$3; });
+  }
+
   @override
   Widget build(BuildContext context){
     final ui=AppUiTokens.of(context);
@@ -53,6 +99,11 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
     final recommended=profile==null?null:OnboardingRecommendationService.recommend(profile,
       explicitlyRequested:_explicitRecommendation);
     final query=_search.text.trim().toLowerCase();
+    final facets = <(String, VoidCallback)>[
+      if (_level != 'Todos') (_level, () { _level = 'Todos'; }),
+      if (_days != null) ('$_days días', () { _days = null; }),
+      if (_equipment != 'Todos') (_equipment, () { _equipment = 'Todos'; }),
+    ];
     bool matches(PresetProgram p)=> (_level=='Todos'||p.level==_level)&&
       (_days==null||p.daysPerWeek==_days)&&
       (_equipment=='Todos'||ProgramCatalog.equipmentLabel(p)==_equipment)&&
@@ -97,19 +148,16 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
                 ])),
                 SizedBox(height:ui.sectionGap),
               ],
-              AppSearchField(controller:_search,hint:'Buscar programa o rutina',onChanged:(_)=>setState((){})),
-              SizedBox(height:ui.itemGap),
-              Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
-                for(final level in ['Todos','Principiante','Intermedio','Avanzado'])
-                  AppFilterChoice(label:Text(level),selected:_level==level,onSelected:(_)=>setState(()=>_level=level)),
+              Row(children: [
+                Expanded(child: AppSearchField(controller:_search,hint:'Buscar programa o rutina',onChanged:(_)=>setState((){}))),
+                SizedBox(width: ui.itemGap / 2),
+                AppFilterButton(count: facets.length, onPressed: _openFilters),
               ]),
-              SizedBox(height:ui.itemGap),
-              AppFilterField<int>(compact:true,value:_days,label:'Días por semana',options:[const DropdownMenuItem<int>(value:null,child:Text('Cualquier frecuencia')),
-                  for(final d in [1,2,3,4,5,6])DropdownMenuItem(value:d,child:Text('$d días'))],
-                onChanged:(v)=>setState(()=>_days=v)),
-              SizedBox(height:ui.itemGap),
-              AppFilterField<String>(compact:true,value:_equipment,label:'Equipamiento',options:[for(final label in ['Todos','Gimnasio','Mancuernas y apoyo firme'])DropdownMenuItem(value:label,child:Text(label))],
-                onChanged:(v)=>setState(()=>_equipment=v??'Todos')),
+              if (facets.isNotEmpty) ...[
+                SizedBox(height: ui.itemGap / 2),
+                AppFilterSummaryBar(labels: [for (final facet in facets) facet.$1],
+                  onRemove: (index) => setState(facets[index].$2)),
+              ],
               SizedBox(height:ui.sectionGap),
               if(families.values.every((v)=>v.isEmpty))Column(children:[
                 const Text('No hay programas con estos filtros.',textAlign:TextAlign.center),
@@ -121,6 +169,7 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
                   padding:ui.compactCardInsets,
                   child:ExpansionTile(tilePadding:EdgeInsets.zero,childrenPadding:EdgeInsets.zero,
                     key:PageStorageKey('catalog_family_${entry.key.name}'),
+                    shape: const Border(), collapsedShape: const Border(),
                     leading:Icon(Icons.layers_outlined,color:colors.primary),
                     title:Text(entry.key.label,style:AppTypography.headlineSmall),
                     subtitle:Text(entry.key.description,style:AppTypography.bodySmall),

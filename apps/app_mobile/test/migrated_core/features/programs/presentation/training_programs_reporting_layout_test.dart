@@ -4,6 +4,7 @@ import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:gym_tracker/features/programs/presentation/pages/training_programs_page.dart';
+import 'package:gym_tracker/features/routines/presentation/pages/routine_overview_page.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
@@ -96,6 +97,17 @@ void main() {
     expect(find.text('Volumen de esta semana'), findsNothing);
     expect(find.text('Frecuencia muscular de esta semana'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Upper A'));
+    await tester.tap(find.text('Upper A'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineOverviewPage), findsOneWidget);
+    expect(find.text('Press banca'), findsOneWidget);
+    expect(find.text('3 series · 8–12 repeticiones'), findsOneWidget);
+    expect(find.text('Editar programa'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(TrainingProgramsPage), findsOneWidget);
   });
 
   testWidgets('template-only navigation hides regular plans and creator',
