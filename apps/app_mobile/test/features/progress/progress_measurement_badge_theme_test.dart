@@ -5,6 +5,7 @@ import 'package:core/features/progress/domain/measurement_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/body_measurement_silhouette.dart';
 
 void main() {
@@ -60,7 +61,14 @@ void main() {
               'without an opaque enclosing card');
         final heading = tester.widget<Text>(find.text('Medidas corporales'));
         expect(heading.style?.fontFamily, isNull, reason: 'Widget text inherits font from Material theme');
-        expect(heading.style?.fontSize, AppTypography.headlineSmall.fontSize);
+        // Progress 4.0 uses the same primary heading across all four tabs.
+        // Keep the typography contract, now tied to the approved shared role.
+        expect(find.ancestor(
+          of: find.text('Medidas corporales'),
+          matching: find.byType(AppSectionHeader),
+        ), findsOneWidget);
+        expect(heading.style, AppTypography.headlineMedium);
+        expect(heading.style?.fontSize, AppTypography.headlineMedium.fontSize);
         for (final sample in [
           (
             key: 'measure_chip_chest',
