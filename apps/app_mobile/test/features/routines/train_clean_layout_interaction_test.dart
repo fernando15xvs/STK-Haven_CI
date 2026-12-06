@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -886,8 +887,13 @@ void main() {
     expect(catalogScroll, findsOneWidget);
     await tester.scrollUntilVisible(filter, 140, scrollable: catalogScroll);
     await tester.ensureVisible(filter);
-    await tester.tap(filter);
     await tester.pumpAndSettle();
+    // Two rapid invocations before the first route has rendered must not stack.
+    final open = tester.widget<AppFilterButton>(find.byType(AppFilterButton));
+    open.onPressed();
+    open.onPressed();
+    await tester.pumpAndSettle();
+    expect(find.text('Filtros de plantillas', skipOffstage: false), findsOneWidget);
     final beginner = find.byKey(const ValueKey('template_level_Principiante'));
     await tester.ensureVisible(beginner);
     await tester.tap(beginner);

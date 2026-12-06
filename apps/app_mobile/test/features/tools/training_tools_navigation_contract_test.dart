@@ -23,7 +23,15 @@ void main(){
     expect(active,contains('reference.performanceWeight,settings.weightUnit'));
     expect(active,contains("value:'exercise_plates'"));
     expect(active,contains("value:'exercise_timer'"));
-    expect(progress,contains('OneRmTool.show(context,exerciseId:exercise.id)'));
+    // Focused Progress now delegates to the shared records panel rather than
+    // hosting a duplicate calculator. Contextual tools remain in workout memory.
+    expect(memory,contains('OneRmTool.show(context,exerciseId:exercise.exerciseId,'));
+    expect(memory,contains('weightKg:reference?.performanceWeight,reps:reference?.performanceReps'));
+    expect(progress,contains('ProgressExercisesPanel('));
+    expect(progress,contains('initialExerciseId: exercise.id'));
+    expect(progress,contains('nameInAppBar: true'));
+    expect(progress,contains('ExerciseHistoryPage(exercise:item,sessionId:id)'));
+    expect(progress,isNot(contains('OneRmTool.show(')));
   });
   test('free timer has independent OS notification identity and no audio focus request',(){
     final native=read('platform/workout/mobile_workout_notification_service.dart');

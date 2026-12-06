@@ -37,6 +37,7 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
   String _equipment='Todos';
   bool _personal=false;
   bool _explicitRecommendation=false;
+  bool _filterSheetOpen=false;
   final _search=TextEditingController();
 
   @override
@@ -51,44 +52,51 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
       (equipment == 'Todos' ? 0 : 1);
 
   Future<void> _openFilters() async {
-    var level = _level;
-    var days = _days;
-    var equipment = _equipment;
-    final selected = await BottomActionSheet.open<(String, int?, String)>(
-      context: context,
-      builder: (sheetContext) => StatefulBuilder(builder: (context, update) {
-        final ui = AppUiTokens.of(context);
-        final count = _countFilters(level, days, equipment);
-        return AppFilterSheet(
-          title: 'Filtros de plantillas', activeCount: count,
-          resetEnabled: count > 0,
-          onReset: () => update(() { level = 'Todos'; days = null; equipment = 'Todos'; }),
-          onApply: () => Navigator.of(sheetContext).pop((level, days, equipment)),
-          content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AppFilterSection(title: 'Nivel', children: [
-              Wrap(spacing: ui.itemGap / 2, runSpacing: ui.itemGap / 2, children: [
-                for (final option in ['Todos', 'Principiante', 'Intermedio', 'Avanzado'])
-                  AppFilterChoice(key: ValueKey('template_level_$option'),
-                    label: Text(option), selected: level == option, accentSelection: true,
-                    onSelected: (_) => update(() => level = option)),
+    if (_filterSheetOpen) return;
+    _filterSheetOpen = true;
+    try {
+      FocusScope.of(context).unfocus();
+      var level = _level;
+      var days = _days;
+      var equipment = _equipment;
+      final selected = await BottomActionSheet.open<(String, int?, String)>(
+        context: context,
+        builder: (sheetContext) => StatefulBuilder(builder: (context, update) {
+          final ui = AppUiTokens.of(context);
+          final count = _countFilters(level, days, equipment);
+          return AppFilterSheet(
+            title: 'Filtros de plantillas', activeCount: count,
+            resetEnabled: count > 0,
+            onReset: () => update(() { level = 'Todos'; days = null; equipment = 'Todos'; }),
+            onApply: () => Navigator.of(sheetContext).pop((level, days, equipment)),
+            content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              AppFilterSection(title: 'Nivel', children: [
+                Wrap(spacing: ui.itemGap / 2, runSpacing: ui.itemGap / 2, children: [
+                  for (final option in ['Todos', 'Principiante', 'Intermedio', 'Avanzado'])
+                    AppFilterChoice(key: ValueKey('template_level_$option'),
+                      label: Text(option), selected: level == option, accentSelection: true,
+                      onSelected: (_) => update(() => level = option)),
+                ]),
               ]),
+              SizedBox(height: ui.itemGap),
+              AppFilterField<int>(compact: true, value: days, label: 'Días por semana',
+                options: [const DropdownMenuItem<int>(value: null, child: Text('Cualquier frecuencia')),
+                  for (final d in [1,2,3,4,5,6]) DropdownMenuItem(value: d, child: Text('$d días'))],
+                onChanged: (value) => update(() => days = value)),
+              SizedBox(height: ui.itemGap),
+              AppFilterField<String>(compact: true, value: equipment, label: 'Equipamiento',
+                options: [for (final option in ['Todos','Gimnasio','Mancuernas y apoyo firme'])
+                  DropdownMenuItem(value: option, child: Text(option))],
+                onChanged: (value) => update(() => equipment = value ?? 'Todos')),
             ]),
-            SizedBox(height: ui.itemGap),
-            AppFilterField<int>(compact: true, value: days, label: 'Días por semana',
-              options: [const DropdownMenuItem<int>(value: null, child: Text('Cualquier frecuencia')),
-                for (final d in [1,2,3,4,5,6]) DropdownMenuItem(value: d, child: Text('$d días'))],
-              onChanged: (value) => update(() => days = value)),
-            SizedBox(height: ui.itemGap),
-            AppFilterField<String>(compact: true, value: equipment, label: 'Equipamiento',
-              options: [for (final option in ['Todos','Gimnasio','Mancuernas y apoyo firme'])
-                DropdownMenuItem(value: option, child: Text(option))],
-              onChanged: (value) => update(() => equipment = value ?? 'Todos')),
-          ]),
-        );
-      }),
-    );
-    if (!mounted || selected == null) return;
-    setState(() { _level = selected.$1; _days = selected.$2; _equipment = selected.$3; });
+          );
+        }),
+      );
+      if (!mounted || selected == null) return;
+      setState(() { _level = selected.$1; _days = selected.$2; _equipment = selected.$3; });
+    } finally {
+      _filterSheetOpen = false;
+    }
   }
 
   @override

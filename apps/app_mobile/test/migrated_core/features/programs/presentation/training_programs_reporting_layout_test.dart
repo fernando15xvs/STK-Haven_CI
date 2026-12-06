@@ -1,4 +1,6 @@
 import 'package:core/domain/models/exercise.dart';
+import 'package:core/domain/models/user_experience_profile.dart';
+import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -65,6 +67,11 @@ class _History extends WorkoutHistoryNotifier {
   List<WorkoutSession> build() => [];
 }
 
+class _Profile extends UserExperienceProfileNotifier {
+  @override
+  Future<UserExperienceProfile> build() async => UserExperienceProfile();
+}
+
 void main() {
   testWidgets('320 px program manager keeps scheduling readable without duplicated history',
       (tester) async {
@@ -79,6 +86,7 @@ void main() {
         routineListProvider.overrideWith(_Routines.new),
         exerciseListProvider.overrideWith(_Exercises.new),
         workoutHistoryProvider.overrideWith(_History.new),
+        userExperienceProfileProvider.overrideWith(_Profile.new),
       ],
       child: const MaterialApp(home: TrainingProgramsPage()),
     ));
@@ -86,7 +94,11 @@ void main() {
 
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byKey(const ValueKey('create_training_plan')), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Rotación del programa'), 140);
+    final scrollable = find.descendant(of: find.byType(TrainingProgramsPage),
+      matching: find.byWidgetPredicate((widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down));
+    expect(scrollable, findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Rotación del programa'), 140, scrollable: scrollable);
     await tester.ensureVisible(find.text('Rotación del programa'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rotación del programa'));
@@ -98,6 +110,8 @@ void main() {
     expect(find.text('Frecuencia muscular de esta semana'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Upper A'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upper A').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Upper A'));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineOverviewPage), findsOneWidget);
@@ -118,6 +132,7 @@ void main() {
         routineListProvider.overrideWith(_Routines.new),
         exerciseListProvider.overrideWith(_Exercises.new),
         workoutHistoryProvider.overrideWith(_History.new),
+        userExperienceProfileProvider.overrideWith(_Profile.new),
       ],
       child: const MaterialApp(
         home: TrainingProgramsPage(templatesOnly: true),
