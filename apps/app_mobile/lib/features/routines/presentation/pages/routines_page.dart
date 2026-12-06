@@ -330,15 +330,26 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     BuildContext context,
   ) async {
     final destination = await BottomActionSheet.show<String>(
-      context:context,title:'Programas',closeTooltip:'Cerrar gestión',
-      contentBuilder:(ctx)=>ActionNavigationGroup(children:[
-        ActionNavigationTile(key:const ValueKey('train_manage_programs'),icon:Icons.tune_rounded,
-          title:'Administrar programas',subtitle:'Editar, activar y organizar programas',
-          onTap:()=>Navigator.pop(ctx,'programs')),
-        ActionNavigationTile(key:const ValueKey('train_manage_templates'),icon:Icons.layers_outlined,
-          title:'Plantillas',subtitle:'Explorar programas y rutinas',
-          onTap:()=>Navigator.pop(ctx,'templates')),
-      ]));
+      context: context,
+      title: 'Programas',
+      closeTooltip: 'Cerrar gestión',
+      contentBuilder: (ctx) => ActionNavigationGroup(children: [
+        ActionNavigationTile(
+          key: const ValueKey('train_manage_programs'),
+          icon: Icons.tune_rounded,
+          title: 'Administrar programas',
+          subtitle: 'Editar, activar y organizar programas',
+          onTap: () => Navigator.pop(ctx, 'programs'),
+        ),
+        ActionNavigationTile(
+          key: const ValueKey('train_manage_templates'),
+          icon: Icons.layers_outlined,
+          title: 'Plantillas',
+          subtitle: 'Explorar programas y rutinas',
+          onTap: () => Navigator.pop(ctx, 'templates'),
+        ),
+      ]),
+    );
     if (!context.mounted) return;
     switch (destination) {
       case 'programs':

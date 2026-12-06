@@ -523,7 +523,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                     ActionNavigationGroup(children: [
                       if(canAdvance)
                         ActionNavigationTile(icon:Icons.event_available_outlined,title:'Adelantar sesión',
-                          subtitle:'Mover una sesión pendiente y conservar el descanso',onTap:_busy?null:(){if(upcoming!=null&&original!=null)_advance(prepared,upcoming,original,now,byId);}),
+                          subtitle:'Mover una sesión pendiente y conservar el descanso',onTap: _busy ? null : () => _advance(prepared, upcoming, original, now, byId)),
                       if (canAdapt && TodaysWorkoutStatus.latestCompletedToday(history, now) == null &&
                           !plan.goalReached && !plan.isPaused &&
                           plan.nextSuggestion != null && (plan.nextSuggestion!.date == null ||
