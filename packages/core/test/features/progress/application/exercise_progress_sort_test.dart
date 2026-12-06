@@ -12,6 +12,7 @@ void main() {
     DateTime? bDate,
     double? aChange,
     double? bChange,
+    int aCount=0,int bCount=0,
   }) => compareExerciseProgress(
         order: option,
         firstName: a,
@@ -20,6 +21,7 @@ void main() {
         secondDate: bDate ?? date,
         firstChange: aChange,
         secondChange: bChange,
+        firstSessionCount:aCount,secondSessionCount:bCount,
       );
 
   test('recent and inactive are reversed, alphabetical ignores volume', () {
@@ -30,6 +32,12 @@ void main() {
       aDate: date.subtract(const Duration(days: 2)),
       bDate: date), lessThan(0));
     expect(compare(ExerciseProgressOrder.alphabetical), greaterThan(0));
+  });
+
+  test('session count orders recorded observations, ties use names',(){
+    expect(compare(ExerciseProgressOrder.sessions,aCount:3,bCount:2),lessThan(0));
+    expect(compare(ExerciseProgressOrder.sessions,aCount:2,bCount:3),greaterThan(0));
+    expect(compare(ExerciseProgressOrder.sessions,aCount:2,bCount:2),greaterThan(0));
   });
 
   test('improvement and decline never mistake missing comparison as zero', () {

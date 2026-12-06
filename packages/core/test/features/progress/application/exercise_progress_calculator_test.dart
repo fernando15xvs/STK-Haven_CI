@@ -68,6 +68,9 @@ void main() {
       expect(dashboard.completedWorkSets, 3);
       expect(dashboard.totalVolume, 1370);
       expect(dashboard.maxWeight, 65);
+      expect(dashboard.bestRecordedLoadSession?.sessionId,'second');
+      expect(dashboard.bestRecordedLoadSession?.recordedReps,6);
+      expect(dashboard.maxRecordedReps,8);
       expect(dashboard.bestSetVolume, 500);
       expect(dashboard.lastSessionVolume, 890);
       expect(dashboard.lastPerformedAt, DateTime(2026, 9, 1, 18,45));

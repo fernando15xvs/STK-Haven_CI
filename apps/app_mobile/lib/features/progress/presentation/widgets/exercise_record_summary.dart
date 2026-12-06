@@ -34,12 +34,10 @@ class ExerciseRecordSummary extends StatelessWidget {
           Icon(Icons.chevron_right_rounded,color:colors.textSecondary),
         ]),
         SizedBox(height:ui.itemGap),
-        const Divider(height:1),
-        SizedBox(height:ui.itemGap),
         Text(session.usesLimitingSide?'Última sesión · Referencia por lado':'Última sesión · Carga máxima',
           style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
         SizedBox(height:ui.itemGap/2),
-        Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall),
+        Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:colors.primary)),
       ]));
   }
 }

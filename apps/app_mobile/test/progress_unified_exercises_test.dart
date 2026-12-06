@@ -275,7 +275,7 @@ void main() {
       expect(find.textContaining('· Brazos'), findsOneWidget);
       await tester.tap(find.text('Curl de bíceps'));
       await tester.pumpAndSettle();
-      expect(find.text('Carga máxima'), findsOneWidget);
+      expect(find.text('Mayor carga registrada'), findsOneWidget);
       // The mobile route opens the same history from its existing ficha;
       // the expanded panel must not duplicate five recent sessions.
       expect(find.text('SESIONES RECIENTES'), findsNothing);
@@ -319,9 +319,16 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('20 kg × 8 reps'),findsOneWidget);
+    expect(find.descendant(of:find.byKey(const ValueKey('progress_exercise_curl')),matching:find.text('20 kg × 8 reps')),findsOneWidget);
     expect(find.text('Último e1RM'),findsNothing);
     expect(find.textContaining('Carga vs. anterior:'),findsOneWidget);
+    final recordsScope=find.byKey(const ValueKey('progress_records_scope'));
+    await tester.ensureVisible(recordsScope);
+    await tester.pumpAndSettle();
+    expect(find.text('Mayor carga registrada'),findsOneWidget);
+    await tester.tap(find.text('Históricos'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('progress_best_recorded_pair'))).data,'60 kg × 8 reps');
     final record=find.text('Mejor e1RM histórico');
     await tester.ensureVisible(record);
     await tester.pumpAndSettle();
@@ -347,6 +354,11 @@ void main() {
     await tester.tap(find.text('Curl de bíceps'));
     await tester.pumpAndSettle();
     expect(find.text('Último e1RM'), findsNothing);
+    final scope=find.byKey(const ValueKey('progress_records_scope'));
+    await tester.ensureVisible(scope);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Históricos'));
+    await tester.pumpAndSettle();
     expect(find.text('Mejor e1RM histórico'), findsOneWidget);
     // Main Ejercicios now uses all genuine sessions. The previous session
     // remains eligible for a real comparison, even when Resumen uses 1M.
@@ -531,6 +543,9 @@ void main() {
     final period=find.byKey(const ValueKey('progress_exercise_period'));
     expect(find.descendant(of:find.byKey(const ValueKey('focused_exercise_scroll')),matching:period),findsOneWidget);
     expect(tester.widget<DropdownButton<ProgressPeriod>>(period).value,ProgressPeriod.all);
+    expect(find.byKey(const ValueKey('progress_evolution_card')),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_selected_session_card')),findsOneWidget);
+    expect(find.descendant(of:find.byKey(const ValueKey('progress_evolution_card')),matching:find.byKey(const ValueKey('progress_exercise_session_selector'))),findsNothing);
     await _selectRecordedSession(tester,'session-middle',query:'Brazos B');
     final action=find.text('Ver series registradas');
     await tester.ensureVisible(action);
@@ -599,10 +614,14 @@ void main() {
         findsNothing);
     expect(find.byKey(const ValueKey('progress_exercises_sort')),
         findsNothing);
+    expect(find.descendant(of:find.byKey(const ValueKey('progress_exercise_directory')),matching:find.byKey(const ValueKey('progress_exercises_search'))),findsOneWidget);
     await tester.tap(
         find.byKey(const ValueKey('progress_exercises_toggle_filters')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('progress_order_recent')),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_order_sessions')),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_order_improvement')),findsNothing);
+    expect(find.byKey(const ValueKey('progress_order_decline')),findsNothing);
     await tester.tap(find.byKey(const ValueKey('progress_order_alphabetical')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Cerrar'));

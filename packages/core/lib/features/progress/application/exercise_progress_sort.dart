@@ -4,6 +4,7 @@ import 'package:core/features/progress/application/exercise_progress_calculator.
 enum ExerciseProgressOrder {
   recent('Recientes'),
   alphabetical('Alfabético'),
+  sessions('Sesiones registradas'),
   improvement('Mayor mejora'),
   decline('Mayor descenso'),
   inactive('Inactividad');
@@ -42,6 +43,8 @@ int compareExerciseProgress({
   required String secondName,
   required DateTime? secondDate,
   required double? secondChange,
+  int firstSessionCount = 0,
+  int secondSessionCount = 0,
 }) {
   final byName = normalizeProgressSearch(firstName).compareTo(normalizeProgressSearch(secondName));
   final aDate = firstDate ?? DateTime(1970);
@@ -50,6 +53,7 @@ int compareExerciseProgress({
     ExerciseProgressOrder.recent =>
       bDate.compareTo(aDate) != 0 ? bDate.compareTo(aDate) : byName,
     ExerciseProgressOrder.alphabetical => byName,
+    ExerciseProgressOrder.sessions => firstSessionCount==secondSessionCount ? byName : secondSessionCount.compareTo(firstSessionCount),
     ExerciseProgressOrder.inactive =>
       aDate.compareTo(bDate) != 0 ? aDate.compareTo(bDate) : byName,
     ExerciseProgressOrder.improvement => _byChange(

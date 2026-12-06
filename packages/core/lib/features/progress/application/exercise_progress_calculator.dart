@@ -128,6 +128,26 @@ class ExerciseProgressTrend {
 
   bool get hasRecordedLoad => sessions.any((s)=>s.hasRecordedPair);
 
+  /// Recorded pair from one session, never a combination of independent maxima.
+  /// Equal loads prefer more recorded repetitions, then the earliest observation.
+  ExerciseSessionPerformance? get bestRecordedLoadSession {
+    ExerciseSessionPerformance? best;
+    for(final session in sessions) {
+      final weight=session.recordedWeight;
+      final reps=session.recordedReps;
+      if(weight==null||reps==null)continue;
+      if(best==null||weight>best.bestWeight||
+          (weight==best.bestWeight&&(reps>best.bestReps||
+            (reps==best.bestReps&&session.date.isBefore(best.date))))) {
+        best=session;
+      }
+    }
+    return best;
+  }
+
+  int get maxRecordedReps => sessions.fold<int>(0,
+    (best,session)=>math.max(best,math.max(session.maxReps,session.bestReps)));
+
   /// Peak among all eligible session observations supplied to this trend.
   /// For a lifetime PR, call calculateTrend with an unrestricted start date.
   /// Never derive the peak from downsampled chart points: sampling may omit it.

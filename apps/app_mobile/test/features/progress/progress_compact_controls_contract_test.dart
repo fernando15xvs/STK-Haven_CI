@@ -16,8 +16,9 @@ void main() {
     final exercises = File('lib/features/progress/presentation/pages/progress_intelligence_page.dart').readAsStringSync();
     expect(exercises, isNot(contains('const CompactProgressPeriodSelector()')));
     expect(exercises, contains('final from = widget.useSharedPeriod'));
-    expect(exercises, contains('dos últimas sesiones registradas'));
-    expect(exercises, contains('No se ordenan por el récord histórico.'));
+    expect(exercises, contains('static const _directoryOrders=[ExerciseProgressOrder.recent,ExerciseProgressOrder.alphabetical,ExerciseProgressOrder.sessions]'));
+    expect(exercises, contains("ValueKey('progress_exercise_directory')"));
+    expect(exercises, contains("ValueKey('progress_records_scope')"));
   });
 
   test('focused performance retains period independent of main tabs', () {
