@@ -1,4 +1,6 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:flutter/material.dart';
@@ -20,17 +22,8 @@ class BarbellCalculatorModal extends ConsumerStatefulWidget {
     double? initialTargetWeight,
     String? contextLabel,
   }) {
-    return BottomActionSheet.open(context: context, backgroundColor: Colors.transparent, builder: (sheetContext) {
-        final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        final available = MediaQuery.sizeOf(sheetContext).height - keyboard;
-        return BottomActionSheet.adapt(sheetContext,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: available * .86),
-            child: BarbellCalculatorModal(initialTargetWeight: initialTargetWeight,contextLabel:contextLabel),
-          ),
-        );
-      },
-    );
+    return BottomActionSheet.open<void>(context: context,
+      builder: (_) => BarbellCalculatorModal(initialTargetWeight: initialTargetWeight,contextLabel:contextLabel));
   }
 
   @override
@@ -88,23 +81,18 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
   }
   @override Widget build(BuildContext context){
     final colors=AppColors.of(context);
+    final ui=AppUiTokens.of(context);
     final target=_parse(_weightCtrl.text);
     final bar=_parse(_barCtrl.text);
     final result=target==null||bar==null?null:BarbellCalculator.calculate(
       targetWeight:target,barWeight:bar,availablePlates:_plates,inventory:_limited?_stock:null);
     final counts=<double,int>{};
     for(final plate in result?.platesPerSide??const <Plate>[]){counts.update(plate.weight,(n)=>n+1,ifAbsent:()=>1);}
-    return Container(
-      decoration:BoxDecoration(color:colors.surfaceHigh,borderRadius:BorderRadius.vertical(top:Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
-      padding:AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppUiTokens.of(context).itemGap),
-      child:Column(mainAxisSize:MainAxisSize.min,children:[
-        Row(children:[
-          Expanded(child:Text('Calculadora de discos',style:AppTypography.headlineMedium)),
-          IconButton(key:const Key('barbell_calculator_close'),tooltip:'Cerrar calculadora',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
-        ]),
-        Flexible(child:SingleChildScrollView(
-          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    return AppSheetFrame(
+      title:'Calculadora de discos',closeKey:const Key('barbell_calculator_close'),
+      closeTooltip:'Cerrar calculadora',onClose:()=>Navigator.pop(context),
+      maxHeightFraction:0.86,
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             if(widget.contextLabel!=null) Text(widget.contextLabel!,style:AppTypography.bodySmall),
             const SizedBox(height:12),
             TextField(controller:_weightCtrl,focusNode:_weightFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.next,
@@ -113,9 +101,10 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
             TextField(controller:_barCtrl,focusNode:_barFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.done,
               decoration:InputDecoration(labelText:'Peso de la barra (${_unit.label})'),onChanged:(_)=>setState((){})),
             KeyboardFieldNavigation(fields:[_weightFocus,_barFocus]),
-            Wrap(spacing:8,children:[
+            SizedBox(height:ui.itemGap/2),
+            Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
               for(final weight in (_unit==WeightUnit.lb?const [15.0,35.0,45.0]:const [10.0,15.0,20.0]))
-                ChoiceChip(label:Text('${_fmt(weight)} ${_unit.label}'),selected:bar==weight,
+                AppFilterChoice(label:Text('${_fmt(weight)} ${_unit.label}'),selected:bar==weight,accentSelection:true,
                   onSelected:(_)=>setState(()=>_barCtrl.text=_fmt(weight))),
             ]),
             const SizedBox(height:12),
@@ -123,10 +112,12 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
             else if(result.belowBar)
               Text('No es posible: la barra sola pesa ${_fmt(result.barWeight)} ${_unit.label}.',style:AppTypography.bodyMedium.copyWith(color:colors.warning))
             else ...[
-              Text('Peso alcanzable',style:AppTypography.bodySmall),
-              Text('${_fmt(result.actualTotalWeight)} ${_unit.label}',style:AppTypography.headlineLarge),
-              Text(result.exact?'Peso exacto':'Faltan ${_fmt(result.remainder)} ${_unit.label} para el objetivo',
-                style:AppTypography.bodyMedium.copyWith(color:result.exact?colors.success:colors.warning)),
+              PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                Text('Peso alcanzable',style:AppTypography.bodySmall),
+                Text('${_fmt(result.actualTotalWeight)} ${_unit.label}',style:AppTypography.headlineLarge.copyWith(color:colors.primary)),
+                Text(result.exact?'Peso exacto':'Faltan ${_fmt(result.remainder)} ${_unit.label} para el objetivo',
+                  style:AppTypography.bodyMedium.copyWith(color:result.exact?colors.success:colors.warning)),
+              ])),
               const SizedBox(height:12),
               if(counts.isNotEmpty)
                 Semantics(label:'Distribución simétrica, mismos discos en ambos lados',child:ExcludeSemantics(
@@ -141,7 +132,7 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
                 Text('${plate.value} × ${_fmt(plate.key)} ${_unit.label}'),
             ],
             const SizedBox(height:12),
-            ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Configurar discos disponibles'),children:[
+            ExpansionTile(tilePadding:EdgeInsets.zero,shape:const Border(),collapsedShape:const Border(),title:const Text('Configurar discos disponibles'),children:[
               SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Limitar al inventario real'),
                 subtitle:const Text('Número total de discos de cada peso (ambos lados).'),
                 value:_limited,onChanged:(v)=>setState(()=>_limited=v)),
@@ -158,11 +149,9 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
               icon:const Icon(Icons.save_outlined),label:const Text('Guardar barra y discos')),
             TextButton(onPressed:_saving?null:()=>_saveConfiguration(reset:true),
               child:const Text('Restablecer configuración')),
-            ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Sobre la calculadora'),children:const [Text('La configuración se guarda por unidad kg/lb. No modifica la serie. Comprueba el peso real del equipo.')]),
-            const SizedBox(height:16),
+            ExpansionTile(tilePadding:EdgeInsets.zero,shape:const Border(),collapsedShape:const Border(),title:const Text('Sobre la calculadora'),children:const [Text('La configuración se guarda por unidad kg/lb. No modifica la serie. Comprueba el peso real del equipo.')]),
+            SizedBox(height:ui.itemGap),
           ]),
-        )),
-      ]),
     );
   }
   Widget _plate(BuildContext context,double weight,int count){

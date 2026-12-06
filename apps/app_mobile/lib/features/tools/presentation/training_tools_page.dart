@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -21,10 +22,7 @@ import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calculator_modal.dart';
 
 Future<void> _toolSheet(BuildContext context,Widget child) =>
-    BottomActionSheet.open<void>(context: context, builder:(ctx)=>BottomActionSheet.adapt(ctx,
-        child:ConstrainedBox(constraints:BoxConstraints(
-          maxHeight:(MediaQuery.sizeOf(ctx).height-MediaQuery.viewInsetsOf(ctx).bottom)*0.85),
-          child:SingleChildScrollView(keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,padding:AppUiTokens.of(ctx).pageInsets(top:0),child:child))));
+    BottomActionSheet.open<void>(context: context, builder: (_) => child);
 
 class TrainingToolsPage extends StatelessWidget {
   const TrainingToolsPage({super.key});
@@ -47,15 +45,6 @@ class TrainingToolsPage extends StatelessWidget {
       subtitle:'Cuenta regresiva y cronómetro',onTap:()=>Navigator.pop(context,'timer')),
   ]);
 }
-class _ToolHeading extends StatelessWidget {
-  const _ToolHeading(this.title);
-  final String title;
-  @override Widget build(BuildContext context)=>Row(children:[
-    Expanded(child:Text(title,style:AppTypography.headlineMedium)),
-    IconButton(tooltip:'Cerrar',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
-  ]);
-}
-
 class OneRmTool extends ConsumerStatefulWidget {
   const OneRmTool({super.key,this.exerciseId,this.weightKg,this.reps});
   final String? exerciseId;
@@ -100,11 +89,13 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
     final exercises=ref.watch(exerciseListProvider);
     final supported=exercises.where((e)=>ExerciseToolAdvisor.forExercise(e).primary.contains(TrainingToolKind.oneRm)).toList();
     final unit=_unit;
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
     final typed=NumericInput.parseDecimal(_weight.text);
     final reps=NumericInput.parseInteger(_reps.text);
     final result=typed==null||reps==null?0.0:OneRmCalculator.estimate(weight:WeightConverter.toCanonicalKg(typed,unit),reps:reps);
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      const _ToolHeading('Calculadora 1RM'),
+    return AppSheetFrame(title:'Calculadora 1RM',onClose:()=>Navigator.pop(context),
+      maxHeightFraction:0.85,content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<String>(
         key:ValueKey(_exerciseId),initialValue:supported.any((e)=>e.id==_exerciseId)?_exerciseId:'',
         isExpanded:true,decoration:const InputDecoration(labelText:'Ejercicio (opcional)'),
@@ -112,20 +103,20 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
           for(final Exercise e in supported) DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
         onChanged:(value)=>setState(()=>_loadHistory(value==null||value.isEmpty?null:value))),
       if(_reference!=null) Text(_reference!,style:AppTypography.bodySmall),
-      const SizedBox(height:12),
+      SizedBox(height:ui.itemGap),
       TextField(controller:_weight,focusNode:_weightFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.next,
         decoration:InputDecoration(labelText:'Peso (${unit.label})'),
         onChanged:(_)=>setState(()=>_reference=null)),
-      const SizedBox(height:8),
+      SizedBox(height:ui.itemGap),
       TextField(controller:_reps,focusNode:_repsFocus,keyboardType:TextInputType.number,inputFormatters:const [NumericDraftFormatter(integer:true)],textInputAction:TextInputAction.done,
         decoration:const InputDecoration(labelText:'Repeticiones (1–10)'),
         onChanged:(_)=>setState(()=>_reference=null)),
       KeyboardFieldNavigation(fields:[_weightFocus,_repsFocus]),
-      const SizedBox(height:16),
+      SizedBox(height:ui.sectionGap),
       if(result>0 && result.isFinite)...[
         PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text('1RM estimado',style:AppTypography.bodyMedium),
-          Text(WeightConverter.formatWeight(result,unit),style:AppTypography.headlineLarge),
+          Text(WeightConverter.formatWeight(result,unit),style:AppTypography.headlineLarge.copyWith(color:colors.primary)),
         ])),
         const SizedBox(height:10),
         for(final entry in OneRmCalculator.percentageTable(result).entries)
@@ -134,9 +125,9 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
             Text(WeightConverter.formatWeight(entry.value,unit)),
           ])),
       ]else const Text('Introduce un peso positivo y entre 1 y 10 repeticiones.'),
-      const SizedBox(height:8),
+      SizedBox(height:ui.itemGap),
       const Text('Referencia aproximada. No cambia series, récords ni objetivos de carga.'),
-    ]);
+    ]));
   }
 }
 
@@ -167,23 +158,33 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
   @override Widget build(BuildContext context){
     final timer=ref.watch(trainingTimerProvider);
     final controller=ref.read(trainingTimerProvider.notifier);
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      const _ToolHeading('Temporizador'),
-      Wrap(spacing:8,children:[
-        ChoiceChip(label:const Text('Cuenta regresiva'),selected:!timer.stopwatch,onSelected:timer.running?null:(_)=>controller.configure(timer.duration)),
-        ChoiceChip(label:const Text('Cronómetro'),selected:timer.stopwatch,onSelected:timer.running?null:(_)=>controller.configure(timer.duration,stopwatch:true)),
+    final ui=AppUiTokens.of(context);
+    final colors=AppColors.of(context);
+    final now=DateTime.now();
+    return AppSheetFrame(title:'Temporizador',onClose:()=>Navigator.pop(context),
+      maxHeightFraction:0.85,content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
+        AppFilterChoice(label:const Text('Cuenta regresiva'),selected:!timer.stopwatch,accentSelection:true,
+          onSelected:timer.running?null:(selected){if(selected&&timer.stopwatch)controller.configure(timer.duration);}),
+        AppFilterChoice(label:const Text('Cronómetro'),selected:timer.stopwatch,accentSelection:true,
+          onSelected:timer.running?null:(selected){if(selected&&!timer.stopwatch)controller.configure(timer.duration,stopwatch:true);}),
       ]),
-      const SizedBox(height:16),
-      Text(_format(timer.displayAt(DateTime.now())),textAlign:TextAlign.center,style:AppTypography.displayMedium),
+      SizedBox(height:ui.itemGap),
+      PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(timer.completeAt(now)?'Intervalo finalizado':timer.running?'En curso':timer.elapsed>0?'En pausa':'Listo',
+          textAlign:TextAlign.center,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+        Text(_format(timer.displayAt(now)),textAlign:TextAlign.center,
+          style:AppTypography.displayMedium.copyWith(color:colors.primary)),
+      ])),
+      SizedBox(height:ui.itemGap),
       if(!timer.stopwatch)...[
-        if(timer.completeAt(DateTime.now()))const Center(child:Text('Intervalo finalizado')),
-        Wrap(spacing:8,children:[
+        Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
           for(final seconds in [30,60,90,120,180])
-            ChoiceChip(label:Text('${seconds}s'),selected:timer.duration==seconds,
-              onSelected:timer.running?null:(_){_setDurationDraft(seconds);controller.configure(seconds);}),
+            AppFilterChoice(label:Text('${seconds}s'),selected:timer.duration==seconds,accentSelection:true,
+              onSelected:timer.running?null:(selected){if(selected&&timer.duration!=seconds){_setDurationDraft(seconds);controller.configure(seconds);}}),
         ]),
         SizedBox(height:AppUiTokens.of(context).itemGap),
-        ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Personalizar duración'),
+        ExpansionTile(tilePadding:EdgeInsets.zero,shape:const Border(),collapsedShape:const Border(),title:const Text('Personalizar duración'),
           children:[
             KeyboardFieldGroup(fields:[_minutesFocus,_secondsFocus],child:Row(children:[
               Expanded(child:TextField(controller:_minutes,focusNode:_minutesFocus,
@@ -206,13 +207,12 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
           ]),
 
       ],
-      const SizedBox(height:12),
-      AdaptiveActionRow(weights:const [3,2],children:[
+      SizedBox(height:ui.itemGap),
+      const Text('Independiente del descanso de entrenamiento. El tiempo sigue al cerrar esta hoja; los avisos requieren permiso del dispositivo.'),
+    ]),footer:AdaptiveActionRow(weights:const [3,2],children:[
         FilledButton.icon(onPressed:timer.running?controller.pause:controller.start,
           icon:Icon(timer.running?Icons.pause:Icons.play_arrow),label:Text(timer.running?'Pausar':'Iniciar')),
         OutlinedButton(onPressed:controller.reset,child:const Text('Reiniciar')),
-      ]),
-      const Text('Independiente del descanso de entrenamiento. El tiempo sigue al cerrar esta hoja; los avisos requieren permiso del dispositivo.'),
-    ]);
+      ]));
   }
 }

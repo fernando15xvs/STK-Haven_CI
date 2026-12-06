@@ -89,7 +89,7 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
 class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({super.key, required this.title, required this.content,
     required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar',
-    this.headerAction, this.maxHeightFraction});
+    this.headerAction, this.maxHeightFraction, this.closeKey});
   final String title;
   final Widget content;
   final VoidCallback? onClose;
@@ -99,6 +99,7 @@ class AppSheetFrame extends StatelessWidget {
   final String closeTooltip;
   final Widget? headerAction;
   final double? maxHeightFraction;
+  final Key? closeKey;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +109,7 @@ class AppSheetFrame extends StatelessWidget {
         Expanded(child: Semantics(header: true, child: Text(title,
           style: Theme.of(context).textTheme.titleLarge))),
         if(headerAction!=null) headerAction!,
-        IconButton(tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
+        IconButton(key: closeKey, tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
       ]));
     final body = Padding(padding: padding ?? ui.pageInsets(top: 0, bottom: ui.itemGap),
       child: content);
