@@ -878,7 +878,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final filter = find.byTooltip('Filtros (0 activos)');
-    await tester.scrollUntilVisible(filter, 140);
+    final catalogScroll = find.descendant(
+      of: find.byKey(const PageStorageKey('program_catalog_scroll')),
+      matching: find.byWidgetPredicate((widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down),
+    );
+    expect(catalogScroll, findsOneWidget);
+    await tester.scrollUntilVisible(filter, 140, scrollable: catalogScroll);
     await tester.ensureVisible(filter);
     await tester.tap(filter);
     await tester.pumpAndSettle();
@@ -902,7 +908,10 @@ void main() {
     expect(find.byTooltip('Filtros (1 activo)'), findsOneWidget);
     final applied = find.widgetWithText(InputChip, 'Principiante');
     expect(applied, findsOneWidget);
-    tester.widget<InputChip>(applied).onDeleted!();
+    await tester.ensureVisible(applied);
+    await tester.pumpAndSettle();
+    expect(tester.widget<InputChip>(applied).onDeleted, isNotNull);
+    await tester.tap(find.byTooltip('Quitar Principiante'));
     await tester.pumpAndSettle();
     expect(filter, findsOneWidget);
     expect(applied, findsNothing);
