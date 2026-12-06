@@ -420,8 +420,15 @@ class ProgramAdaptationPolicy {
     final today = day(now), original = day(expectedDate);
     final row = p.adaptation!.occurrences[_index(p, slotId)];
     final next = nextOccurrence(p, routines, now);
+    final view=ProgramWeekPlan.calculate(program:p,routines:routines,now:now);
+    final rolling=p.scheduleMode!=ProgramScheduleMode.fixed&&!p.repeatsWeekly;
+    final originalWeek=TrainingProgram.localWeekStart(original);
+    final nextWeek=TrainingProgram.shiftCalendarDays(p.adaptation!.week,7);
+    final crossesWeek=originalWeek!=p.adaptation!.week;
     if (!p.isActive || next?.id != slotId || scheduledOpportunity(p,routines,row,now) != original ||
-        !original.isAfter(today) || TrainingProgram.localWeekStart(original) != p.adaptation!.week ||
+        !original.isAfter(today) || view.goalReached || view.nextSuggestion?.occurrenceId!=slotId ||
+        (crossesWeek&&(!rolling||originalWeek!=nextWeek)) ||
+        p.adaptation!.occurrences.any((o)=>_pending(o)&&p.adaptation!.bindings.containsValue(o.id)) ||
         p.adaptation!.routinePausedAt(row.routineId,now) ||
         p.adaptation!.unavailableDays.contains(today) ||
         p.completions.any((c)=>day(c.completedAt)==today)) {
@@ -552,7 +559,10 @@ class ProgramAdaptationPolicy {
     if (days.any((d) => d.isBefore(day(now)) || !d.isBefore(end))) {
       throw ArgumentError('Selecciona días restantes de esta semana.');
     }
-    return p.copyWith(adaptation: p.adaptation!.copyWith(unavailableDays: days.toList()..sort()));
+    return p.copyWith(adaptation: p.adaptation!.copyWith(unavailableDays: {
+      ...p.adaptation!.unavailableDays.where((d)=>d.isBefore(day(now))||!d.isBefore(end)),
+      ...days,
+    }.toList()..sort()));
   }
 
   /// Explicit, previewable repair of unresolved rolling slots. Never infer

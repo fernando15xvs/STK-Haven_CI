@@ -30,12 +30,13 @@ class BottomActionSheet {
     WidgetBuilder? footerBuilder,
     Widget? footer,
     Future<bool> Function()? confirmClose,
+    String closeTooltip = 'Cerrar',
   }) {
     return open<T>(context: context,
       builder: (ctx) {
         final ui = AppUiTokens.of(ctx);
         return _SheetFrame<T>(
-          title:title,children:contentBuilder==null?children:[Builder(builder:contentBuilder)],footer:footerBuilder==null?footer:Builder(builder:footerBuilder),confirmClose:confirmClose,
+          title:title,closeTooltip:closeTooltip,children:contentBuilder==null?children:[Builder(builder:contentBuilder)],footer:footerBuilder==null?footer:Builder(builder:footerBuilder),confirmClose:confirmClose,
           padding:ui.pageInsets(top:0,bottom:ui.cardPadding),
         );
       },
@@ -45,12 +46,13 @@ class BottomActionSheet {
 
 class _SheetFrame<T> extends StatefulWidget {
   const _SheetFrame({required this.title,required this.children,required this.footer,
-    required this.confirmClose,required this.padding});
+    required this.confirmClose,required this.padding,required this.closeTooltip});
   final String title;
   final List<Widget> children;
   final Widget? footer;
   final Future<bool> Function()? confirmClose;
   final EdgeInsets padding;
+  final String closeTooltip;
 
   @override
   State<_SheetFrame<T>> createState()=>_SheetFrameState<T>();
@@ -74,7 +76,7 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
     return PopScope<T>(
       canPop:widget.confirmClose==null,
       onPopInvokedWithResult:(didPop,_) {if(!didPop)_close();},
-      child: AppSheetFrame(title: widget.title, onClose: _close,
+      child: AppSheetFrame(title: widget.title, onClose: _close,closeTooltip:widget.closeTooltip,
         content: Column(mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
         footer: widget.footer, padding: widget.padding),

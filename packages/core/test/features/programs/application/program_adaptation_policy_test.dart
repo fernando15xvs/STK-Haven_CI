@@ -77,6 +77,41 @@ void main() {
     expect(ProgramRotationCoordinator.reconcile(undone,[session]).completions.length,2);
   });
 
+  test('rolling pending occurrence may move from next Monday to Sunday without duplicating identity',(){
+    final sunday=DateTime(2026,11,29,9),nextMonday=DateTime(2026,11,30);
+    final p=ProgramAdaptationPolicy.prepare(plan(mode:ProgramScheduleMode.continuous),const [],sunday);
+    final slot=ProgramAdaptationPolicy.nextOccurrence(p,const [],sunday)!;
+    expect(ProgramAdaptationPolicy.scheduledOpportunity(p,const [],slot,sunday),nextMonday);
+    final moved=ProgramAdaptationPolicy.advance(p,const [],slot.id,sunday,nextMonday);
+    expect(view(moved,sunday).nextSuggestion!.date,DateTime(2026,11,29));
+    expect(view(moved,sunday).nextSuggestion!.occurrenceId,slot.id);
+    expect(moved.completions,isEmpty);
+    expect(moved.trainingWeekdays,p.trainingWeekdays);
+    expect(moved.adaptation!.occurrences.map((o)=>o.id).toSet(),p.adaptation!.occurrences.map((o)=>o.id).toSet());
+    final adjusted=ProgramAdaptationPolicy.setUnavailableDays(moved,const [],sunday,[]);
+    expect(adjusted.adaptation!.unavailableDays,contains(nextMonday));
+    final rolled=ProgramAdaptationPolicy.prepare(TrainingProgram.fromJson(adjusted.toJson()),const [],nextMonday);
+    expect(rolled.adaptation!.unavailableDays,contains(nextMonday));
+    expect(rolled.adaptation!.occurrences.where((o)=>o.id==slot.id).length,1);
+  });
+
+  test('advance rejects a paused occurrence and a stale original date',(){
+    final sunday=DateTime(2026,11,29,9),monday=DateTime(2026,11,30);
+    final p=ProgramAdaptationPolicy.prepare(plan(mode:ProgramScheduleMode.continuous),const [],sunday);
+    final slot=ProgramAdaptationPolicy.nextOccurrence(p,const [],sunday)!;
+    final paused=ProgramAdaptationPolicy.pause(p,const [],sunday,routineIds:{slot.routineId});
+    expect(()=>ProgramAdaptationPolicy.advance(paused,const [],slot.id,sunday,monday),throwsStateError);
+    expect(()=>ProgramAdaptationPolicy.advance(p,const [],slot.id,sunday,DateTime(2026,12,1)),throwsStateError);
+  });
+
+  test('editing remaining availability preserves prior adjustments',(){
+    final p=prepared(plan(mode:ProgramScheduleMode.continuous));
+    final earlier=ProgramAdaptationPolicy.setUnavailableDays(p,const [],now,[now]);
+    final thursday=DateTime(2026,11,26,9);
+    final later=ProgramAdaptationPolicy.setUnavailableDays(earlier,const [],thursday,[thursday]);
+    expect(later.adaptation!.unavailableDays,containsAll([DateTime(2026,11,25),DateTime(2026,11,26)]));
+  });
+
   test('omission does not create completion and repeated routines have distinct identities', () {
     final p = prepared(plan());
     expect(slots(p).map((o) => o.id).toSet().length, 5);

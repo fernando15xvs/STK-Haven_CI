@@ -263,7 +263,58 @@ class _RecordedPrograms extends TrainingProgramListNotifier {
   }
 }
 
+final _advanceNow=DateTime(2026,11,25,9);
+class _AdvancePrograms extends TrainingProgramListNotifier {
+  @override List<TrainingProgram> build()=>[
+    _program.copyWith(scheduleMode:ProgramScheduleMode.continuous,
+      trainingWeekdays:{DateTime.thursday,DateTime.friday}),
+  ];
+  @override Future<TrainingProgram> adaptActive(TrainingProgram Function(TrainingProgram,List<Routine>,DateTime) command) async {
+    final updated=command(state.single,_routines,ref.read(trainingDayClockProvider));
+    state=[updated];return updated;
+  }
+}
+
 void main() {
+  testWidgets('advance moves the pending identity and only persists after confirmation',(tester) async {
+    tester.view.physicalSize=const Size(390,900);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      trainingProgramListProvider.overrideWith(_AdvancePrograms.new),
+      activeTrainingProgramProvider.overrideWith((ref)=>ref.watch(trainingProgramListProvider).first),
+      routineListProvider.overrideWith(_Routines.new),
+      workoutHistoryProvider.overrideWith(_History.new),
+      activeWorkoutProvider.overrideWith(_NoWorkout.new),
+      trainingDayClockProvider.overrideWith((ref)=>_advanceNow),
+    ],child:MaterialApp(theme:AppearanceTheme.build(const AppearanceSettings(),Brightness.light),
+      home:Scaffold(body:Builder(builder:(context)=>TextButton(onPressed:()=>AdaptivePlanningSheet.show(context),
+        child:const Text('Abrir calendario')))))));
+    await tester.tap(find.text('Abrir calendario'));await tester.pumpAndSettle();
+    final container=ProviderScope.containerOf(tester.element(find.byType(AdaptivePlanningSheet)));
+    final original=container.read(activeTrainingProgramProvider)!;
+    final before=ProgramWeekPlan.calculate(program:original,routines:_routines,now:_advanceNow);
+    expect(before.nextSuggestion!.date,DateTime(2026,11,26));
+    await tester.tap(find.byKey(const ValueKey('adaptive_open_actions')));await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('adaptive_program_summary')),findsNothing);
+    expect(find.text('Adelantar sesión'),findsOneWidget);
+    await tester.tap(find.text('Adelantar sesión'));await tester.pumpAndSettle();
+    expect(find.textContaining('El día original quedará como descanso'),findsOneWidget);
+    await tester.tap(find.text('Cancelar'));await tester.pumpAndSettle();
+    expect(container.read(activeTrainingProgramProvider),same(original));
+    await tester.tap(find.text('Adelantar sesión'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));await tester.pumpAndSettle();
+    final updated=container.read(activeTrainingProgramProvider)!;
+    final after=ProgramWeekPlan.calculate(program:updated,routines:_routines,now:_advanceNow);
+    expect(after.nextSuggestion!.occurrenceId,before.nextSuggestion!.occurrenceId);
+    expect(after.nextSuggestion!.date,DateTime(2026,11,25));
+    expect(updated.adaptation!.unavailableDays,contains(DateTime(2026,11,26)));
+    expect(after.completed,0);
+    expect(updated.trainingWeekdays,original.trainingWeekdays);
+    expect(find.byKey(const ValueKey('adaptive_program_summary')),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('note editing belongs to recorded detail and only changes on a successful save',(tester) async {
     final session=WorkoutSession(id:'note-detail',routineId:'r0',routineNameSnapshot:'Registro de prueba',
       startedAt:DateTime(2026,12,5,9),finishedAt:DateTime(2026,12,5,10),

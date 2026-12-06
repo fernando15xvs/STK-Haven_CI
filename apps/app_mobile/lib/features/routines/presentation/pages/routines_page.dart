@@ -329,45 +329,16 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   Future<void> _showTrainingManagement(
     BuildContext context,
   ) async {
-    final destination = await BottomActionSheet.open<String>(context: context, builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppUiTokens.of(sheetContext).cardPadding, 0,
-            AppUiTokens.of(sheetContext).cardPadding, AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                Expanded(child: Text('Gestionar', style: AppTypography.headlineLarge)),
-                IconButton(tooltip: 'Cerrar gestión',
-                  onPressed: () => Navigator.pop(sheetContext),
-                  icon: const Icon(Icons.close)),
-              ]),
-              const SizedBox(height: AppSpacing.sm),
-              ActionNavigationGroup(children: [
-                ActionNavigationTile(
-                  key: const ValueKey('train_manage_programs'),
-                  icon: Icons.tune_rounded,
-                  title: 'Administrar programas',
-                  subtitle: 'Editar, activar y organizar programas',
-                  onTap: () => Navigator.pop(sheetContext, 'programs'),
-                ),
-                ActionNavigationTile(
-                  key: const ValueKey('train_manage_templates'),
-                  icon: Icons.layers_outlined,
-                  title: 'Plantillas',
-                  subtitle: 'Explorar programas y rutinas',
-                  onTap: () => Navigator.pop(sheetContext, 'templates'),
-                ),
-              ]),
-            ],
-          ),
-        ),
-      ),
-    );
+    final destination = await BottomActionSheet.show<String>(
+      context:context,title:'Programas',closeTooltip:'Cerrar gestión',
+      contentBuilder:(ctx)=>ActionNavigationGroup(children:[
+        ActionNavigationTile(key:const ValueKey('train_manage_programs'),icon:Icons.tune_rounded,
+          title:'Administrar programas',subtitle:'Editar, activar y organizar programas',
+          onTap:()=>Navigator.pop(ctx,'programs')),
+        ActionNavigationTile(key:const ValueKey('train_manage_templates'),icon:Icons.layers_outlined,
+          title:'Plantillas',subtitle:'Explorar programas y rutinas',
+          onTap:()=>Navigator.pop(ctx,'templates')),
+      ]));
     if (!context.mounted) return;
     switch (destination) {
       case 'programs':

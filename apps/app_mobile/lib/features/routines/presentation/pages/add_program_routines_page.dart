@@ -30,23 +30,19 @@ class AddProgramRoutinesPage extends ConsumerStatefulWidget {
     }
     _opening = true;
     try {
-      final choice = await BottomActionSheet.open<String>(context: context, showClose: true,
-        builder: (ctx) => Padding(
-          padding: AppUiTokens.of(ctx).compactCardInsets,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Añadir rutina', style: AppTypography.headlineLarge),
-              Text('Programa: ${program.name}'),
-              const SizedBox(height: AppSpacing.sm),
-              ActionNavigationGroup(children: [
-                ActionNavigationTile(icon: Icons.add_circle_outline, title: 'Crear nueva rutina',
-                  subtitle: 'Configurar desde cero', onTap: () => Navigator.pop(ctx, 'new')),
-                ActionNavigationTile(icon: Icons.folder_open, title: 'Añadir rutina existente',
-                  subtitle: 'Seleccionar rutinas guardadas', onTap: () => Navigator.pop(ctx, 'existing')),
-                ActionNavigationTile(icon: Icons.layers_outlined, title: 'Usar una plantilla',
-                  subtitle: 'Añadir una copia editable', onTap: () => Navigator.pop(ctx, 'template')),
-              ]),
-            ])));
+      final choice=await BottomActionSheet.show<String>(context:context,title:'Añadir rutina',
+        contentBuilder:(ctx)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+          Text('Programa: ${program.name}',style:AppTypography.bodySmall.copyWith(color:AppColors.of(ctx).textSecondary)),
+          SizedBox(height:AppUiTokens.of(ctx).itemGap),
+          ActionNavigationGroup(children:[
+            ActionNavigationTile(icon:Icons.add_circle_outline,title:'Crear nueva rutina',
+              subtitle:'Configurar desde cero',onTap:()=>Navigator.pop(ctx,'new')),
+            ActionNavigationTile(icon:Icons.folder_open,title:'Añadir rutina existente',
+              subtitle:'Seleccionar rutinas guardadas',onTap:()=>Navigator.pop(ctx,'existing')),
+            ActionNavigationTile(icon:Icons.layers_outlined,title:'Usar una plantilla',
+              subtitle:'Añadir una copia editable',onTap:()=>Navigator.pop(ctx,'template')),
+          ]),
+        ]));
       if (choice == null || !context.mounted) return;
       if (choice == 'new') {
         final routine = await Navigator.of(context).push<Routine>(MaterialPageRoute(

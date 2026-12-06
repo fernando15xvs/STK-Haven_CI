@@ -28,19 +28,24 @@ Future<void> _toolSheet(BuildContext context,Widget child) =>
 
 class TrainingToolsPage extends StatelessWidget {
   const TrainingToolsPage({super.key});
-  static Future<void> show(BuildContext context)=>_toolSheet(context,const TrainingToolsPage());
-  @override Widget build(BuildContext context)=>Column(
-    crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      const _ToolHeading('Herramientas'),
-      ActionNavigationGroup(children:[
-        ActionNavigationTile(icon:Icons.calculate_outlined,title:'Calculadora 1RM',
-          subtitle:'Fuerza estimada e intensidad',onTap:()=>OneRmTool.show(context)),
-        ActionNavigationTile(icon:Icons.fitness_center,title:'Calculadora de discos',
-          subtitle:'Configura la carga de tu barra',onTap:()=>BarbellCalculatorModal.show(context)),
-        ActionNavigationTile(icon:Icons.timer_outlined,title:'Temporizador',
-          subtitle:'Cuenta regresiva y cronómetro',onTap:()=>TrainingTimerTool.show(context)),
-      ]),
-    ]);
+  static Future<void> show(BuildContext context) async {
+    final choice=await BottomActionSheet.show<String>(context:context,title:'Herramientas',
+      contentBuilder:(_)=>const TrainingToolsPage());
+    if(!context.mounted)return;
+    switch(choice){
+      case 'oneRm':await OneRmTool.show(context);break;
+      case 'plates':await BarbellCalculatorModal.show(context);break;
+      case 'timer':await TrainingTimerTool.show(context);break;
+    }
+  }
+  @override Widget build(BuildContext context)=>ActionNavigationGroup(children:[
+    ActionNavigationTile(icon:Icons.calculate_outlined,title:'Calculadora 1RM',
+      subtitle:'Fuerza estimada e intensidad',onTap:()=>Navigator.pop(context,'oneRm')),
+    ActionNavigationTile(icon:Icons.fitness_center,title:'Calculadora de discos',
+      subtitle:'Configura la carga de tu barra',onTap:()=>Navigator.pop(context,'plates')),
+    ActionNavigationTile(icon:Icons.timer_outlined,title:'Temporizador',
+      subtitle:'Cuenta regresiva y cronómetro',onTap:()=>Navigator.pop(context,'timer')),
+  ]);
 }
 class _ToolHeading extends StatelessWidget {
   const _ToolHeading(this.title);
