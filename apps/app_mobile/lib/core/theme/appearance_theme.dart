@@ -35,6 +35,8 @@ class AppearanceTheme {
         );
     final base = ThemeData(
       useMaterial3: true,
+      // The stock adaptive switch discards SwitchThemeData on iOS.
+      adaptations: const [_AccentSwitchAdaptation()],
       colorScheme: scheme,
       fontFamily: appFontFamilyName(settings.fontFamily),
     );
@@ -160,6 +162,30 @@ class AppearanceTheme {
         secondaryLabelStyle: readableText.bodyMedium?.copyWith(color: p.textPrimary),
         checkmarkColor: p.textPrimary,
       ),
+      // Flutter adaptive switches resolve this same theme on iOS and Android.
+      // Keep native unselected/disabled geometry; selected state uses the app accent.
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (!states.contains(WidgetState.selected)) return null;
+          return states.contains(WidgetState.disabled) ? p.surfaceBorder : p.primary;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (!states.contains(WidgetState.selected)) return null;
+          return states.contains(WidgetState.disabled) ? p.textSecondary : p.onPrimary;
+        }),
+        overlayColor: WidgetStateProperty.resolveWith<Color?>((states) =>
+          states.contains(WidgetState.focused) ? p.primary.withValues(alpha: .24) : null),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) =>
+            states.contains(WidgetState.disabled) ? null :
+            states.contains(WidgetState.selected) ? p.primaryFaded : p.surfaceHigh),
+          foregroundColor: WidgetStateProperty.resolveWith<Color?>((states) =>
+            states.contains(WidgetState.disabled) ? null :
+            states.contains(WidgetState.selected) ? p.primary : p.textPrimary),
+        ),
+      ),
       dividerTheme: DividerThemeData(
         color: p.surfaceBorder,
         thickness: 1,
@@ -197,4 +223,12 @@ class AppearanceTheme {
       ),
     );
   }
+}
+
+/// Preserve the shared palette on iOS while retaining the native switch shape.
+class _AccentSwitchAdaptation extends Adaptation<SwitchThemeData> {
+  const _AccentSwitchAdaptation();
+
+  @override
+  SwitchThemeData adapt(ThemeData theme, SwitchThemeData defaultValue) => defaultValue;
 }

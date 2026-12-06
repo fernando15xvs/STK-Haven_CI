@@ -67,10 +67,10 @@ class CompactMetricValue extends StatelessWidget {
       label: '$spokenLabel: ${spokenValue ?? value}',
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: EdgeInsets.all(AppUiTokens.of(context).compactPadding.clamp(8.0, 12.0).toDouble()),
           decoration: BoxDecoration(
             color: colors.surfaceHigh,
-            borderRadius: AppRadius.sm_,
+            borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,5 +96,50 @@ class CompactMetricValue extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Small bounded groups of summary tiles. Equalize the height of each row,
+/// not the entire page; reflow to one column instead of squeezing content.
+/// Consumers own their labels, data, semantics and optional stable keys.
+class AppMetricGroup extends StatelessWidget {
+  const AppMetricGroup({
+    super.key,
+    required this.children,
+    required this.minTileWidth,
+    this.preferredColumns = 2,
+    this.gap,
+  }) : assert(preferredColumns > 0), assert(minTileWidth > 0);
+
+  final List<Widget> children;
+  final double minTileWidth;
+  final int preferredColumns;
+  final double? gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = gap ?? AppUiTokens.of(context).itemGap;
+    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, double.infinity);
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth.isFinite &&
+          constraints.maxWidth >= minTileWidth * scale * preferredColumns +
+              spacing * (preferredColumns - 1)
+          ? preferredColumns : 1;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < children.length; i += columns) ...[
+          if (i > 0) SizedBox(height: spacing),
+          if (columns == 1) children[i]
+          else IntrinsicHeight(child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < columns; j++) ...[
+                if (j > 0) SizedBox(width: spacing),
+                Expanded(child: i + j < children.length ? children[i + j] : const SizedBox.shrink()),
+              ],
+            ],
+          )),
+        ],
+      ]);
+    });
   }
 }

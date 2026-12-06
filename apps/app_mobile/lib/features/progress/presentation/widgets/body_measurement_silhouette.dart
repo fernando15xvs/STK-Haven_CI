@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
@@ -206,18 +207,15 @@ class _BodyMeasurementSilhouetteState extends State<BodyMeasurementSilhouette> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('Medidas corporales',
-              style: AppTypography.headlineSmall)),
-            if (widget.onAddMeasurement != null && widget.measurements.isNotEmpty)
-              TextButton.icon(
-                key: const Key('measurement_add_button'),
-                onPressed: widget.onAddMeasurement,
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Nueva'),
-              ),
-          ],
+        AppSectionHeader(
+          title:'Medidas corporales',
+          trailing: widget.onAddMeasurement != null && widget.measurements.isNotEmpty
+              ? TextButton.icon(
+                  key: const Key('measurement_add_button'),
+                  onPressed: widget.onAddMeasurement,
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text('Nueva'),
+                ) : null,
         ),
         if(widget.measurements.isEmpty&&widget.onAddMeasurement!=null)...[
           SizedBox(height:AppUiTokens.of(context).itemGap),

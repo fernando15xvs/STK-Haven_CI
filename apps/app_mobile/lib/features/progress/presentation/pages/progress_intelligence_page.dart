@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_history_picker.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/exercise_record_summary.dart';
@@ -249,10 +250,9 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       children: [
         if (widget.useSharedPeriod && widget.initialExerciseId == null)
           Padding(
-            padding:AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.xs),
+            padding:AppUiTokens.of(context).pageInsets(bottom:AppSpacing.xs),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-              Text('Tus ejercicios',style:AppTypography.headlineMedium),
-              Text('${entries.length} ejercicios con historial',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary)),
+              AppSectionHeader(title:'Tus ejercicios',subtitle:'${entries.length} ejercicios con historial'),
               SizedBox(height:AppUiTokens.of(context).itemGap),
               Row(children:[
                 Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
@@ -654,15 +654,9 @@ class _MetricGrid extends StatelessWidget {
   const _MetricGrid({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,box){
-    final gap=AppUiTokens.of(context).itemGap;
-    final scale=MediaQuery.textScalerOf(context).scale(14)/14;
-    final columns=box.maxWidth>=132*scale*2+gap?2:1;
-    final width=(box.maxWidth-gap*(columns-1))/columns;
-    return Wrap(spacing:gap,runSpacing:gap,children:[
-      for(final child in children)SizedBox(width:width,child:child),
-    ]);
-  });
+  Widget build(BuildContext context)=>AppMetricGroup(
+    minTileWidth:132, children:children,
+  );
 }
 
 class _Metric extends StatelessWidget {
@@ -779,8 +773,6 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         selected == ExerciseTrendMetric.repetitions ? 'reps' : 'RIR';
     final highlight = plotted.indexWhere((s) => s.sessionId == selectedId);
     final scheme = Theme.of(context).colorScheme;
-    final scale =
-        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -869,36 +861,18 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
           title:Text(AppDateText.full(detail.date),key:ValueKey('progress_selected_${detail.sessionId}')),subtitle:Text('${AppDateText.clock(detail.date.toLocal().hour*60+detail.date.toLocal().minute)} · ${_routine(detail)}'),
           trailing:const Icon(Icons.expand_more),onTap:()=>_pick(selectedId)),
         const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumns =
-                constraints.maxWidth >= (148.0 * scale * 2 + 8);
-            final tileWidth = twoColumns
-                ? (constraints.maxWidth - 8) / 2
-                : constraints.maxWidth;
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                SizedBox(
-                  width: tileWidth,
-                  child: _SessionValueTile(
+        AppMetricGroup(minTileWidth:148, gap:8, children: [
+                _SessionValueTile(
                     label: detail.usesLimitingSide?'Referencia de carga por lado':'Peso máximo',
                     value: detail.recordedWeight==null?'Sin datos':_weight(detail.recordedWeight!),
                     key: const ValueKey('progress_session_weight'),
                   ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: _SessionValueTile(
+                _SessionValueTile(
                     label: detail.usesLimitingSide?'Reps de la referencia':'Reps con peso máximo',
                     value: detail.recordedReps?.toString()??'Sin datos',
                     key: const ValueKey('progress_session_reps'),
                   ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: _SessionValueTile(
+                _SessionValueTile(
                     label: 'RIR medio',
                     value: detail.averageRir == null
                         ? 'Sin registrar'
@@ -906,22 +880,16 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                             .replaceAll('.', ','),
                     key: const ValueKey('progress_session_rir'),
                   ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: _SessionValueTile(
+                _SessionValueTile(
                     label: 'e1RM máximo',
                     value: detail.estimated1RM > 0
                         ? _weight(detail.estimated1RM)
                         : 'Sin estimación',
                     key: const ValueKey('progress_session_e1rm'),
                   ),
-                ),
-                SizedBox(width:tileWidth,child:_SessionValueTile(label:'Volumen',value:detail.recordedVolume==null?'Sin datos':FitnessFormatter.formatRecordedVolume(detail.recordedVolume!,widget.unit))),
-              ],
-            );
-          },
-        ),
+                _SessionValueTile(label:'Volumen',value:detail.recordedVolume==null?'Sin datos':FitnessFormatter.formatRecordedVolume(detail.recordedVolume!,widget.unit)),
+
+        ]),
         if(widget.onOpenSession!=null)TextButton.icon(onPressed:()=>widget.onOpenSession!(selectedId),
           icon:const Icon(Icons.history),label:const Text('Ver series registradas')),
         const SizedBox(height: 8),

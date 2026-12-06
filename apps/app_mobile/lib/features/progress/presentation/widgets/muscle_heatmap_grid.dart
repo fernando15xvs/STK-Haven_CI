@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
@@ -51,23 +52,14 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     return ListView(
       padding: SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
       children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Balance muscular', style: AppTypography.headlineLarge),
-              const SizedBox(height: 4),
-              Text('Series efectivas por grupo',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: colors.textSecondary)),
-            ],
-          )),
-          const SizedBox(width: 8),
-          const KeyedSubtree(
+        const AppSectionHeader(
+          title: 'Balance muscular',
+          subtitle: 'Series efectivas por grupo',
+          trailing: KeyedSubtree(
             key: ValueKey('muscle_shared_period'),
             child: CompactProgressPeriodSelector(),
           ),
-        ]),
+        ),
         const SizedBox(height: AppSpacing.md),
         if(!report.hasRecordedWork) AppEmptyState(icon:Icons.calendar_today_outlined,title:'Sin series efectivas en este período',description:'Selecciona otro período para consultar el trabajo registrado.') else ...[
         _SummaryCard(
@@ -171,27 +163,23 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = (MediaQuery.textScalerOf(context).scale(14)/14).clamp(1.0,2.0);
     final longest = [total,active,inactive].map((v)=>v.toString().length)
       .reduce((a,b)=>a>b?a:b);
-    final minimum=(84.0+(longest>4?(longest-4)*13.0:0))*scale;
+    final minimum=84.0+(longest>4?(longest-4)*13.0:0);
     return PremiumCard(
       key: const ValueKey('muscle_summary'),
       padding: AppUiTokens.of(context).compactCardInsets,
-      child: LayoutBuilder(builder:(context,constraints){
-        final gap=AppSpacing.xs.toDouble();
-        // Prefer three equal columns or three complete rows, never 2+1.
-        final horizontal=constraints.maxWidth>=minimum*3+gap*2;
-        final width=horizontal?(constraints.maxWidth-gap*2)/3-0.1:constraints.maxWidth;
-        return Wrap(spacing:gap,runSpacing:AppSpacing.sm,children:[
-          SizedBox(key:const ValueKey('muscle_summary_direct'),width:width,
+      child: AppMetricGroup(
+        preferredColumns: 3, minTileWidth: minimum, gap: AppSpacing.xs.toDouble(),
+        children: [
+          SizedBox(key:const ValueKey('muscle_summary_direct'),
             child:_Metric(label:'Series directas',value:'$total')),
-          SizedBox(key:const ValueKey('muscle_summary_active'),width:width,
+          SizedBox(key:const ValueKey('muscle_summary_active'),
             child:_Metric(label:'Trabajados',value:'$active')),
-          SizedBox(key:const ValueKey('muscle_summary_inactive'),width:width,
+          SizedBox(key:const ValueKey('muscle_summary_inactive'),
             child:_Metric(label:'Sin trabajo directo',value:'$inactive')),
-        ]);
-      }),
+        ],
+      ),
     );
   }
 }

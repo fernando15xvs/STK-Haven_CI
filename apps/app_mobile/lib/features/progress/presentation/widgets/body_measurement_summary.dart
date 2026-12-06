@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:intl/intl.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
@@ -96,10 +97,7 @@ class BodyMeasurementSummary extends StatelessWidget {
               Icon(Icons.insights_outlined, size: 20, color: colors.primary),
             ]),
             const SizedBox(height: AppSpacing.sm),
-            LayoutBuilder(builder: (context, constraints) {
-              final gap = AppSpacing.sm;
-              final scale=MediaQuery.textScalerOf(context).scale(14)/14;
-              final columns=constraints.maxWidth >= 236*scale ? 2 : 1;
+            Builder(builder: (context) {
               final tiles = <Widget>[
                   _SummaryTile(
                     testKey: 'summary_weight',
@@ -154,20 +152,8 @@ class BodyMeasurementSummary extends StatelessWidget {
                     colors: colors,
                   ),
                 ];
-              return Column(children:[
-                for(var i=0;i<tiles.length;i+=columns)...[
-                  if(i>0)SizedBox(height:gap),
-                  IntrinsicHeight(child:Row(
-                    crossAxisAlignment:CrossAxisAlignment.stretch,
-                    children:[
-                      for(var j=i;j<i+columns && j<tiles.length;j++)...[
-                        if(j>i)SizedBox(width:gap),
-                        Expanded(child:tiles[j]),
-                      ],
-                    ],
-                  )),
-                ],
-              ]);
+              return AppMetricGroup(minTileWidth:114,
+                gap:AppSpacing.sm.toDouble(),children:tiles);
             }),
             const SizedBox(height: AppSpacing.sm),
             Text(

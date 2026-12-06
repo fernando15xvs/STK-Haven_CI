@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
@@ -146,12 +147,9 @@ class ProgressSummaryTab extends ConsumerWidget {
     return ListView(
       padding: SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('Tu progreso',
-                style: AppTypography.headlineMedium)),
-            const CompactProgressPeriodSelector(),
-          ],
+        AppSectionHeader(
+          title: 'Tu progreso',
+          trailing: const CompactProgressPeriodSelector(),
         ),
         if(metrics.workoutCount==0) ...[
           SizedBox(height:AppUiTokens.of(context).itemGap),
