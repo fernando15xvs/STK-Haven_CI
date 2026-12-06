@@ -29,6 +29,7 @@ class WorkoutRestControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
+    final ui=AppUiTokens.of(context);
     final textStyle = AppTypography.labelMedium.copyWith(
       color: palette.primary,
     );
@@ -41,11 +42,11 @@ class WorkoutRestControls extends StatelessWidget {
 
     return Container(
       key: const ValueKey('rest_banner'),
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      margin: EdgeInsets.symmetric(horizontal:ui.compactPadding,vertical:ui.itemGap/2),
+      padding: EdgeInsets.symmetric(horizontal:ui.compactPadding,vertical:ui.itemGap/2),
       decoration: BoxDecoration(
-        color: palette.surfaceHigh,
-        borderRadius: AppRadius.md_,
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(ui.cardRadius),
         border: Border.all(
           color: palette.surfaceBorder.withValues(alpha: 0.6),
         ),
@@ -56,7 +57,7 @@ class WorkoutRestControls extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.timer_outlined, color: palette.warning, size: 19),
+              Icon(Icons.timer_outlined, color: palette.primary, size: 19),
               const SizedBox(width: 7),
               Expanded(
                 child: Wrap(
@@ -73,7 +74,7 @@ class WorkoutRestControls extends StatelessWidget {
                       formattedTime,
                       key: const ValueKey('workout_rest_countdown'),
                       style: AppTypography.headlineSmall.copyWith(
-                        color: palette.warning,
+                        color: palette.textPrimary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),

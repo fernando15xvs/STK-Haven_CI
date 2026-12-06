@@ -1,4 +1,7 @@
 import 'package:core/domain/models/routine.dart';
+import 'package:core/core/utils/fitness_formatter.dart';
+import 'package:core/features/workout/application/workout_summary_snapshot.dart';
+import 'package:gym_tracker/core/theme/components/app_summary_metrics.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/recovery/application/adaptive_recovery.dart';
 import 'package:core/features/recovery/application/recovery_provider.dart';
@@ -91,7 +94,6 @@ class NextTrainingSessionHero extends ConsumerStatefulWidget {
 class _NextTrainingSessionHeroState
     extends ConsumerState<NextTrainingSessionHero> {
   bool _opening = false;
-  bool _editingNote = false;
 
   Future<void> _open(Routine? routine) async {
     if (_opening) return;
@@ -109,50 +111,12 @@ class _NextTrainingSessionHeroState
     }
   }
 
-  Future<void> _editNotes(WorkoutSession session) async {
-    if (_editingNote) return;
-    setState(() => _editingNote = true);
-    var draft = session.notes;
-    try {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) {
-          var saving = false;
-          String? error;
-          return StatefulBuilder(builder: (ctx, refresh) => PopScope(
-            canPop: !saving,
-            child: AlertDialog(
-              scrollable: true,
-              title: const Text('Editar nota del entrenamiento'),
-              content: TextFormField(initialValue: draft, maxLines: 4, maxLength: 1000,
-                enabled: !saving, onChanged: (value) => draft = value,
-                decoration: InputDecoration(labelText: 'Nota de sesión', errorText: error)),
-              actions: [
-                TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancelar')),
-                FilledButton(onPressed: saving ? null : () async {
-                  refresh(() { saving = true; error = null; });
-                  try {
-                    final saved = await ref.read(workoutRepositoryProvider).updateSessionNote(session.id, draft);
-                    if (!ctx.mounted) return;
-                    if (!saved) {
-                      refresh(() { saving = false; error = 'El entrenamiento ya no existe.'; });
-                      return;
-                    }
-                    if (mounted) ref.read(workoutHistoryProvider.notifier).refresh();
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  } catch (_) {
-                    if (ctx.mounted) refresh(() { saving = false; error = 'No se pudo guardar. Reintenta.'; });
-                  }
-                }, child: Text(saving ? 'Guardando…' : 'Guardar')),
-              ],
-            ),
-          ));
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _editingNote = false);
-    }
+  Future<bool> _saveNote(WorkoutSession session,String draft) async {
+    if(!mounted||!ref.read(workoutHistoryProvider).any((current)=>
+        current.id==session.id&&current.startedAt==session.startedAt))return false;
+    final saved=await ref.read(workoutRepositoryProvider).updateSessionNote(session.id,draft);
+    if(saved&&mounted)ref.read(workoutHistoryProvider.notifier).refresh();
+    return saved;
   }
 
   @override
@@ -217,41 +181,51 @@ class _NextTrainingSessionHeroState
       attributed.completions.any((c)=>c.workoutSessionId==session.id)?'Vinculada al programa':
       attributed.adaptation?.bindings[session.id]==''?'Entrenamiento independiente':
       'Sin contabilizar en el programa';
-    final title = rest ? (day.restReason == TrainingRestReason.finalized ? 'CICLO COMPLETADO' :
-        day.restReason == TrainingRestReason.goalReached ? 'SEMANA COMPLETADA' : 'RECUPERACIÓN') : completed ? 'FINALIZADO HOY'
+    final title = rest ? (switch(day.restReason) {
+      TrainingRestReason.finalized=>'CICLO COMPLETADO',
+      TrainingRestReason.goalReached=>'SEMANA COMPLETADA',
+      TrainingRestReason.paused=>'PAUSA',
+      TrainingRestReason.unavailable=>'PLANIFICACIÓN',
+      TrainingRestReason.scheduled=>'RECUPERACIÓN',
+    }) : completed ? 'FINALIZADO HOY'
         : running ? (stale ? 'PENDIENTE DE REVISAR' : 'SESIÓN EN CURSO')
         : 'SESIÓN DE HOY';
-    final items = <Widget>[];
+    final metrics = <AppSummaryMetric>[];
+    Widget? action;
+    double? exerciseProgress;
     if (day.allowsSuggestedStart && routine != null) {
-      items.add(_metric(context, Icons.format_list_numbered, '${routine.exercises.length} ejercicios'));
-      final minutes = widget.historyByRoutine[routine.id]?.typicalMinutes;
-      if (minutes != null) items.add(_metric(context, Icons.schedule, '~$minutes min'));
+      final minutes=widget.historyByRoutine[routine.id]?.typicalMinutes;
+      metrics.addAll([
+        AppSummaryMetric(icon:Icons.format_list_numbered,label:'Ejercicios',value:'${routine.exercises.length}'),
+        AppSummaryMetric(icon:Icons.schedule,label:'Duración estimada',
+          value:minutes==null?'Sin estimación':'~${FitnessFormatter.formatDurationMinutes(minutes)}'),
+      ]);
+      action=FilledButton.icon(key:const ValueKey('train_start_next_session'),
+        style:AdaptiveActionRow.filledStyle(context),
+        onPressed:_opening?null:()=>_open(routine),
+        icon:const Icon(Icons.play_circle_outline),label:const Text('Iniciar sesión'));
     }
-    if (running && session != null) {
-      final finished = session.exercises.where((exercise) {
-        final sets = exercise.sets.where((s) => s.setType == WorkoutSetType.working).toList();
-        return sets.isNotEmpty && sets.every((s) => s.completed);
-      }).length;
-      items.add(_metric(context, Icons.format_list_numbered,
-          '$finished de ${session.exercises.length} ejercicios'));
-      final minutes = now.difference(session.startedAt).inMinutes.clamp(0, 99999);
-      items.add(_metric(context, Icons.schedule, '$minutes min'));
-      items.add(FilledButton(
-        key: const ValueKey('train_resume_workout'),
-        onPressed: _opening ? null : () => _open(null),
-        child: const Text('Continuar')));
-    }
-    if (completed && session != null) {
-      items.add(FilledButton(
-        key: const ValueKey('train_view_completed'),
-        style: AdaptiveActionRow.filledStyle(context),
-        onPressed: () => RecentWorkoutDetails.show(context, session, ref.read(settingsProvider).weightUnit),
-        child: const Text('Ver entrenamiento')));
-      items.add(OutlinedButton(
-        key: const ValueKey('train_edit_session_note'),
-        style: AdaptiveActionRow.outlinedStyle(context),
-        onPressed: _editingNote ? null : () => _editNotes(session),
-        child: const Text('Editar nota')));
+    if ((running||completed) && session != null) {
+      final snapshot=WorkoutSummarySnapshot.fromSession(session);
+      final total=session.exercises.length;
+      final minutes=running?now.difference(session.startedAt).inMinutes.clamp(0,99999).toInt()
+        :session.durationSeconds~/60;
+      metrics.addAll([
+        AppSummaryMetric(icon:Icons.format_list_numbered,label:'Ejercicios completados',
+          value:'${snapshot.completedExercises}/$total'),
+        AppSummaryMetric(icon:Icons.schedule,label:running?'Tiempo transcurrido':'Duración registrada',
+          value:FitnessFormatter.formatDurationMinutes(minutes)),
+      ]);
+      if(running&&total>0)exerciseProgress=(snapshot.completedExercises/total).clamp(0.0,1.0).toDouble();
+      action=running?FilledButton.icon(key:const ValueKey('train_resume_workout'),
+        style:AdaptiveActionRow.filledStyle(context),
+        onPressed:_opening?null:()=>_open(null),
+        icon:const Icon(Icons.play_circle_outline),label:const Text('Continuar sesión')):
+        FilledButton.icon(key:const ValueKey('train_view_completed'),
+          style:AdaptiveActionRow.filledStyle(context),
+          onPressed:()=>RecentWorkoutDetails.show(context,session,ref.read(settingsProvider).weightUnit,
+            onSaveNote:(draft)=>_saveNote(session,draft)),
+          icon:const Icon(Icons.receipt_long_outlined),label:const Text('Ver entrenamiento'));
     }
 
     final recovery = day.allowsSuggestedStart && routine != null
@@ -276,17 +250,21 @@ class _NextTrainingSessionHeroState
               decoration: BoxDecoration(
                 color: rest ? colors.surfaceHigh : tint,
                 borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius)),
-              child: Icon(rest ? Icons.nightlight_round : completed
-                  ? Icons.check_rounded : Icons.fitness_center_rounded,
+              child: Icon(rest ? (switch(day.restReason){
+                  TrainingRestReason.paused=>Icons.pause_circle_outline,
+                  TrainingRestReason.finalized=>Icons.flag_outlined,
+                  TrainingRestReason.goalReached=>Icons.check_circle_outline,
+                  TrainingRestReason.unavailable=>Icons.calendar_today_outlined,
+                  TrainingRestReason.scheduled=>Icons.nightlight_round,
+                }) : completed ? Icons.check_rounded : Icons.fitness_center_rounded,
                 color: rest ? tint : colors.onPrimary),
             );
             final labels = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: AppTypography.labelMedium.copyWith(color: tint)),
               const SizedBox(height: AppSpacing.xxs),
               Text(name, style: AppTypography.headlineMedium),
-              if (completed && session != null)
-                Text('Completado · ${(session.durationSeconds / 60).round()} min',
-                    style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+              if (day.allowsSuggestedStart && routine != null && widget.musclesFor(routine).isNotEmpty)
+                Text(widget.musclesFor(routine).join(' · '),style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
               if(attribution!=null)Text(attribution,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
             ]);
             return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -300,40 +278,44 @@ class _NextTrainingSessionHeroState
                 style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ],
           if (rest) ...[
-            const SizedBox(height: AppSpacing.xs),
+            SizedBox(height:ui.itemGap),
+            Divider(height:1,color:colors.surfaceBorder),
+            SizedBox(height:ui.itemGap),
             if (routine != null && day.date != null)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(Icons.calendar_today_outlined, size: 18, color: colors.textSecondary),
+                Icon(Icons.calendar_today_outlined, size: 20, color: colors.primary),
                 const SizedBox(width: AppSpacing.xs),
-                Expanded(child: Text('Próximo día: ${_dateLabel(day.date!, now)} · ${routine.name}',
-                    style: AppTypography.bodySmall.copyWith(color: colors.textSecondary))),
+                Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  Text('Próxima sesión prevista',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+                  Text(routine.name,style:AppTypography.headlineSmall),
+                  Text(_dateLabel(day.date!,now),style:AppTypography.bodySmall.copyWith(color:colors.primary)),
+                ])),
               ])
             else
               Text(switch (day.restReason) {
                 TrainingRestReason.paused => 'Tu progreso se conserva durante la pausa.',
-                TrainingRestReason.goalReached => 'Puedes descansar o entrenar por decisión propia.',
+                TrainingRestReason.goalReached => 'Tu progreso semanal está registrado.',
                 TrainingRestReason.unavailable => 'Consulta tu planificación o elige una rutina.',
                 TrainingRestReason.scheduled => 'No tienes entrenamientos programados hoy.',
                 TrainingRestReason.finalized => 'El periodo del programa terminó. Tu historial y progreso se conservan.',
               }, style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ],
-          if (items.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            if (completed)
-              AdaptiveActionRow(children: items, weights: const [3, 2])
-            else
-              Wrap(spacing: ui.itemGap, runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center, children: items),
+          if (metrics.isNotEmpty) ...[
+            SizedBox(height:ui.itemGap),
+            Divider(height:1,color:colors.surfaceBorder),
+            SizedBox(height:ui.itemGap),
+            AppSummaryMetrics(key:const ValueKey('train_summary_metrics'),metrics:metrics),
           ],
-          if (day.allowsSuggestedStart) ...[
-            SizedBox(height: ui.itemGap),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
-              key: const ValueKey('train_start_next_session'),
-              style: AdaptiveActionRow.filledStyle(context),
-              onPressed: _opening ? null : () => _open(routine),
-              icon: const Icon(Icons.play_circle_outline),
-              label: const Text('Iniciar sesión'),
-            )),
+          if(exerciseProgress!=null)...[
+            SizedBox(height:ui.itemGap),
+            LinearProgressIndicator(value:exerciseProgress, minHeight:5,
+              borderRadius:BorderRadius.circular(AppRadius.full),
+              color:colors.primary,backgroundColor:colors.surfaceBorder,
+              semanticsLabel:'Progreso de ejercicios'),
+          ],
+          if(action!=null)...[
+            SizedBox(height:ui.itemGap),
+            SizedBox(width:double.infinity,child:action),
           ],
           if (recovery != null && recovery.needsReview) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -366,18 +348,5 @@ class _NextTrainingSessionHeroState
     return date == tomorrow ? 'Mañana' : DateFormat('EEEE d MMM', 'es').format(date);
   }
 
-  Widget _metric(BuildContext context, IconData icon, String label) {
-    final colors = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-      decoration: BoxDecoration(color: colors.surfaceHigh,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: colors.surfaceBorder)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 16, color: colors.textSecondary),
-        const SizedBox(width: AppSpacing.xs),
-        Flexible(child: Text(label, style: AppTypography.bodySmall.copyWith(color: colors.textSecondary))),
-      ]),
-    );
-  }
+
 }

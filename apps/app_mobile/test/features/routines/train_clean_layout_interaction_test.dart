@@ -11,6 +11,7 @@ import 'package:core/features/programs/application/program_adaptation_policy.dar
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/settings_state.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
 import 'package:core/features/programs/application/program_week_plan.dart';
 import 'package:gym_tracker/features/programs/presentation/widgets/adaptive_planning_sheet.dart';
@@ -58,6 +59,11 @@ final _suggested = NextProgramSession(
   scheduledDate: null,
   targetSessionsPerWeek: 4,
 );
+
+class _TrainSettings extends SettingsNotifier {
+  @override
+  SettingsState build()=>const SettingsState();
+}
 
 class _Profile extends UserExperienceProfileNotifier {
   @override
@@ -174,6 +180,7 @@ Future<void> _pumpTrain(
     ProviderScope(
       overrides: [
         if(clock!=null) trainingDayClockProvider.overrideWith((ref)=>clock),
+        settingsProvider.overrideWith(_TrainSettings.new),
         routineListProvider.overrideWith(empty ? _EmptyRoutines.new : mixed ? _MixedRoutines.new : _Routines.new),
         exerciseListProvider.overrideWith(_Exercises.new),
         userExperienceProfileProvider.overrideWith(_Profile.new),
@@ -257,6 +264,33 @@ class _RecordedPrograms extends TrainingProgramListNotifier {
 }
 
 void main() {
+  testWidgets('note editing belongs to recorded detail and only changes on a successful save',(tester) async {
+    final session=WorkoutSession(id:'note-detail',routineId:'r0',routineNameSnapshot:'Registro de prueba',
+      startedAt:DateTime(2026,12,5,9),finishedAt:DateTime(2026,12,5,10),
+      durationSeconds:3600,exercises:const [],notes:'Nota anterior');
+    var writes=0;
+    var allow=false;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>RecentWorkoutDetails.show(context,session,WeightUnit.kg,
+        onSaveNote:(draft) async {writes++;return allow;}),child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));await tester.pumpAndSettle();
+    expect(find.text('1 h'),findsOneWidget);
+    final edit=find.byKey(const ValueKey('train_edit_session_note'));
+    await tester.tap(edit);await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField),'Cambio cancelado');
+    await tester.tap(find.text('Cancelar'));await tester.pumpAndSettle();
+    expect(writes,0);expect(find.text('Nota anterior'),findsOneWidget);
+    await tester.tap(edit);await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField),'Nota nueva');
+    await tester.tap(find.text('Guardar'));await tester.pumpAndSettle();
+    expect(writes,1);
+    expect(find.text('El entrenamiento ya no existe.'),findsOneWidget);
+    allow=true;
+    await tester.tap(find.text('Guardar'));await tester.pumpAndSettle();
+    expect(writes,2);expect(find.text('Nota nueva'),findsOneWidget);
+    expect(find.text('Nota anterior'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('full-screen planning links Wednesday history and preserves Thursday rest',(tester) async {
     tester.view.physicalSize=const Size(390,844);
     tester.view.devicePixelRatio=1;
@@ -656,7 +690,7 @@ void main() {
     await _pumpTrain(tester, active: true);
     expect(find.byKey(const ValueKey('train_resume_workout')), findsOneWidget);
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
-    expect(find.text('Continuar'), findsOneWidget);
+    expect(find.text('Continuar sesión'), findsOneWidget);
     expect(find.text('Iniciar'), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
     expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
@@ -668,7 +702,14 @@ void main() {
     await _pumpTrain(tester, completed: true);
     expect(find.text('FINALIZADO HOY'), findsOneWidget);
     expect(find.byKey(const ValueKey('train_view_completed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('train_edit_session_note')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('train_view_completed')));
+    await tester.tap(find.byKey(const ValueKey('train_view_completed')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar,'Detalle de entrenamiento'),findsOneWidget);
     expect(find.byKey(const ValueKey('train_edit_session_note')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
     expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);

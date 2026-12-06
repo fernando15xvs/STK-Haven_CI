@@ -154,6 +154,9 @@ void main() {
         expect(find.byKey(const ValueKey('train_start_next_session')),
             findsOneWidget);
         expect(find.text('Upper B'), findsOneWidget);
+        expect(find.text('Sin estimación'),findsOneWidget);
+        expect(tester.getSize(find.byKey(const ValueKey('train_start_next_session'))).width,
+          closeTo(tester.getSize(find.byKey(const ValueKey('train_summary_metrics'))).width,0.1));
         expect(find.text('Revisa tu recuperación'), findsNothing);
         expect(
           tester.getSize(find.byKey(const ValueKey('train_next_session_hero'))).width,
@@ -234,7 +237,9 @@ void main() {
     expect(find.byKey(const ValueKey('train_start_next_session')),
         findsNothing);
     expect(find.text('Upper B · sesión activa'), findsOneWidget);
-    expect(find.text('Continuar'), findsOneWidget);
+    expect(find.text('Continuar sesión'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('train_resume_workout'))).width,
+      closeTo(tester.getSize(find.byKey(const ValueKey('train_summary_metrics'))).width,0.1));
     expect(tester.takeException(), isNull);
   });
 
@@ -280,7 +285,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Día de descanso'), findsOneWidget);
     expect(find.byKey(const ValueKey('train_start_next_session')), findsNothing);
-    expect(find.textContaining('Próximo día:'), findsOneWidget);
+    expect(find.text('Próxima sesión prevista'), findsOneWidget);
+    expect(find.text('Adaptar planificación'),findsNothing);
     expect(find.text('Sesión programada para hoy'), findsNothing);
     expect(tester.takeException(), isNull);
   });

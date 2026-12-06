@@ -10,6 +10,7 @@ import 'package:gym_tracker/core/theme/app_card_surface.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/workout_finish_action.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/theme/components/app_completion_mark.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -1185,7 +1186,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
       decoration: AppCardSurface.decoration(context,
         background: expanded ? AppColors.of(context).surface : AppColors.of(context).surfaceHigh,
         border: completed
-              ? AppColors.of(context).success.withValues(alpha: 0.3)
+              ? AppColors.of(context).surfaceBorder
               : widget.workoutExercise.isInSuperset
               ? AppColors.of(context).primary.withValues(alpha: 0.5)
               : widget.isCurrent
@@ -1209,7 +1210,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: completed
-                          ? AppColors.of(context).successFaded
+                          ? Colors.transparent
                           : widget.isCurrent
                           ? AppColors.of(context).primaryFaded
                           : AppColors.of(context).background,
@@ -1221,7 +1222,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           ? Icons.link
                           : Icons.fitness_center,
                       color: completed
-                          ? AppColors.of(context).success
+                          ? AppColors.of(context).primary
                           : widget.workoutExercise.isInSuperset
                           ? AppColors.of(context).primary
                           : widget.isCurrent
@@ -1246,18 +1247,14 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           Text(
                             '${widget.workoutExercise.unilateralTarget == UnilateralTarget.other ? 'Unilateral' : widget.workoutExercise.unilateralTarget.label} · Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
-                              color: completed
-                                  ? AppColors.of(context).success
-                                  : AppColors.of(context).textSecondary,
+                              color: AppColors.of(context).textSecondary,
                             ),
                           )
                         else
                           Text(
                             '${completed ? '$doneWorking series efectivas · $volumeText' : '$doneWorking/${workingSets.length} series efectivas'}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
-                              color: completed
-                                  ? AppColors.of(context).success
-                                  : AppColors.of(context).textSecondary,
+                              color: AppColors.of(context).textSecondary,
                             ),
                           ),
                       ],
@@ -2000,9 +1997,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
         margin: const EdgeInsets.only(bottom: 5),
         padding: const EdgeInsets.symmetric(vertical: 3),
         decoration: BoxDecoration(
-          color: done
-              ? AppColors.of(context).successFaded.withValues(alpha: 0.45)
-              : Colors.transparent,
+          color: Colors.transparent,
           borderRadius: AppRadius.sm_,
         ),
         child: Column(
@@ -2085,13 +2080,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                           padding: EdgeInsets.zero,
                           visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                            size: 23,
-                            color: done
-                                ? AppColors.of(context).success
-                                : AppColors.of(context).textSecondary,
-                          ),
+                          icon: AppCompletionMark(completed:done),
                         ),
                       _outcomeMenu(done),
                     ],
@@ -2247,8 +2236,7 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
           tooltip:done?'Reabrir ${widget.side.label}':'Completar ${widget.side.label}',
           onPressed:_complete,
           constraints:const BoxConstraints(minWidth:44,minHeight:44),
-          icon:Icon(done?Icons.check_circle_rounded:Icons.radio_button_unchecked,
-            color:done?AppColors.of(context).success:AppColors.of(context).textSecondary),
+          icon:AppCompletionMark(completed:done),
         ))),
       ]),
       if(!_inlineSetHistory(context)&&history!=null) _previousCell(context,history,align:TextAlign.start),
@@ -2364,6 +2352,7 @@ class _MinimalCellState extends State<_MinimalCell> {
         decoration: InputDecoration(
           border: InputBorder.none,
           enabledBorder:InputBorder.none,focusedBorder:InputBorder.none,disabledBorder:InputBorder.none,
+          filled: false,
           hintText: widget.hint,
           hintStyle: AppTypography.monoMedium.copyWith(
             color: AppColors.of(context).textDisabled,
