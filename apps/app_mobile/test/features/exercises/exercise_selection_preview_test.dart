@@ -36,6 +36,25 @@ class _History extends WorkoutHistoryNotifier {
   List<WorkoutSession> build() => [];
 }
 
+class _RecordedHistory extends WorkoutHistoryNotifier {
+  @override
+  List<WorkoutSession> build() => [
+    WorkoutSession(
+      id: 'library-history', routineNameSnapshot: 'Rutina de prueba',
+      startedAt: DateTime(2026, 11, 20, 10),
+      finishedAt: DateTime(2026, 11, 20, 11), durationSeconds: 3600,
+      exercises: const [
+        WorkoutExercise(exerciseId: 'ex_bench_press',
+          exerciseNameSnapshot: 'Press de Banca', muscleGroupSnapshot: 'Pecho',
+          sets: [
+            WorkoutSet(weight: 40, reps: 8, completed: true, rir: 2),
+            WorkoutSet(weight: 80, reps: 10, completed: false),
+          ]),
+      ],
+    ),
+  ];
+}
+
 class _Settings extends SettingsNotifier {
   @override
   SettingsState build() => const SettingsState(reduceMotion: true);
@@ -54,7 +73,7 @@ void main() {
       overrides: [
         exerciseListProvider.overrideWith(_Exercises.new),
         exerciseFavoriteIdsProvider.overrideWith(_Favorites.new),
-        workoutHistoryProvider.overrideWith(_History.new),
+        workoutHistoryProvider.overrideWith(_RecordedHistory.new),
         settingsProvider.overrideWith(_Settings.new),
       ],
       child: MaterialApp(
@@ -78,10 +97,17 @@ void main() {
 
     await tester.tap(find.text('Seleccionar'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Último:'), findsNothing);
+    expect(find.byKey(const Key('exercise_preview_recorded_set')), findsNothing);
     await tester.tap(find.text('Press de Banca'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('exercise_selection_preview')), findsOneWidget);
     expect(find.byKey(const Key('exercise_media_fallback')), findsOneWidget);
+    final recorded = tester.widget<Text>(find.byKey(const Key('exercise_preview_recorded_set')));
+    expect(recorded.data, contains('40 kg × 8'));
+    expect(recorded.data, contains('RIR 2'));
+    expect(recorded.data, isNot(contains('80')));
+    expect(find.textContaining('Rutina de prueba'), findsOneWidget);
     expect(selected, isNull);
 
     await tester.tap(find.byKey(const Key('exercise_preview_cancel')));

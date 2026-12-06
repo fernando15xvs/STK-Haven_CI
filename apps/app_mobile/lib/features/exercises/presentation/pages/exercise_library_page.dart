@@ -91,71 +91,54 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     final settings = ref.read(settingsProvider);
     final memory = ExercisePerformanceMemory.latestForExerciseInIndex(history, exercise.id);
     final lastSet = memory?.latestRepresentativeSet;
-    final confirmed = await BottomActionSheet.open<bool>(context: context, showClose: true, builder: (sheetContext) => FractionallySizedBox(
-        heightFactor: 0.88,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Text(
-                exercise.name,
-                style: Theme.of(sheetContext).textTheme.titleLarge,
-                textAlign: TextAlign.center,
+    final confirmed = await BottomActionSheet.open<bool>(
+      context: context,
+      builder: (sheetContext) {
+        final ui = AppUiTokens.of(sheetContext);
+        final colors = AppColors.of(sheetContext);
+        final cancel = OutlinedButton(
+          key: const Key('exercise_preview_cancel'),
+          onPressed: () => Navigator.pop(sheetContext, false),
+          child: const Text('Volver'),
+        );
+        final add = FilledButton(
+          key: const Key('exercise_preview_add'),
+          onPressed: () => Navigator.pop(sheetContext, true),
+          child: const Text('Añadir'),
+        );
+        final stacked = MediaQuery.textScalerOf(sheetContext).scale(14) > 19;
+        return AppSheetFrame(
+          title: exercise.name,
+          onClose: () => Navigator.pop(sheetContext, false),
+          scrollKey: const Key('exercise_selection_preview'),
+          maxHeightFraction: 0.88,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (memory != null && lastSet != null) ...[
+                Text('Último rendimiento', style: AppTypography.labelMedium),
+                Text(FitnessFormatter.formatRecordedSet(lastSet, settings.weightUnit),
+                  key: const Key('exercise_preview_recorded_set'),
+                  style: AppTypography.bodyMedium.copyWith(color: colors.primary)),
+                Text('${memory.routineName.trim().isEmpty ? 'Entrenamiento libre' : memory.routineName} · ${memory.performedAt.day}/${memory.performedAt.month}/${memory.performedAt.year}',
+                  style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+                SizedBox(height: ui.itemGap),
+              ],
+              ExerciseDemonstrationCard(
+                exercise: exercise, compact: true,
+                reduceMotion: settings.reduceMotion,
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                key: const Key('exercise_selection_preview'),
-                padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
-                child: Column(
+            ],
+          ),
+          footer: stacked
+              ? Column(mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (lastSet != null) ...[
-                      Text('Último rendimiento',
-                          style: Theme.of(sheetContext).textTheme.labelLarge),
-                      Text('${FitnessFormatter.formatWeight(lastSet.performanceWeight, settings.weightUnit)} × ${lastSet.performanceReps}${lastSet.performanceRir == null ? '' : ' · RIR ${lastSet.performanceRir}'}'),
-                      if (memory != null)
-                        Text('${memory.routineName.trim().isEmpty ? 'Entrenamiento libre' : memory.routineName} · ${memory.performedAt.day}/${memory.performedAt.month}/${memory.performedAt.year}',
-                            style: Theme.of(sheetContext).textTheme.bodySmall),
-                      const SizedBox(height: 12),
-                    ],
-                    ExerciseDemonstrationCard(
-                      exercise: exercise,
-                      compact: true,
-                      reduceMotion: settings.reduceMotion,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        key: const Key('exercise_preview_cancel'),
-                        onPressed: () => Navigator.pop(sheetContext, false),
-                        child: const Text('Volver'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: const Key('exercise_preview_add'),
-                        onPressed: () => Navigator.pop(sheetContext, true),
-                        child: const Text('Añadir'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+                  children: [add, SizedBox(height: ui.itemGap / 2), cancel])
+              : Row(children: [Expanded(child: cancel),
+                  SizedBox(width: ui.itemGap), Expanded(child: add)]),
+        );
+      },
     );
     if (!mounted || confirmed != true) return;
     _select(exercise);
@@ -229,10 +212,10 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final ui = AppUiTokens.of(context);
     final allExercises = ref.watch(exerciseListProvider);
     final favoriteIds = ref.watch(exerciseFavoriteIdsProvider);
     final historyIndex = ref.watch(workoutHistoryIndexProvider);
-    final weightUnit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final equipmentOptions = ExerciseLibraryFilter.equipmentOptions(allExercises);
     final selection = _advanced.normalized(equipmentOptions);
     _advanced=selection;
@@ -260,7 +243,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
 
     Widget chip(String label,bool selected,VoidCallback onTap,{IconData? icon}) =>
       Padding(padding:EdgeInsets.only(right:AppUiTokens.of(context).itemGap/2),
-        child:AppFilterChoice(label:Text(label),selected:selected,
+        child:AppFilterChoice(label:Text(label),selected:selected,accentSelection:true,
           avatar:icon==null?null:Icon(icon,size:17),onSelected:(_)=>onTap()));
 
     return Scaffold(
@@ -283,7 +266,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              padding: ui.pageInsets(top: ui.itemGap / 2, bottom: ui.itemGap / 2),
               child: Row(
                 children: [
                   Expanded(child: AppSearchField(
@@ -292,7 +275,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                     hint: 'Buscar ejercicio...',
                     onChanged: (value) => setState(() => _searchQuery = value),
                   )),
-                  const SizedBox(width: 8),
+                  SizedBox(width: ui.itemGap / 2),
                   AppFilterButton(key:const Key('open_advanced_exercise_filters'),count:facets.length,
                     onPressed:(){FocusScope.of(context).unfocus();_chooseAdvancedFilters(equipmentOptions);}),
                 ],
@@ -320,7 +303,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
               padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
               child: Row(children: [
                 Expanded(child: Text(
-                  '${filtered.length} ejercicios',
+                  filtered.length == 1 ? '1 ejercicio' : '${filtered.length} ejercicios',
                   style: AppTypography.labelMedium.copyWith(color: colors.textSecondary),
                 )),
                 AppContextMenu<ExerciseLibrarySort>(
@@ -358,7 +341,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                       key: const Key('library_results'),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: SecondaryScreenInsets.scrollPadding(context,
-                          const EdgeInsets.fromLTRB(16, 0, 16, 24)),
+                          ui.pageInsets(top: 0, bottom: ui.sectionGap)),
                       itemCount: filtered.length,
                       separatorBuilder: (_, _) => Divider(
                           height: 1, color: colors.surfaceBorder),
@@ -367,11 +350,8 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                         final isFavorite = favoriteIds.contains(exercise.id);
                         final isCustom = CustomExerciseService.isCustom(exercise);
                         final chosen = _selected.containsKey(exercise.id);
-                        final lastSet = ExercisePerformanceMemory
-                            .latestForExerciseInIndex(historyIndex, exercise.id)
-                            ?.latestRepresentativeSet;
-                        final lastPerformance = lastSet == null ? null
-                            : FitnessFormatter.formatRecordedSet(lastSet, weightUnit);
+                        final muscle = exercise.muscleGroup.trim();
+                        final equipment = exercise.equipment.trim();
                         return Material(
                           color: colors.background,
                           child: InkWell(
@@ -394,24 +374,21 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                               }
                             },
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              padding: EdgeInsets.symmetric(vertical: ui.itemGap),
                               child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                                 _thumbnail(exercise),
-                                const SizedBox(width: 10),
+                                SizedBox(width: ui.itemGap),
                                 Expanded(child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(exercise.name, style: AppTypography.bodyLarge.copyWith(
                                       fontWeight: FontWeight.w600, color: colors.textPrimary)),
                                     const SizedBox(height: 3),
-                                    Text('${exercise.muscleGroup} · ${exercise.equipment.isEmpty ? 'Libre' : exercise.equipment}',
+                                    Text('${muscle.isEmpty ? 'Músculo no especificado' : muscle} · ${equipment.isEmpty ? 'Equipo no especificado' : equipment}',
                                       style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
                                     if (isCustom)
                                       Text('Personalizado', style: AppTypography.labelSmall.copyWith(
                                           color: colors.textSecondary)),
-                                    if (lastPerformance != null)
-                                      Text('Último: $lastPerformance', style: AppTypography.bodySmall.copyWith(
-                                          color: colors.primary)),
                                   ],
                                 )),
                                 IconButton(
@@ -438,7 +415,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
       ),
       bottomNavigationBar: widget.allowMultiple ? SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: AppUiTokens.of(context).pageInsets(top: 8, bottom: 8),
           child: FilledButton(
             key: const Key('library_confirm_multiple'),
             onPressed: _selected.isEmpty ? null : () =>
