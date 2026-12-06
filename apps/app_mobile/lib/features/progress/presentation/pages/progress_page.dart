@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_section_header.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
@@ -136,6 +137,7 @@ class ProgressSummaryTab extends ConsumerWidget {
           features:const ['Volumen de entrenamiento','Consistencia','Calendario de actividad']),
       ]);
     }
+    final comparison='Respecto al período anterior: ${AppDateText.short(filter.previousStartDateAt(now))} – ${AppDateText.short(filter.previousEndDateAt(now))}';
     final insights = ProgressInsightCalculator.calculate(
       history: history,
       exercises: exercises,
@@ -158,41 +160,30 @@ class ProgressSummaryTab extends ConsumerWidget {
           SizedBox(height:AppUiTokens.of(context).sectionGap),
           OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const ActivityHistoryPage())),icon:const Icon(Icons.history),label:const Text('Ver historial de actividad')),
         ] else ...[
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'VOLUMEN TOTAL',
-          style: AppTypography.labelMedium.copyWith(letterSpacing: 1.2),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        ProgressVolumeHeadline(
-          volumeKg: metrics.totalVolume,
-          weightUnit: settings.weightUnit,
-          trailing: metrics.volumePercentChange == null
-              ? null
-              : _TrendBadge(value: metrics.volumePercentChange!),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        Semantics(
-          header: true,
-          child: Text(
-            'TENDENCIA DE VOLUMEN',
-            style: AppTypography.labelMedium.copyWith(
-              color: AppColors.of(context).textSecondary,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
+        SizedBox(height: AppUiTokens.of(context).itemGap),
         PremiumCard(
-          child: VolumeChart(
-            data: metrics.volumeChartData,
-            weightUnit: settings.weightUnit,
-            period: filter,
-            windowStart:filter.startDateAt(now),
-            windowEnd:now.toLocal(),
-          ),
+          child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('Volumen registrado',style:AppTypography.headlineSmall),
+            SizedBox(height:AppUiTokens.of(context).itemGap/2),
+            ProgressVolumeHeadline(
+              volumeKg:metrics.totalVolume,
+              weightUnit:settings.weightUnit,
+              trailing:metrics.volumePercentChange==null?null:_TrendBadge(value:metrics.volumePercentChange!),
+            ),
+            if(metrics.volumePercentChange!=null) ...[
+              SizedBox(height:AppUiTokens.of(context).itemGap/2),
+              Text(comparison,style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary)),
+            ],
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            Semantics(header:true,child:Text('Tendencia de volumen',
+              style:AppTypography.labelMedium.copyWith(color:AppColors.of(context).textSecondary))),
+            SizedBox(height:AppUiTokens.of(context).itemGap/2),
+            VolumeChart(data:metrics.volumeChartData,weightUnit:settings.weightUnit,
+              period:filter,windowStart:filter.startDateAt(now),windowEnd:now.toLocal()),
+          ]),
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
-        _ConsistencyCard(metrics: metrics),
+        _ConsistencyCard(metrics: metrics, comparison: comparison),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
         CalendarHeatmapCard(
           snapshot: metrics.calendarHeatmap,
@@ -213,7 +204,8 @@ class ProgressSummaryTab extends ConsumerWidget {
 
 class _ConsistencyCard extends StatelessWidget {
   final DashboardMetrics metrics;
-  const _ConsistencyCard({required this.metrics});
+  final String comparison;
+  const _ConsistencyCard({required this.metrics,required this.comparison});
 
   @override
   Widget build(BuildContext context) {
@@ -242,10 +234,8 @@ class _ConsistencyCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'CONSISTENCIA',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: AppColors.of(context).primary,
-                      ),
+                      'Consistencia',
+                      style: AppTypography.headlineSmall,
                     ),
                     Text(
                       'Ritmo de entrenamiento',
@@ -254,16 +244,22 @@ class _ConsistencyCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (metrics.workoutFrequencyPercentChange != null)
-                _TrendBadge(value: metrics.workoutFrequencyPercentChange!),
+
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          SizedBox(height:AppUiTokens.of(context).itemGap),
           ProgressConsistencyMetrics(
             workoutsPerWeek: metrics.workoutsPerWeek,
             averageSessionMinutes: metrics.averageSessionMinutes,
             hasRecordedDuration: metrics.recordedDurationCount == null || metrics.recordedDurationCount! > 0,
           ),
+          if(metrics.workoutFrequencyPercentChange!=null)...[
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            Wrap(spacing:AppSpacing.sm,runSpacing:AppSpacing.xs,crossAxisAlignment:WrapCrossAlignment.center,children:[
+              _TrendBadge(value:metrics.workoutFrequencyPercentChange!),
+              Text(comparison,style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary)),
+            ]),
+          ],
         ],
       ),
     );
@@ -280,7 +276,7 @@ class _TrendBadge extends StatelessWidget {
     final palette = AppColors.of(context);
     final stable = value.abs() < 0.05;
     final positive = !stable && value > 0;
-    final statusColor = stable || !positive ? palette.textSecondary : palette.primary;
+    final statusColor = palette.textSecondary;
     // Numbers use a Spanish decimal separator and don't rely on the tint
     // alone: semantic label and high-contrast primary text describe the trend.
     final formatted = stable ? '0,0%' : '${positive ? '+' : ''}${value.toStringAsFixed(1).replaceAll('.', ',')}%';

@@ -79,6 +79,8 @@ void main() {
           expect(find.text('6 oct'), findsOneWidget);
           expect(find.text('31 oct'), findsOneWidget);
           final chart = tester.widget<LineChart>(find.byType(LineChart));
+          expect(chart.data.gridData.horizontalInterval,
+            chart.data.titlesData.leftTitles.sideTitles.interval);
           expect(chart.data.lineBarsData.single.spots[1].x, closeTo(4, 0.001));
           expect(chart.data.lineBarsData.single.spots.last.x,
               closeTo(25, 0.001));

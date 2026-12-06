@@ -91,7 +91,7 @@ class ProgressChartStyle {
 
   /// Shared visible numeric axis; no redundant dates inside the plot.
   static FlTitlesData numericTitles(BuildContext context, ProgressChartBounds bounds) {
-    final interval = (bounds.maxY - bounds.minY) / 3;
+    final interval = bounds.tickInterval;
     return FlTitlesData(
       topTitles: const AxisTitles(sideTitles: SideTitles(showTitles:false)),
       rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles:false)),
@@ -139,4 +139,5 @@ class ProgressChartBounds {
   const ProgressChartBounds(this.minY, this.maxY);
   final double minY;
   final double maxY;
+  double get tickInterval => (maxY-minY)/3;
 }

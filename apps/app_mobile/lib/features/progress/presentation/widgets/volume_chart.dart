@@ -148,6 +148,7 @@ class VolumeChart extends StatelessWidget {
                   gridData: FlGridData(
                     show: true,
                     drawVerticalLine: false,
+                    horizontalInterval: yBounds.tickInterval,
                     getDrawingHorizontalLine: (_) => FlLine(
                       color: ProgressChartStyle.gridColor(context),
                       strokeWidth: 1,

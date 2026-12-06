@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
-import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/calendar_heatmap_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/recent_workout_details.dart';
@@ -53,20 +52,18 @@ class ActivityHistoryPage extends ConsumerWidget {
           if(index==0)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             if(history.years.isEmpty)const AppEmptyState(icon:Icons.calendar_today_outlined,title:'Todavía no hay actividad',description:'Tus sesiones registradas aparecerán aquí.')
             else ...[
-              if(history.years.length>1)_ActivityTotals(days:history.activeDays,sessions:history.totalWorkouts),
+              if(history.years.length>1)AppActivityTotals(days:history.activeDays,sessions:history.totalWorkouts,daysLabel:'Días activos'),
               SizedBox(height:ui.itemGap),
               const Text('Todos los años con actividad. Toca un mes para consultar sus días. Las casillas vacías corresponden a fechas futuras o fuera del mes.'),
               SizedBox(height:ui.sectionGap),
             ],
           ]);
           final year=history.years[index-1];
-          final top=history.years.length>1&&year.snapshot.activeDays==history.maxActiveDays;
           return Padding(padding:EdgeInsets.only(bottom:ui.sectionGap),child:PremiumCard(
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('${year.year}',key:ValueKey('activity_year_${year.year}'),style:AppTypography.headlineMedium),
-              if(top)Text('Año más activo',style:AppTypography.labelMedium.copyWith(color:AppColors.of(context).primary)),
               SizedBox(height:ui.itemGap),
-              _ActivityTotals(days:year.snapshot.activeDays,sessions:year.snapshot.totalWorkouts),
+              AppActivityTotals(days:year.snapshot.activeDays,sessions:year.snapshot.totalWorkouts,daysLabel:'Días activos'),
               SizedBox(height:ui.itemGap),
               _YearMonths(key:ValueKey(year.year),months:activityMonths(year.snapshot,fullYear:true),asOf:history.asOf,onOpenMonth:(month)=>openMonth(context,month)),
             ]),
@@ -75,17 +72,6 @@ class ActivityHistoryPage extends ConsumerWidget {
       )),
     );
   }
-}
-
-class _ActivityTotals extends StatelessWidget {
-  const _ActivityTotals({required this.days,required this.sessions});
-  final int days,sessions;
-  @override
-  Widget build(BuildContext context)=>Row(children:[
-    Expanded(child:CompactMetricValue(label:'Días activos',spokenLabel:'Días activos',value:'$days')),
-    SizedBox(width:AppUiTokens.of(context).itemGap),
-    Expanded(child:CompactMetricValue(label:'Sesiones',spokenLabel:'Sesiones',value:'$sessions')),
-  ]);
 }
 
 class _ActivityMonthPage extends ConsumerWidget {

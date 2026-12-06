@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/progress_insights_panel.dart';
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
 
 void main() {
   const first = ProgressInsight(
@@ -53,6 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first.title), findsOneWidget);
     expect(find.text(other.title), findsOneWidget);
+    expect(find.byType(PremiumCard),findsOneWidget);
     await tester.tap(find.text(first.title));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(ValueKey('dismiss_${first.id}')));

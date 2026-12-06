@@ -26,42 +26,18 @@ class ProgressVolumeHeadline extends StatelessWidget {
 
     return Semantics(
       label: 'Volumen total: ${ProgressChartStyle.volume(displayVolume, weightUnit)}',
-      child: Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              alignment: Alignment.centerLeft,
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    formatted,
-                    key: const ValueKey('progress_total_volume_value'),
-                    style: AppTypography.displayMedium.copyWith(
-                      letterSpacing: -1,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xxs),
-                  Text(
-                    unit,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.of(context).textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: AppSpacing.xs),
-            trailing!,
-          ],
-        ],
-      ),
+      child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+        FittedBox(alignment:Alignment.centerLeft,fit:BoxFit.scaleDown,
+          child: Text(formatted,key:const ValueKey('progress_total_volume_value'),
+            style:AppTypography.displayMedium.copyWith(
+              color:AppColors.of(context).primary,letterSpacing:-1,
+              fontFeatures:const [FontFeature.tabularFigures()]))),
+        Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,
+          spacing:AppSpacing.sm,runSpacing:AppSpacing.xs,children:[
+            Text(unit,style:AppTypography.bodyMedium.copyWith(color:AppColors.of(context).textSecondary)),
+            if(trailing!=null)trailing!,
+          ]),
+      ]),
     );
   }
 }

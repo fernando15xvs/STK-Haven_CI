@@ -126,12 +126,14 @@ void main() {
         );
         expect(find.text('+14.5%'), findsNothing);
 
-        expect(find.text('VOLUMEN TOTAL'), findsOneWidget);
-        expect(find.text('TENDENCIA DE VOLUMEN'), findsOneWidget);
+        expect(find.text('Volumen registrado'), findsOneWidget);
+        expect(find.text('Tendencia de volumen'), findsOneWidget);
         expect(find.byType(ProgressVolumeHeadline), findsOneWidget);
         expect(find.byType(VolumeChart), findsOneWidget);
+        await tester.scrollUntilVisible(find.byType(ProgressConsistencyMetrics),180,
+          scrollable:find.byType(Scrollable).first);
         expect(find.byType(ProgressConsistencyMetrics), findsOneWidget);
-        expect(find.text('CONSISTENCIA'), findsOneWidget);
+        expect(find.text('Consistencia'), findsOneWidget);
 
         // Summary no longer duplicates History and independent KPI cards.
         expect(find.text('ENTRENAMIENTOS RECIENTES'), findsNothing);

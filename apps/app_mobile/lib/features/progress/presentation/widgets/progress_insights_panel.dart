@@ -92,11 +92,12 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
         .where((item) => !_dismissed.contains(item.id))
         .toList(growable: false);
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Observaciones del entrenamiento',
-            style: theme.textTheme.titleSmall),
+        Semantics(header:true,child:Text('Observaciones',
+            style: AppTypography.headlineSmall)),
         const SizedBox(height: AppSpacing.xs),
         Text('Basadas en tus registros; no son diagnósticos.',
             style: theme.textTheme.bodySmall),
@@ -120,13 +121,10 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
             child: Text('Has descartado las observaciones disponibles.'),
           )
         else
-          for (final insight in visible)
-            Padding(
-              key: ValueKey('insight_${insight.id}'),
-              padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
-              child: PremiumCard(
-                padding: EdgeInsets.zero,
-                child: ExpansionTile(
+          PremiumCard(padding:EdgeInsets.zero,child:Column(children:[
+            for (final (index,insight) in visible.indexed) ...[
+              if(index>0)const Divider(height:1),
+              KeyedSubtree(key:ValueKey('insight_${insight.id}'),child:ExpansionTile(
                   key: ValueKey('expand_${insight.id}'),
                   shape: const Border(),
                   collapsedShape: const Border(),
@@ -138,8 +136,8 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
                     ProgressInsightType.consistency => Icons.event_available_outlined,
                     ProgressInsightType.exercise => Icons.show_chart_outlined,
                     ProgressInsightType.muscle => Icons.layers_outlined,
-                  },color:theme.colorScheme.primary),
-                  title: Text(insight.title,style:AppTypography.bodyLarge.copyWith(fontWeight:FontWeight.w600)),
+                  },color:colors.primary),
+                  title: Text(insight.title,style:AppTypography.bodyMedium.copyWith(fontWeight:FontWeight.w600)),
                   children:[
                     Align(alignment:Alignment.centerLeft,child:Text(insight.evidence,style:AppTypography.bodyMedium)),
                     SizedBox(height:AppUiTokens.of(context).itemGap/2),
@@ -152,9 +150,9 @@ class _ProgressInsightsPanelState extends State<ProgressInsightsPanel> {
                       itemBuilder:(_)=>const [PopupMenuItem(value:'dismiss',child:Text('Descartar'))],
                     )),
                   ],
-                ),
-              ),
-            ),
+                )),
+            ],
+          ])),
         if (!_loading && _dismissed.isNotEmpty)
           Align(
             alignment: Alignment.centerRight,

@@ -75,7 +75,7 @@ void main() {
               find.bySemanticsLabel('2 nov 2026 · sin sesión'),
               findsOneWidget,
             );
-            expect(find.text('DÍAS CON SESIÓN'), findsOneWidget);
+            expect(find.text('Días con sesión'), findsOneWidget);
             expect(find.descendant(of:find.byKey(const ValueKey('calendar_active_days')),
               matching:find.text('1')), findsOneWidget);
             expect(find.descendant(of:find.byKey(const ValueKey('calendar_total_sessions')),
@@ -92,6 +92,31 @@ void main() {
       );
     }
   }
+
+  testWidgets('equal activity totals show one numeric tile; zero has empty state',(tester)async{
+    for(final count in [0,1,16]) {
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:AppActivityTotals(days:count,sessions:count))));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('calendar_total_sessions')),findsNothing);
+      if(count==0) {
+        expect(find.byKey(const ValueKey('calendar_no_activity')),findsOneWidget);
+        expect(find.byKey(const ValueKey('calendar_active_days')),findsNothing);
+      } else {
+        expect(find.text('$count'),findsOneWidget);
+        expect(find.text('Una sesión por día activo'),findsOneWidget);
+      }
+      expect(tester.takeException(),isNull);
+    }
+  });
+
+  testWidgets('current month omits unobserved weeks while retaining weekday positions',(tester)async{
+    final snapshot=CalendarHeatmapSnapshot.fromSessions(const [],startDate:DateTime(2026,12,1),endDate:DateTime(2026,12,6));
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ActivityMonthGrid(months:activityMonths(snapshot)))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('activity_week_2026_12_0')),findsOneWidget);
+    expect(find.byKey(const ValueKey('activity_week_2026_12_1')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 
   testWidgets('long rolling calendar uses actual intersecting months, no horizontal scroll',(tester)async{
     final data=CalendarHeatmapSnapshot.fromSessions(const [],

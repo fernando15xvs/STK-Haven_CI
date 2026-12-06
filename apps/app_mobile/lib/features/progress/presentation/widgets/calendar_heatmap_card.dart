@@ -4,7 +4,6 @@ import 'package:core/features/progress/application/calendar_heatmap_calculator.d
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
-import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 export 'package:gym_tracker/core/theme/components/app_activity_month_grid.dart';
 
 class CalendarHeatmapCard extends StatelessWidget {
@@ -70,10 +69,8 @@ class CalendarHeatmapCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'CALENDARIO DE ACTIVIDAD',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: AppColors.of(context).primary,
-                      ),
+                      'Calendario de actividad',
+                      style: AppTypography.headlineSmall,
                     ),
                     Text(
                       '${_formatDate(snapshot.startDate)} – ${_formatDate(snapshot.endDate)} · $periodLabel',
@@ -85,21 +82,8 @@ class CalendarHeatmapCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(child: CompactMetricValue(
-                key: const ValueKey('calendar_active_days'),
-                value: '${snapshot.activeDays}',
-                label: 'DÍAS CON SESIÓN', spokenLabel: 'Días con sesión',
-              )),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: CompactMetricValue(
-                key: const ValueKey('calendar_total_sessions'),
-                value: '${snapshot.totalWorkouts}',
-                label: snapshot.totalWorkouts == 1 ? 'SESIÓN' : 'SESIONES', spokenLabel: 'Sesiones',
-              )),
-            ],
-          ),
+          AppActivityTotals(days:snapshot.activeDays,sessions:snapshot.totalWorkouts,
+            sessionsLabel:snapshot.totalWorkouts==1?'Sesión':'Sesiones'),
           const SizedBox(height: AppSpacing.md),
           if (weeks.length <= 6)
             LayoutBuilder(builder: (context, constraints) {
@@ -159,7 +143,11 @@ class CalendarHeatmapCard extends StatelessWidget {
           ),
           if(onOpenHistory!=null) ...[
             SizedBox(height:AppUiTokens.of(context).itemGap),
-            TextButton(onPressed:onOpenHistory,child:const Text('Ver historial de actividad')),
+            const Divider(),
+            ListTile(contentPadding:EdgeInsets.zero,
+              leading:Icon(Icons.history,color:AppColors.of(context).primary),
+              title:Text('Ver historial de actividad',style:AppTypography.bodyMedium.copyWith(color:AppColors.of(context).primary)),
+              trailing:const Icon(Icons.chevron_right),onTap:onOpenHistory),
           ],
         ],
       ),

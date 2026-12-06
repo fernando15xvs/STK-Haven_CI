@@ -27,7 +27,8 @@ void main(){
     ],child:const MaterialApp(home:ActivityHistoryPage())));
     await tester.pumpAndSettle();
     expect(find.text('Días activos'),findsOneWidget);
-    expect(find.text('Sesiones'),findsOneWidget);
+    expect(find.text('Sesiones'),findsNothing);
+    expect(find.text('Una sesión por día activo'),findsOneWidget);
     expect(find.text('Año más activo'),findsNothing);
     expect(find.text('ene 2026'),findsNothing);
     await tester.tap(find.text('Ver meses sin actividad (10)'));
