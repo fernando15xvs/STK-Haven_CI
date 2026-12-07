@@ -114,7 +114,7 @@ class _MuscleAccumulator {
     final useLatest=old==null||last==null||date.isAfter(last)||
       (date==last&&name.compareTo(old.name)<0);
     values[id]=MuscleExerciseContribution(exerciseId:id,
-      name:useLatest?name:(old?.name??name),muscleSnapshot:useLatest?primary:(old?.muscleSnapshot??primary),
+      name:useLatest?name:old.name,muscleSnapshot:useLatest?primary:old.muscleSnapshot,
       recordedSets:(old?.recordedSets??0)+count);
     if(useLatest)dates[id]=date;
   }
