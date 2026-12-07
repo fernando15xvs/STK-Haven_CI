@@ -15,8 +15,9 @@ import 'package:gym_tracker/features/progress/presentation/widgets/compact_progr
 /// Kept under the historical name for navigation/backup compatibility.
 /// All muscle analytics now live in this single Balance Muscular tab.
 class MuscleHeatmapGrid extends ConsumerStatefulWidget {
-  const MuscleHeatmapGrid({super.key,this.onOpenTraining});
+  const MuscleHeatmapGrid({super.key,this.onOpenTraining,this.onOpenExercise});
   final VoidCallback? onOpenTraining;
+  final ValueChanged<MuscleExerciseContribution>? onOpenExercise;
 
   @override
   ConsumerState<MuscleHeatmapGrid> createState() => _MuscleHeatmapGridState();
@@ -41,14 +42,24 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
     }
     final report = ref.watch(muscleBalanceReportProvider);
 
-    final activeGroups = report.groups.where((g) => g.directSets > 0).toList();
-    final inactiveGroups = report.groups.where((g) => g.directSets == 0).toList();
+    final canonical=report.classifiedGroups;
+    final activeGroups=canonical.where((g)=>g.directSets>0).toList();
+    final inactiveGroups=canonical.where((g)=>g.directSets==0).toList();
+    final indirectOnly=inactiveGroups.where((g)=>g.estimatedSecondarySets>0).toList();
+    final remainingInactive=inactiveGroups.where((g)=>!_showIndirect||g.estimatedSecondarySets==0).toList();
+    final unclassified=report.unclassifiedRecordedGroups.where((g)=>g.directSets>0||_showIndirect).toList();
     final colors = AppColors.of(context);
-    final maxSets = report.groups.fold<int>(
+    final maxSets = canonical.fold<int>(
       0, (highest, group) => group.directSets > highest
           ? group.directSets : highest,
     );
 
+    Widget groupCard(MuscleBalanceItem muscle)=>Padding(
+      key:ValueKey('muscle_row_${muscle.name.toLowerCase()}'),
+      padding:EdgeInsets.only(bottom:AppUiTokens.of(context).itemGap),
+      child:_MuscleCard(key:ValueKey('muscle_${muscle.name.toLowerCase()}'),muscle:muscle,maxSets:maxSets,
+        showIndirect:_showIndirect,recentWeekStart:report.recentWeekStart,previousWeekStart:report.previousWeekStart,
+        onOpenExercise:widget.onOpenExercise));
     return ListView(
       padding: SecondaryScreenInsets.scrollPadding(context,AppUiTokens.of(context).pageInsets()),
       children: [
@@ -67,17 +78,18 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
           active: activeGroups.length,
           inactive: inactiveGroups.length,
         ),
-        if (report.groups.any((group) =>
-            group.canonicalGroupId == null &&
-            (group.directSets > 0 || group.estimatedSecondarySets > 0))) ...[
+        if(report.unclassifiedDirectSets>0)...[
           SizedBox(height:AppUiTokens.of(context).itemGap),
-          PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Icon(Icons.info_outline,color:colors.textSecondary),
-            SizedBox(width:AppUiTokens.of(context).itemGap),
-            const Expanded(child:Text('Hay etiquetas antiguas por clasificar. Se muestran por separado '
-              'sin asignarlas a un músculo específico ni alterar tus registros.')),
-          ])),
+          Text('${report.classifiedDirectSets} ${report.classifiedDirectSets==1?'serie clasificada':'series clasificadas'} · ${report.unclassifiedDirectSets} por clasificar',
+            key:const ValueKey('muscle_classification_totals'),style:AppTypography.bodySmall),
         ],
+        SizedBox(height:AppUiTokens.of(context).itemGap),
+        PremiumCard(padding:EdgeInsets.zero,child:ExpansionTile(
+          key:const ValueKey('muscle_classification_info'),shape:const Border(),collapsedShape:const Border(),
+          title:const Text('Sobre la clasificación muscular'),leading:Icon(Icons.info_outline,color:colors.textSecondary),
+          childrenPadding:AppUiTokens.of(context).compactCardInsets,
+          children:const [Text('Cada serie directa pertenece a una sola categoría. Las etiquetas ambiguas se conservan sin inferir anatomía. Los contadores de grupos incluyen únicamente categorías reconocidas. El trabajo indirecto es una estimación separada.')],
+        )),
         SizedBox(height:AppUiTokens.of(context).itemGap),
         SwitchListTile.adaptive(
           key:const ValueKey('muscle_indirect_toggle'),
@@ -86,55 +98,34 @@ class _MuscleHeatmapGridState extends ConsumerState<MuscleHeatmapGrid> {
           value:_showIndirect,onChanged:(value)=>setState(()=>_showIndirect=value),
           secondary:Tooltip(message:'Estimación: 0,5 por serie secundaria. Los registros antiguos sin clasificación secundaria usan el catálogo actual. No se suma al trabajo directo.',child:Icon(Icons.info_outline,color:colors.textSecondary)),
         ),
-        Text('Barras relativas al grupo más trabajado; no son objetivos.',style:AppTypography.bodySmall),
+        if(activeGroups.isNotEmpty)Text('Barras relativas al grupo con más series directas registradas; no son objetivos.',style:AppTypography.bodySmall),
         SizedBox(height:AppUiTokens.of(context).itemGap),
-        Row(children: [
-          Expanded(child: Text('Grupos trabajados',
-            style: AppTypography.headlineMedium)),
-          Text('${activeGroups.length}',
-            style: AppTypography.monoMedium.copyWith(
-              color: colors.primary)),
-        ]),
-        const SizedBox(height: 9),
-        if (report.groups.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text(
-              'No hay grupos musculares identificados. '
-              'Añade ejercicios para construir tu balance.',
-              textAlign: TextAlign.center)))
-        else ...[
-          for (final muscle in activeGroups)
-            Padding(
-              padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
-              child: _MuscleCard(
-                key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
-                muscle: muscle,
-                maxSets: maxSets,
-                showIndirect: _showIndirect,
-                recentWeekStart:report.recentWeekStart,previousWeekStart:report.previousWeekStart)),
-          if (inactiveGroups.isNotEmpty) ...[
-            OutlinedButton.icon(
-              key: const ValueKey('muscle_inactive_toggle'),
-              onPressed: () => setState(() => _showInactive = !_showInactive),
-              icon: Icon(_showInactive
-                ? Icons.expand_less : Icons.expand_more),
-              label: Text(_showInactive
-                ? 'Ocultar grupos sin trabajo directo (${inactiveGroups.length})'
-                : 'Ver grupos sin trabajo directo (${inactiveGroups.length})'),
-            ),
-            if (_showInactive) ...[
-              const SizedBox(height: 8),
-              for (final muscle in inactiveGroups)
-                Padding(
-                  padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
-                  child: _MuscleCard(
-                    key: ValueKey('muscle_${muscle.name.toLowerCase()}'),
-                    muscle: muscle,
-                    maxSets: maxSets,
-                    showIndirect: _showIndirect,
-                    recentWeekStart:report.recentWeekStart,previousWeekStart:report.previousWeekStart)),
-            ],
+        Text('Grupos trabajados',style:AppTypography.headlineSmall),
+        SizedBox(height:AppUiTokens.of(context).itemGap),
+        if(activeGroups.isEmpty)const Text('Sin series directas clasificadas en este período.'),
+        for(final muscle in activeGroups)groupCard(muscle),
+        if(_showIndirect&&indirectOnly.isNotEmpty)...[
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          Text('Solo trabajo indirecto',style:AppTypography.headlineSmall),
+          Text('Sin series directas registradas',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          for(final muscle in indirectOnly)groupCard(muscle),
+        ],
+        if(unclassified.isNotEmpty)...[
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          Text('Registros por clasificar',style:AppTypography.headlineSmall),
+          const Text('Hay etiquetas antiguas por clasificar. Se conservan sin asignarlas a un músculo específico.'),
+          SizedBox(height:AppUiTokens.of(context).itemGap),
+          for(final muscle in unclassified)groupCard(muscle),
+        ],
+        if(remainingInactive.isNotEmpty)...[
+          OutlinedButton.icon(key:const ValueKey('muscle_inactive_toggle'),
+            onPressed:()=>setState(()=>_showInactive=!_showInactive),
+            icon:Icon(_showInactive?Icons.expand_less:Icons.expand_more),
+            label:Text(_showInactive?'Ocultar grupos sin trabajo directo (${remainingInactive.length})':'Ver grupos sin trabajo directo (${remainingInactive.length})')),
+          if(_showInactive)...[
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+            for(final muscle in remainingInactive)groupCard(muscle),
           ],
         ],
         if (report.sessionsWithComparablePlan > 0) ...[
@@ -198,12 +189,28 @@ class _Metric extends StatelessWidget {
 class _MuscleCard extends StatelessWidget {
   const _MuscleCard({
     super.key, required this.muscle, required this.maxSets,
-    required this.showIndirect,required this.recentWeekStart,required this.previousWeekStart,
+    required this.showIndirect,required this.recentWeekStart,required this.previousWeekStart,this.onOpenExercise,
   });
   final MuscleBalanceItem muscle;
   final int maxSets;
   final bool showIndirect;
   final DateTime recentWeekStart,previousWeekStart;
+  final ValueChanged<MuscleExerciseContribution>? onOpenExercise;
+
+  static int _compareContribution(MuscleExerciseContribution a,MuscleExerciseContribution b){
+    final count=b.recordedSets.compareTo(a.recordedSets);
+    if(count!=0)return count;
+    final name=a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    return name!=0?name:a.exerciseId.compareTo(b.exerciseId);
+  }
+  Widget _contributionRow(BuildContext context,MuscleExerciseContribution item,{bool indirect=false})=>ListTile(
+    key:ValueKey('muscle_contribution_${muscle.name}_${indirect?'indirect':'direct'}_${item.exerciseId}'),
+    contentPadding:EdgeInsets.zero,
+    title:Text(item.name,style:AppTypography.bodyMedium),
+    subtitle:Text(indirect?'${item.estimatedSecondarySets.toStringAsFixed(1).replaceAll('.',',')} series equivalentes estimadas':'${item.recordedSets} ${item.recordedSets==1?'serie':'series'} directas',style:AppTypography.bodySmall),
+    trailing:onOpenExercise==null?null:Icon(Icons.chevron_right,color:AppColors.of(context).primary),
+    onTap:onOpenExercise==null?null:()=>onOpenExercise!(item),
+  );
 
   String _date(DateTime? value) => value == null
       ? 'Sin registros'
@@ -212,11 +219,8 @@ class _MuscleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final contribution = muscle.directExerciseSets.entries.toList()
-      ..sort((a, b) {
-        final count=b.value.compareTo(a.value);
-        return count==0?a.key.toLowerCase().compareTo(b.key.toLowerCase()):count;
-      });
+    final contribution=muscle.directContributions.toList()..sort(_compareContribution);
+    final secondary=muscle.secondaryContributions.toList()..sort(_compareContribution);
     final unclassified = muscle.canonicalGroupId == null;
     return PremiumCard(
       padding: EdgeInsets.zero,
@@ -229,27 +233,22 @@ class _MuscleCard extends StatelessWidget {
             left:AppUiTokens.of(context).cardPadding,right:AppUiTokens.of(context).cardPadding),
         iconColor: colors.primary,
         collapsedIconColor: colors.textSecondary,
-        title: Row(children: [
-          Expanded(child: Text(
-            unclassified ? '${muscle.name} · por clasificar' : muscle.name,
-            maxLines: 2,
-            style: AppTypography.headlineSmall.copyWith(
-              color: colors.textPrimary))),
-          const SizedBox(width: 7),
-          Text('${muscle.directSets}',
-            style: AppTypography.monoLarge.copyWith(
-              color: muscle.directSets == 0
-                ? colors.textSecondary : colors.primary)),
-          const SizedBox(width: 4),
-          Text('series', style: AppTypography.bodySmall.copyWith(
-            color: colors.textSecondary)),
-        ]),
+        title: LayoutBuilder(builder:(context,limits){
+          final name=Text(unclassified?'${muscle.name} · por clasificar':muscle.name,
+            style:AppTypography.headlineSmall.copyWith(color:colors.textPrimary));
+          final count=Text('${muscle.directSets} ${muscle.directSets==1?'serie':'series'}',
+            style:AppTypography.monoMedium.copyWith(color:muscle.directSets==0?colors.textSecondary:colors.primary));
+          if(limits.maxWidth<160||MediaQuery.textScalerOf(context).scale(14)>20){
+            return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[name,count]);
+          }
+          return Row(children:[Expanded(child:name),SizedBox(width:AppUiTokens.of(context).itemGap/2),count]);
+        }),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LinearProgressIndicator(
+              if(!unclassified&&muscle.directSets>0)LinearProgressIndicator(
                 value: maxSets <= 0 ? 0 : muscle.directSets / maxSets,
                 minHeight: 6,
                 backgroundColor: colors.primary.withValues(alpha: 0.11),
@@ -257,7 +256,7 @@ class _MuscleCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               const SizedBox(height: 7),
-              Text('${muscle.trainingDays} días con actividad',
+              Text('${muscle.trainingDays} ${muscle.trainingDays==1?'día':'días'} con trabajo directo',
                 style: AppTypography.bodySmall.copyWith(
                   color: colors.textSecondary)),
               if (showIndirect && muscle.estimatedSecondarySets > 0) ...[
@@ -280,7 +279,7 @@ class _MuscleCard extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           _MuscleDetailRow(
-            label: 'Último trabajo',
+            label: 'Último trabajo directo',
             value: _date(muscle.lastTrainedAt)),
           const SizedBox(height: 9),
           Semantics(
@@ -319,19 +318,12 @@ class _MuscleCard extends StatelessWidget {
                 style: AppTypography.bodySmall.copyWith(
                   color: colors.textSecondary)))
           else
-            for (final item in contribution)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(children: [
-                  Expanded(child: Text(item.key,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: colors.textPrimary))),
-                  const SizedBox(width: 10),
-                  Text('${item.value} series',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: colors.textSecondary)),
-                ]),
-              ),
+            for(final item in contribution)_contributionRow(context,item),
+          if(showIndirect&&secondary.isNotEmpty)...[
+            Divider(color:colors.surfaceBorder),
+            Text('Ejercicios que aportaron trabajo indirecto',style:AppTypography.labelLarge),
+            for(final item in secondary)_contributionRow(context,item,indirect:true),
+          ],
         ],
       ),
     );

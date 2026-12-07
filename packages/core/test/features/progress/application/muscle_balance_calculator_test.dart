@@ -231,6 +231,27 @@ void main() {
     expect(unknown.canonicalGroupId,isNull);
     expect(unknown.directSets,1);
     expect(report.totalDirectSets,1);
+    expect(report.unclassifiedDirectSets,1);
+    expect(report.classifiedDirectSets,0);
+    expect(report.classifiedGroups.every((g)=>g.canonicalGroupId!=null),isTrue);
+    expect(report.unclassifiedRecordedGroups.single.directContributions.single.exerciseId,'deleted');
+  });
+
+  test('stable contributions separate identical names and retain captured secondary evidence',(){
+    final report=calculate(sessions:[WorkoutSession(id:'identity',routineNameSnapshot:'Historical',startedAt:now,finishedAt:now,durationSeconds:0,exercises:const [
+      WorkoutExercise(exerciseId:'a',exerciseNameSnapshot:'Mismo nombre',muscleGroupSnapshot:'Pecho',secondaryMusclesSnapshot:['Tríceps','TRÍCEPS','Pecho'],sets:[work]),
+      WorkoutExercise(exerciseId:'b',exerciseNameSnapshot:'Mismo nombre',muscleGroupSnapshot:'Pecho',secondaryMusclesSnapshot:['Tríceps'],sets:[work,work]),
+      WorkoutExercise(exerciseId:'deleted',exerciseNameSnapshot:'Antiguo',muscleGroupSnapshot:'Glúteos e isquios',sets:[work]),
+    ])]);
+    final chest=muscle(report,'Pecho'),triceps=muscle(report,'Tríceps');
+    expect(chest.directContributions.map((e)=>e.exerciseId).toSet(),{'a','b'});
+    expect(chest.directContributions.fold<int>(0,(sum,e)=>sum+e.recordedSets),3);
+    expect(triceps.estimatedSecondarySets,1.5);
+    expect(triceps.secondaryContributions.map((e)=>e.exerciseId).toSet(),{'a','b'});
+    expect(triceps.secondaryContributions.fold<double>(0,(sum,e)=>sum+e.estimatedSecondarySets),triceps.estimatedSecondarySets);
+    expect(report.totalDirectSets,4);
+    expect(report.classifiedDirectSets,3);
+    expect(report.unclassifiedDirectSets,1);
   });
 
   test('historical primary snapshot survives catalog changes', () {

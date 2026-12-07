@@ -33,6 +33,22 @@ class MuscleBalanceReport {
   int get totalDirectSets =>
       groups.fold(0, (sum, item) => sum + item.directSets);
   bool get hasRecordedWork => totalDirectSets > 0;
+
+  /// Counts of canonical reporting categories never include unresolved labels.
+  List<MuscleBalanceItem> get classifiedGroups => groups.where((g)=>g.canonicalGroupId!=null).toList(growable:false);
+  List<MuscleBalanceItem> get unclassifiedRecordedGroups => groups.where((g)=>g.canonicalGroupId==null&&(g.directSets>0||g.estimatedSecondarySets>0)).toList(growable:false);
+  int get unclassifiedDirectSets => unclassifiedRecordedGroups.fold(0,(sum,g)=>sum+g.directSets);
+  int get classifiedDirectSets => totalDirectSets-unclassifiedDirectSets;
+}
+
+/// Stable exercise identity with historical display name; the count denotes
+/// recorded working sets contributing to this category, not a target.
+class MuscleExerciseContribution {
+  const MuscleExerciseContribution({required this.exerciseId,required this.name,
+    required this.muscleSnapshot,required this.recordedSets});
+  final String exerciseId,name,muscleSnapshot;
+  final int recordedSets;
+  double get estimatedSecondarySets=>recordedSets*MuscleBalanceCalculator.secondarySetFactor;
 }
 
 class MuscleBalanceItem {
@@ -43,6 +59,7 @@ class MuscleBalanceItem {
   final int trainingDays;
   final DateTime? lastTrainedAt;
   final Map<String, int> directExerciseSets;
+  final List<MuscleExerciseContribution> directContributions,secondaryContributions;
   final int previousFullWeekSets;
   final int recentFullWeekSets;
   final int previousFullWeekDays;
@@ -62,6 +79,7 @@ class MuscleBalanceItem {
     required this.trainingDays,
     required this.lastTrainedAt,
     required this.directExerciseSets,
+    this.directContributions=const [],this.secondaryContributions=const [],
     required this.previousFullWeekSets,
     required this.recentFullWeekSets,
     required this.previousFullWeekDays,
@@ -81,15 +99,30 @@ class _MuscleAccumulator {
   final Set<String> lastFullWeekDates = {};
   final Set<String> previousFullWeekDates = {};
   final Map<String, int> contributions = {};
+  final Map<String, MuscleExerciseContribution> directById={},secondaryById={};
+  final Map<String, DateTime> directDates={},secondaryDates={};
   int recentWeekSets = 0;
   int previousWeekSets = 0;
   int? planned;
   int completedAgainstPlan = 0;
   _MuscleAccumulator(this.name, this.canonicalGroupId);
+
+  void addContribution(WorkoutExercise exercise,String name,String primary,int count,DateTime date,{bool secondary=false}){
+    final values=secondary?secondaryById:directById;
+    final dates=secondary?secondaryDates:directDates;
+    final id=exercise.exerciseId,old=values[id],last=dates[id];
+    final useLatest=old==null||last==null||date.isAfter(last)||
+      (date==last&&name.compareTo(old.name)<0);
+    values[id]=MuscleExerciseContribution(exerciseId:id,
+      name:useLatest?name:(old?.name??name),muscleSnapshot:useLatest?primary:(old?.muscleSnapshot??primary),
+      recordedSets:(old?.recordedSets??0)+count);
+    if(useLatest)dates[id]=date;
+  }
 }
 
 class MuscleBalanceCalculator {
   const MuscleBalanceCalculator._();
+  static const double secondarySetFactor=0.5;
 
   static MuscleBalanceReport calculate({
     required Iterable<WorkoutSession> history,
@@ -186,9 +219,9 @@ class MuscleBalanceCalculator {
             label, (count) => count + validSets,
             ifAbsent: () => validSets,
           );
-          // Secondary muscles are identified by the current catalogue, not
-          // by immutable workout history. Estimate 0.5 per completed set and
-          // keep this outside direct counts. Deduplicate each secondary.
+          item.addContribution(exercise,label,primary,validSets,finished);
+          // Prefer the captured snapshot; only legacy null uses the catalogue.
+          // Estimate 0.5 per completed set outside direct counts. Deduplicate.
           final secondaryKeys = <String>{};
           final primaryKey = CanonicalMuscleProjector.resolve(primary)?.key;
           for (final secondary in exercise.secondaryMusclesSnapshot ?? exerciseMap[exercise.exerciseId]
@@ -196,7 +229,9 @@ class MuscleBalanceCalculator {
             final projected = CanonicalMuscleProjector.resolve(secondary);
             if (projected == null || projected.key == primaryKey ||
                 !secondaryKeys.add(projected.key)) continue;
-            ensure(secondary).estimatedSecondarySets += validSets * 0.5;
+            final secondaryItem=ensure(secondary);
+            secondaryItem.estimatedSecondarySets += validSets * secondarySetFactor;
+            secondaryItem.addContribution(exercise,label,primary,validSets,finished,secondary:true);
           }
         }
         if (inRecent) {
@@ -220,6 +255,8 @@ class MuscleBalanceCalculator {
           trainingDays: item.trainingDates.length,
           lastTrainedAt: item.lastTrainedAt,
           directExerciseSets: Map.unmodifiable(item.contributions),
+          directContributions:List.unmodifiable(item.directById.values),
+          secondaryContributions:List.unmodifiable(item.secondaryById.values),
           previousFullWeekSets: item.previousWeekSets,
           recentFullWeekSets: item.recentWeekSets,
           previousFullWeekDays: item.previousFullWeekDates.length,

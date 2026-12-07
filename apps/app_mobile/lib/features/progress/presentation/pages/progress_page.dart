@@ -1,3 +1,4 @@
+import 'package:core/domain/models/exercise.dart';
 import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
@@ -105,7 +106,12 @@ class ProgressPage extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        MuscleHeatmapGrid(onOpenTraining:onOpenTraining),
+                        MuscleHeatmapGrid(onOpenTraining:onOpenTraining,onOpenExercise:(contribution){
+                          final catalog=ref.read(exerciseListProvider);
+                          final exercise=catalog.where((e)=>e.id==contribution.exerciseId).firstOrNull??
+                            Exercise(id:contribution.exerciseId,name:contribution.name,muscleGroup:contribution.muscleSnapshot);
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>FocusedExerciseProgressPage(exercise:exercise)));
+                        }),
                         const BodyMeasurementPage(),
             ],
           ),

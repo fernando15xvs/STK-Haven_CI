@@ -81,6 +81,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    String? openedExercise;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -88,8 +89,8 @@ void main() {
           routineListProvider.overrideWith(_Routines.new),
           workoutHistoryProvider.overrideWith(_History.new),
         ],
-        child: const MaterialApp(
-          home: Scaffold(body: MuscleHeatmapGrid()),
+        child: MaterialApp(
+          home: Scaffold(body: MuscleHeatmapGrid(onOpenExercise:(value)=>openedExercise=value.exerciseId)),
         ),
       ),
     );
@@ -112,44 +113,64 @@ void main() {
       expect(text.style?.fontFeatures,
           contains(const FontFeature.tabularFigures()));
     }
-    expect(find.textContaining('Hay etiquetas antiguas por clasificar'),
-        findsOneWidget);
+    expect(find.text('1 serie clasificada · 1 por clasificar'),findsOneWidget);
+    expect(find.descendant(of:find.byKey(const ValueKey('muscle_summary_direct')),matching:find.text('2')),findsOneWidget);
+    expect(find.descendant(of:find.byKey(const ValueKey('muscle_summary_active')),matching:find.text('1')),findsOneWidget);
+    expect(find.descendant(of:find.byKey(const ValueKey('muscle_summary_inactive')),matching:find.text('2')),findsOneWidget);
+    expect(find.text('Tríceps'),findsNothing);
     expect(find.textContaining('Indirecto estimado:'), findsNothing);
-    // Only a vertical list remains: no duplicate horizontal filter.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -240));
+    final list=find.byType(ListView).first;
+    final scroll=find.descendant(of:list,matching:find.byType(Scrollable)).first;
+    final toggle=find.byKey(const ValueKey('muscle_indirect_toggle'));
+    await tester.scrollUntilVisible(toggle,120,scrollable:scroll);
+    await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('muscle_indirect_toggle')),
-    );
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('muscle_indirect_toggle')));
-    await tester.pumpAndSettle();
-    // The ambiguous historical row sorts before Pecho; verify it before
-    // moving down the lazy list so the test does not scroll past it.
-    await tester.scrollUntilVisible(
-      find.text('Glúteos e isquios · por clasificar'), -120,
-    );
-    expect(find.text('Glúteos e isquios · por clasificar'), findsOneWidget);
-    await tester.ensureVisible(find.text('Glúteos e isquios · por clasificar'));
-    await tester.pumpAndSettle();
-    // ListView lazily creates cards below the fold at 320 logical pixels.
-    await tester.scrollUntilVisible(find.text('Pecho'), 120);
+    await tester.scrollUntilVisible(find.text('Pecho'),120,scrollable:scroll);
     await tester.ensureVisible(find.text('Pecho'));
     await tester.pumpAndSettle();
-    expect(find.text('Pecho'), findsOneWidget);
     await tester.tap(find.text('Pecho'));
     await tester.pumpAndSettle();
-    expect(find.text('Ejercicios que aportaron trabajo directo'), findsWidgets);
-    expect(find.text('Press banca'), findsWidgets);
-    // Zero-activity catalogue groups are collapsed until explicitly opened.
-    expect(find.text('Tríceps'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('muscle_inactive_toggle')), 120);
-    await tester.tap(find.byKey(const ValueKey('muscle_inactive_toggle')));
+    final direct=find.byKey(const ValueKey('muscle_contribution_Pecho_direct_press'));
+    await tester.scrollUntilVisible(direct,120,scrollable:scroll);
+    await tester.ensureVisible(direct);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Tríceps'), 120);
-    expect(find.textContaining('Indirecto estimado: 0,5'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Piernas'), 120);
+    expect(find.text('Ejercicios que aportaron trabajo directo'),findsWidgets);
+    await tester.tap(direct);
+    expect(openedExercise,'press');
+    await tester.scrollUntilVisible(find.text('Solo trabajo indirecto'),120,scrollable:scroll);
+    await tester.scrollUntilVisible(find.text('Tríceps'),120,scrollable:scroll);
+    await tester.ensureVisible(find.text('Tríceps'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Indirecto estimado: 0,5'),findsWidgets);
+    await tester.tap(find.text('Tríceps'));
+    await tester.pumpAndSettle();
+    final indirect=find.byKey(const ValueKey('muscle_contribution_Tríceps_indirect_press'));
+    await tester.scrollUntilVisible(indirect,120,scrollable:scroll);
+    await tester.ensureVisible(indirect);
+    await tester.pumpAndSettle();
+    await tester.tap(indirect);
+    expect(openedExercise,'press');
+    await tester.scrollUntilVisible(find.text('Registros por clasificar'),120,scrollable:scroll);
+    await tester.scrollUntilVisible(find.text('Glúteos e isquios · por clasificar'),120,scrollable:scroll);
+    await tester.ensureVisible(find.text('Glúteos e isquios · por clasificar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Glúteos e isquios · por clasificar'));
+    await tester.pumpAndSettle();
+    final legacy=find.byKey(const ValueKey('muscle_contribution_Glúteos e isquios_direct_retired-exercise'));
+    await tester.scrollUntilVisible(legacy,120,scrollable:scroll);
+    await tester.ensureVisible(legacy);
+    await tester.pumpAndSettle();
+    await tester.tap(legacy);
+    expect(openedExercise,'retired-exercise');
+    final inactive=find.byKey(const ValueKey('muscle_inactive_toggle'));
+    await tester.scrollUntilVisible(inactive,120,scrollable:scroll);
+    await tester.ensureVisible(inactive);
+    await tester.pumpAndSettle();
+    await tester.tap(inactive);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Piernas'),120,scrollable:scroll);
     expect(find.text('Piernas'), findsOneWidget);
     // The shared provider updates the same compact selector and metrics.
     final container = ProviderScope.containerOf(
