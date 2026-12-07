@@ -46,6 +46,7 @@ class ProgressPage extends ConsumerWidget {
           automaticallyImplyLeading: false,
           elevation: 0,
           bottom: TabBar(
+            onTap: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             labelColor: AppColors.of(context).primary,
             unselectedLabelColor: AppColors.of(context).textSecondary,
             labelStyle: AppTypography.labelLarge,
@@ -80,8 +81,8 @@ class ProgressPage extends ConsumerWidget {
           key: summaryAnchorKey,
           builder: (context) => TabBarView(
             children: [
-                        ProgressSummaryTab(onOpenTraining:onOpenTraining),
-                        ProgressExercisesPanel(
+                        _RetainedProgressTab(child: ProgressSummaryTab(onOpenTraining:onOpenTraining)),
+                        _RetainedProgressTab(child: ProgressExercisesPanel(
                           useSharedPeriod: true,
                           onOpenTraining:onOpenTraining,
                           onOpenPerformance: (exercise) =>
@@ -105,19 +106,42 @@ class ProgressPage extends ConsumerWidget {
                                   ExerciseHistoryPage(exercise: exercise),
                             ),
                           ),
-                        ),
-                        MuscleHeatmapGrid(onOpenTraining:onOpenTraining,onOpenExercise:(contribution){
+                        )),
+                        _RetainedProgressTab(child: MuscleHeatmapGrid(onOpenTraining:onOpenTraining,onOpenExercise:(contribution){
                           final catalog=ref.read(exerciseListProvider);
                           final exercise=catalog.where((e)=>e.id==contribution.exerciseId).firstOrNull??
                             Exercise(id:contribution.exerciseId,name:contribution.name,muscleGroup:contribution.muscleSnapshot);
                           Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>FocusedExerciseProgressPage(exercise:exercise)));
-                        }),
-                        const BodyMeasurementPage(),
+                        })),
+                        const _RetainedProgressTab(child: BodyMeasurementPage()),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+/// Retain visited tab state inside this Progress route, not globally or in
+/// storage. Search, expanded cards, map view and scroll position survive tab
+/// changes; reactive providers still supply current records and settings.
+class _RetainedProgressTab extends StatefulWidget {
+  const _RetainedProgressTab({required this.child});
+  final Widget child;
+
+  @override
+  State<_RetainedProgressTab> createState() => _RetainedProgressTabState();
+}
+
+class _RetainedProgressTabState extends State<_RetainedProgressTab>
+    with AutomaticKeepAliveClientMixin<_RetainedProgressTab> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

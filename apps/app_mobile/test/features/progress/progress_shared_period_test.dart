@@ -1,4 +1,11 @@
 import 'package:gym_tracker/core/theme/app_palette.dart';
+import 'package:core/domain/models/body_measurement.dart';
+import 'package:core/features/progress/application/body_measurement_provider.dart';
+import 'package:gym_tracker/core/theme/appearance_theme.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/progress_page.dart';
+import 'package:gym_tracker/features/progress/presentation/widgets/compact_progress_period_selector.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -66,7 +73,83 @@ class _Settings extends SettingsNotifier {
   SettingsState build() => const SettingsState();
 }
 
+class _Measurements extends BodyMeasurementNotifier {
+  @override
+  List<BodyMeasurement> build() => [
+    BodyMeasurement(id: 'partial', date: DateTime.now().subtract(const Duration(days: 2)), heightCm: 178),
+  ];
+}
+
 void main() {
+  setUpAll(() async => initializeDateFormatting('es'));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final mode in ['light', 'dark', 'oled']) {
+    testWidgets('root tabs keep directory search and isolate analytical period / $mode', (tester) async {
+      tester.view.physicalSize = const Size(390, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final brightness = mode == 'light' ? Brightness.light : Brightness.dark;
+      final theme = AppearanceTheme.build(
+        AppearanceSettings(accent: AppAccent.emerald, oledBlack: mode == 'oled'),
+        brightness,
+      );
+      await tester.pumpWidget(ProviderScope(overrides: [
+        exerciseListProvider.overrideWith(_Exercises.new),
+        workoutHistoryProvider.overrideWith(_History.new),
+        settingsProvider.overrideWith(_Settings.new),
+        bodyMeasurementProvider.overrideWith(_Measurements.new),
+        progressMetricsProvider.overrideWith((ref) => calculateDashboardMetrics(
+          ref.watch(workoutHistoryProvider),
+          filter: ref.watch(timeFilterProvider),
+          now: ref.watch(progressObservationClockProvider),
+        )),
+      ], child: MaterialApp(theme: theme, home: const ProgressPage())));
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(tester.element(find.byType(ProgressPage)));
+      final tabs = find.byType(TabBar);
+      Future<void> open(String name) async {
+        final tab = find.descendant(of: tabs, matching: find.text(name));
+        await tester.ensureVisible(tab);
+        await tester.pumpAndSettle();
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(CompactProgressPeriodSelector).hitTestable(), findsOneWidget);
+      scope.read(timeFilterProvider.notifier).setFilter(TimeFilter.week);
+      await tester.pumpAndSettle();
+      await open('Ejercicios');
+      final search = find.descendant(
+        of: find.byKey(const ValueKey('progress_exercises_search')),
+        matching: find.byType(TextField),
+      );
+      expect(search.hitTestable(), findsOneWidget);
+      await tester.enterText(search, 'Remo');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('progress_exercise_older')).hitTestable(), findsOneWidget);
+      expect(find.byType(CompactProgressPeriodSelector).hitTestable(), findsNothing);
+      await open('Músculos');
+      expect(find.byType(CompactProgressPeriodSelector).hitTestable(), findsOneWidget);
+      expect(scope.read(timeFilterProvider), TimeFilter.week);
+      await open('Medidas');
+      expect(find.byType(CompactProgressPeriodSelector).hitTestable(), findsNothing);
+      final viewSwitch = find.byKey(const Key('measurement_view_switch'));
+      await tester.ensureVisible(viewSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: viewSwitch, matching: find.text('Espalda')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('silhouette_back')), findsOneWidget);
+      await open('Ejercicios');
+      expect(tester.widget<TextField>(search).controller!.text, 'Remo');
+      expect(find.byKey(const ValueKey('progress_exercise_older')).hitTestable(), findsOneWidget);
+      await open('Medidas');
+      expect(find.byKey(const Key('silhouette_back')), findsOneWidget);
+      expect(scope.read(timeFilterProvider), TimeFilter.week);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final brightness in [Brightness.light, Brightness.dark]) {
     testWidgets('Ejercicios lists all history regardless of shared period at 320px',
         (tester) async {
