@@ -11,6 +11,39 @@ class ExerciseProgressPoint {
   const ExerciseProgressPoint({required this.date, required this.value});
 }
 
+/// Explicit completed-side evidence only; no legacy fallback.
+class RecordedSidePerformance {
+  const RecordedSidePerformance({required this.weight,required this.reps,
+    required this.maxReps,required this.volume,required this.bestSetVolume,
+    required this.series,required this.averageRir,required this.estimated1RM});
+  final double weight,volume,bestSetVolume;
+  final int reps,maxReps,series;
+  final double? averageRir,estimated1RM;
+}
+class _SideAccumulator {
+  double weight=0,volume=0,bestSetVolume=0,rirTotal=0;
+  int reps=0,maxReps=0,series=0,rirCount=0;
+  double? estimated1RM;
+  void add(WorkoutSet set,WorkoutSide side) {
+    final pair=ExerciseProgressCalculator.recordedSide(set,side);
+    if(pair==null)return;
+    final load=pair.weight,count=pair.reps;
+    if(series==0||load>weight||(load==weight&&count>reps)){
+      weight=load;reps=count;
+    }
+    series++;
+    maxReps=math.max(maxReps,count);
+    volume+=load*count;
+    bestSetVolume=math.max(bestSetVolume,load*count);
+    final rir=side==WorkoutSide.left?set.leftRir:set.rightRir;
+    if(rir!=null&&rir>=0&&rir<=10){rirTotal+=rir;rirCount++;}
+    final estimate=FitnessMath.estimated1RM(load,count);
+    if(estimate!=null&&(estimated1RM==null||estimate>estimated1RM!))estimated1RM=estimate;
+  }
+  RecordedSidePerformance? get result=>series==0?null:RecordedSidePerformance(
+    weight:weight,reps:reps,maxReps:maxReps,volume:volume,bestSetVolume:bestSetVolume,
+    series:series,averageRir:rirCount==0?null:rirTotal/rirCount,estimated1RM:estimated1RM);
+}
 class ExerciseSessionPerformance {
   final String sessionId;
   final DateTime date;
@@ -29,6 +62,9 @@ class ExerciseSessionPerformance {
   final double? rightVolume;
   final bool hasCompleteVolume;
   final bool usesLimitingSide;
+  final RecordedSidePerformance? leftRecorded,rightRecorded;
+  final bool hasSharedWorkingSets;
+  final bool wasUnilateral;
 
   const ExerciseSessionPerformance({
     required this.sessionId,
@@ -48,6 +84,7 @@ class ExerciseSessionPerformance {
     this.rightVolume,
     this.hasCompleteVolume = true,
     this.usesLimitingSide = false,
+    this.leftRecorded,this.rightRecorded,this.hasSharedWorkingSets=false,this.wasUnilateral=false,
   });
 
   bool get hasRecordedPair => bestReps > 0 && bestWeight.isFinite && bestWeight >= 0;
@@ -55,6 +92,8 @@ class ExerciseSessionPerformance {
   int? get recordedReps => hasRecordedPair ? bestReps : null;
   double? get recordedVolume => hasCompleteVolume && volume.isFinite && volume >= 0 ? volume : null;
 
+  bool get hasExplicitSideRecords=>leftRecorded!=null||rightRecorded!=null;
+  RecordedSidePerformance? recordedForSide(WorkoutSide side)=>side==WorkoutSide.left?leftRecorded:rightRecorded;
   bool get hasUnilateralDetail =>
       leftEstimated1RM != null ||
       rightEstimated1RM != null ||
@@ -145,6 +184,32 @@ class ExerciseProgressTrend {
     return best;
   }
 
+  bool get hasUnilateralRecords=>sessions.any((s)=>s.wasUnilateral||s.usesLimitingSide);
+  ExerciseSessionPerformance? bestRecordedSideSession(WorkoutSide side) {
+    ExerciseSessionPerformance? best;
+    for(final session in sessions){
+      final current=session.recordedForSide(side),previous=best?.recordedForSide(side);
+      if(current==null)continue;
+      if(previous==null||current.weight>previous.weight||
+          (current.weight==previous.weight&&current.reps>previous.reps))best=session;
+    }
+    return best;
+  }
+  ({int? reps,double? setVolume,double? estimate,int sessions}) recordedSideMaxima(WorkoutSide side){
+    int? reps;
+    double? volume,estimate;
+    var count=0;
+    for(final session in sessions){
+      final value=session.recordedForSide(side);
+      if(value==null)continue;
+      count++;
+      reps=reps==null?value.maxReps:math.max(reps,value.maxReps);
+      volume=volume==null?value.bestSetVolume:math.max(volume,value.bestSetVolume);
+      final e=value.estimated1RM;
+      if(e!=null)estimate=estimate==null?e:math.max(estimate,e);
+    }
+    return (reps:reps,setVolume:volume,estimate:estimate,sessions:count);
+  }
   int get maxRecordedReps => sessions.fold<int>(0,
     (best,session)=>math.max(best,math.max(session.maxReps,session.bestReps)));
 
@@ -272,14 +337,11 @@ class ExerciseProgressCalculator {
       var sessionCompletedSets = 0;
       var rirTotal = 0.0;
       var rirCount = 0;
-      double? leftBest1Rm;
-      double? rightBest1Rm;
-      var leftRawVolume = 0.0;
-      var rightRawVolume = 0.0;
-      var hasLeftDetail = false;
-      var hasRightDetail = false;
       var hasCompleteVolume = true;
       var usesLimitingSide = false;
+      var hasSharedWorkingSets=false;
+      var wasUnilateral=false;
+      final leftRecords=_SideAccumulator(),rightRecords=_SideAccumulator();
 
       for (final exercise in session.exercises.where(
         (item) => item.exerciseId == exerciseId,
@@ -289,6 +351,12 @@ class ExerciseProgressCalculator {
 
           sessionCompletedSets++;
           completedWorkSets++;
+          wasUnilateral=wasUnilateral||exercise.unilateral||set.hasDetailedSideData;
+          hasSharedWorkingSets=hasSharedWorkingSets||!set.hasDetailedSideData;
+          if(set.hasDetailedSideData){
+            leftRecords.add(set,WorkoutSide.left);
+            rightRecords.add(set,WorkoutSide.right);
+          }
           final pair = representativePair(set);
           // Preserve the legacy per-side average convention, but do not
           // fill missing explicit side evidence with shared legacy fields.
@@ -329,36 +397,12 @@ class ExerciseProgressCalculator {
             max1RmInSession = estimated;
           }
 
-          if (set.hasDetailedSideData) {
-            final left=recordedSide(set,WorkoutSide.left);
-            final right=recordedSide(set,WorkoutSide.right);
-            if (left!=null) {
-              hasLeftDetail = true;
-              final weight = left.weight;
-              final reps = left.reps;
-              leftRawVolume += weight * reps;
-              final estimate = FitnessMath.estimated1RM(weight, reps);
-              if (estimate != null &&
-                  (leftBest1Rm == null || estimate > leftBest1Rm)) {
-                leftBest1Rm = estimate;
-              }
-            }
-            if (right!=null) {
-              hasRightDetail = true;
-              final weight = right.weight;
-              final reps = right.reps;
-              rightRawVolume += weight * reps;
-              final estimate = FitnessMath.estimated1RM(weight, reps);
-              if (estimate != null &&
-                  (rightBest1Rm == null || estimate > rightBest1Rm)) {
-                rightBest1Rm = estimate;
-              }
-            }
-          }
+
         }
       }
 
       if (sessionCompletedSets == 0) continue;
+      final left=leftRecords.result,right=rightRecords.result;
       performances.add(
         ExerciseSessionPerformance(
           sessionId: session.id,
@@ -372,12 +416,14 @@ class ExerciseProgressCalculator {
           estimated1RM: max1RmInSession,
           volume: sessionVolume,
           completedWorkingSets: sessionCompletedSets,
-          leftEstimated1RM: hasLeftDetail ? leftBest1Rm : null,
-          rightEstimated1RM: hasRightDetail ? rightBest1Rm : null,
-          leftVolume: hasLeftDetail ? leftRawVolume : null,
-          rightVolume: hasRightDetail ? rightRawVolume : null,
+          leftEstimated1RM:left?.estimated1RM,
+          rightEstimated1RM:right?.estimated1RM,
+          leftVolume:left?.volume,
+          rightVolume:right?.volume,
           hasCompleteVolume: hasCompleteVolume,
           usesLimitingSide: usesLimitingSide,
+          leftRecorded:left,rightRecorded:right,
+          hasSharedWorkingSets:hasSharedWorkingSets,wasUnilateral:wasUnilateral,
         ),
       );
     }

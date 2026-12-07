@@ -26,6 +26,30 @@ void main() {
     );
   }
 
+  test('explicit unilateral pairs and missing RIR remain independent',(){
+    final trend=ExerciseProgressCalculator.calculateTrend([
+      session(id:'mixed',startedAt:DateTime(2026,11,1),sets:const [
+        WorkoutSet(weight:90,reps:12,completed:true,leftCompleted:true,rightCompleted:true,leftWeight:12,leftReps:8,leftRir:0,rightWeight:15,rightReps:6),
+        WorkoutSet(weight:90,reps:12,completed:true,leftCompleted:true,rightCompleted:true,leftWeight:10,leftReps:15,rightWeight:12,rightReps:10),
+        WorkoutSet(weight:99,reps:20,completed:true),
+        WorkoutSet(weight:99,reps:20,completed:false,leftCompleted:true,leftWeight:50,leftReps:8),
+      ]),
+    ],'bench');
+    final value=trend.latestSession!;
+    expect(value.leftRecorded?.weight,12);
+    expect(value.leftRecorded?.reps,8);
+    expect(value.leftRecorded?.maxReps,15);
+    expect(value.leftRecorded?.averageRir,0);
+    expect(value.leftRecorded?.volume,246);
+    expect(value.rightRecorded?.weight,15);
+    expect(value.rightRecorded?.reps,6);
+    expect(value.rightRecorded?.averageRir,isNull);
+    expect(value.rightRecorded?.volume,210);
+    expect(value.hasSharedWorkingSets,isTrue);
+    expect(value.leftRecorded?.series,2);
+    expect(trend.bestRecordedSideSession(WorkoutSide.left)?.sessionId,'mixed');
+  });
+
   group('ExerciseProgressCalculator dashboard metrics', () {
     test('counts only completed working sets', () {
       final history = [

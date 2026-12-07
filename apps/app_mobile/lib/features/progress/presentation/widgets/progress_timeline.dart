@@ -112,7 +112,7 @@ class ProgressTimelinePainter extends CustomPainter {
 class SideProgressTimelinePainter extends ProgressTimelinePainter {
   SideProgressTimelinePainter({required super.geometry,required super.lineColor,
     required super.gridColor,required super.surface,required super.axisStyle,
-    required super.scaler,required this.left,required this.right,required this.otherColor});
+    required super.scaler,super.selectedPointIndex,required this.left,required this.right,required this.otherColor});
   final List<int?> left,right;
   final Color otherColor;
 
@@ -137,9 +137,17 @@ class SideProgressTimelinePainter extends ProgressTimelinePainter {
             }
           }
         }
-        canvas.drawCircle(point,3,paint);
+        if(dashed){
+          canvas.drawRect(Rect.fromCenter(center:point,width:4,height:4),paint);
+        }else{
+          canvas.drawCircle(point,5,Paint()..color=color..style=PaintingStyle.stroke..strokeWidth=2);
+        }
         previous=point;
       }
+    }
+    if(selectedPointIndex>=0&&selectedPointIndex<geometry.points.length){
+      final p=geometry.at(selectedPointIndex,size);
+      canvas.drawLine(Offset(p.dx,ProgressTimelineGeometry.verticalInset),Offset(p.dx,size.height-ProgressTimelineGeometry.verticalInset),Paint()..color=gridColor..strokeWidth=1.5);
     }
     draw(left,lineColor,false);
     draw(right,otherColor,true);

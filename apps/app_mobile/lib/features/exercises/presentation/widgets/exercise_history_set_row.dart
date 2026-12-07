@@ -12,14 +12,22 @@ class ExerciseHistorySetRow extends StatelessWidget {
   /// Only supply when the set has an explicitly recorded skip/failure action.
   /// A historical false `completed` value does NOT provide that evidence.
   final WorkoutSetOutcomeEvidence? recordedOutcome;
+  final bool unilateral;
 
   const ExerciseHistorySetRow({
     super.key,
     required this.set,
     required this.weightUnit,
     this.recordedOutcome,
+    this.unilateral=false,
   });
 
+  String _sideText(WorkoutSide side){
+    final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
+    final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
+    final rir=side==WorkoutSide.left?set.leftRir:set.rightRir;
+    return '${weight==null?'Sin carga registrada':FitnessFormatter.formatWeight(weight,weightUnit)} × ${reps==null?'Sin reps':reps} · RIR ${rir??'Sin registrar'}';
+  }
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
@@ -27,6 +35,16 @@ class ExerciseHistorySetRow extends StatelessWidget {
       set,
       recordedOutcome: recordedOutcome,
     );
+    if(set.hasDetailedSideData){
+      return Padding(padding:const EdgeInsets.only(bottom:AppSpacing.sm),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        for(final side in WorkoutSide.values)...[
+          Text('${side.label} · ${set.completedForSide(side)?'Completada':'Pendiente'}',style:AppTypography.labelMedium),
+          Text(_sideText(side),style:AppTypography.bodyMedium.copyWith(color:palette.textSecondary)),
+        ],
+        if(status==WorkoutSetRecordStatus.skipped||status==WorkoutSetRecordStatus.failed)Text(status.label,style:AppTypography.labelMedium.copyWith(color:status==WorkoutSetRecordStatus.failed?palette.error:palette.warning)),
+        const Divider(),
+      ]));
+    }
     final value =
         '${FitnessFormatter.formatWeight(set.weight, weightUnit)} × ${set.reps}';
 
@@ -36,7 +54,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              value,
+              unilateral?'Compartido · $value':value,
               key: const ValueKey('history_set_value'),
               style: AppTypography.monoMedium.copyWith(
                 color: set.completed

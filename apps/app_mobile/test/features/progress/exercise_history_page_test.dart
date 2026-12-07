@@ -110,6 +110,16 @@ void main() {
       expect(find.text('Rutina 0'), findsOneWidget);
       expect(find.text('Pendiente'), findsOneWidget);
       expect(find.text('No relacionado'), findsNothing);
+      expect(find.text('noviembre 2026'),findsOneWidget);
+      final search=find.byKey(const ValueKey('exercise_history_search'));
+      await tester.enterText(search,'Rutina 0');
+      await tester.pumpAndSettle();
+      expect(find.text('1 sesión registrada'),findsOneWidget);
+      expect(find.text('Rutina 1'),findsNothing);
+      await tester.tap(find.byTooltip('Borrar búsqueda'));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('6 sesiones registradas'),findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise_history_session-0')),
         findsOneWidget,
@@ -117,6 +127,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('exercise_history_session-5')),
         250,
+        scrollable:find.descendant(of:find.byKey(const ValueKey('exercise_history_list')),matching:find.byType(Scrollable)).first,
       );
       expect(
         find.byKey(const ValueKey('exercise_history_session-5')),

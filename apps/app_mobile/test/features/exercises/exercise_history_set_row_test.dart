@@ -7,6 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/exercises/presentation/widgets/exercise_history_set_row.dart';
 
 void main() {
+  testWidgets('explicit side values and pending side do not inherit shared data',(tester)async{
+    await tester.pumpWidget(const MaterialApp(home:Scaffold(body:ExerciseHistorySetRow(
+      set:WorkoutSet(weight:99,reps:99,completed:false,leftCompleted:true,leftWeight:12,leftReps:8,leftRir:0),weightUnit:WeightUnit.kg,unilateral:true))));
+    expect(find.text('Izquierda · Completada'),findsOneWidget);
+    expect(find.text('Derecha · Pendiente'),findsOneWidget);
+    expect(find.textContaining('12 kg × 8 · RIR 0'),findsOneWidget);
+    expect(find.textContaining('Sin carga registrada × Sin reps'),findsOneWidget);
+    expect(find.textContaining('99'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
   for (final brightness in [Brightness.dark, Brightness.light]) {
     testWidgets('unfinished is Pendiente, never Fallida, in ${brightness.name}',
         (tester) async {

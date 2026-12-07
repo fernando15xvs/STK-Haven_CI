@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 
 String recordedExercisePair(ExerciseSessionPerformance session,WeightUnit unit){
   final weight=session.recordedWeight,reps=session.recordedReps;
@@ -13,6 +14,21 @@ String recordedExercisePair(ExerciseSessionPerformance session,WeightUnit unit){
   return '${FitnessFormatter.formatWeight(weight,unit).replaceAll('.',',')} × $reps reps';
 }
 
+String recordedSidePair(RecordedSidePerformance? side,WeightUnit unit){
+  if(side==null)return 'Sin datos';
+  if(side.weight==0)return 'Sin carga externa · ${side.reps} reps';
+  return '${FitnessFormatter.formatWeight(side.weight,unit).replaceAll('.',',')} × ${side.reps} reps';
+}
+class ExerciseSidePairs extends StatelessWidget {
+  const ExerciseSidePairs({super.key,required this.session,required this.unit});
+  final ExerciseSessionPerformance session;
+  final WeightUnit unit;
+  @override
+  Widget build(BuildContext context)=>AppMetricGroup(minTileWidth:116,children:[
+    for(final (label,data) in [('Izquierda',session.leftRecorded),('Derecha',session.rightRecorded)])
+      CompactMetricValue(label:label,spokenLabel:label,value:recordedSidePair(data,unit)),
+  ]);
+}
 class ExerciseRecordSummary extends StatelessWidget {
   const ExerciseRecordSummary({super.key,required this.name,required this.muscle,
     required this.session,required this.unit,required this.onTap});
@@ -34,10 +50,11 @@ class ExerciseRecordSummary extends StatelessWidget {
           Icon(Icons.chevron_right_rounded,color:colors.textSecondary),
         ]),
         SizedBox(height:ui.itemGap),
-        Text(session.usesLimitingSide?'Última sesión · Referencia por lado':'Última sesión · Carga máxima',
+        Text(session.usesLimitingSide?'Última sesión · Por lado':session.wasUnilateral?'Última sesión · Registro compartido':'Última sesión · Carga máxima',
           style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
         SizedBox(height:ui.itemGap/2),
-        Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:colors.primary)),
+        if(session.usesLimitingSide)ExerciseSidePairs(session:session,unit:unit)
+        else Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:colors.primary)),
       ]));
   }
 }

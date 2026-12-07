@@ -622,6 +622,7 @@ void main() {
     expect(find.byKey(const ValueKey('progress_order_sessions')),findsOneWidget);
     expect(find.byKey(const ValueKey('progress_order_improvement')),findsNothing);
     expect(find.byKey(const ValueKey('progress_order_decline')),findsNothing);
+    expect(find.byKey(const ValueKey('progress_record_kind_detailed')),findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('progress_order_alphabetical')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Cerrar'));
@@ -811,15 +812,21 @@ void main() {
       child:ProgressExercisesPanel(initialExerciseId:'curl'),
     )))));
     await tester.pumpAndSettle();
-    final sides=find.text('Rendimiento por lado');
-    await tester.scrollUntilVisible(sides,240,scrollable:find.byType(Scrollable).first);
+    final sides=find.byKey(const ValueKey('progress_side_mode'));
     await tester.ensureVisible(sides);
     await tester.pumpAndSettle();
-    expect(find.text('Izquierda'),findsOneWidget);
-    expect(find.text('Derecha'),findsOneWidget);
-    expect(find.text('Evolución de e1RM por lado'),findsOneWidget);
     expect(find.byKey(const ValueKey('progress_side_chart_plot')),findsOneWidget);
-    expect(find.text('— Sin dato registrado por lado'),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),findsNothing);
+    expect(tester.widget<DropdownButton<String>>(sides).value,'both');
+    tester.widget<DropdownButton<String>>(sides).onChanged!('left');
+    await tester.pumpAndSettle();
+    expect(find.text('○ Izquierda'),findsOneWidget);
+    expect(find.text('■ Derecha'),findsNothing);
+    await _selectRecordedSession(tester,'side-0');
+    final session=find.byKey(const ValueKey('progress_selected_session_card'));
+    expect(find.descendant(of:session,matching:find.text('20 kg × 8 reps')),findsOneWidget);
+    expect(find.descendant(of:session,matching:find.text('22 kg × 6 reps')),findsOneWidget);
+    expect(find.descendant(of:session,matching:find.text('Sin registrar')),findsNWidgets(2));
     expect(tester.takeException(),isNull);
   });
 }
