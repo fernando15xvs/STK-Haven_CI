@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
@@ -37,12 +38,8 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
 
   static Future<void> _showAddMeasurementModal(BuildContext context,
       [BodyMeasurement? existing]) {
-    return BottomActionSheet.open<void>(context: context, builder: (sheetContext) {
-        return BottomActionSheet.adapt(sheetContext,child:FractionallySizedBox(
-          heightFactor:.90,
-          child:_AddMeasurementModal(existingMeasurement:existing),
-        ));
-      },
+    return BottomActionSheet.open<void>(context: context,
+      builder: (_) => _AddMeasurementModal(existingMeasurement: existing),
     );
   }
 
@@ -374,37 +371,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
   Widget build(BuildContext context) {
     final unit = _unit;
     final keyboard=MobileKeyboard.isVisible(context);
-    return PopScope(
-      canPop: !_saving&&(_allowPop||!_dirty),
-      onPopInvokedWithResult:(didPop,_) {if(!didPop)_requestClose();},
-      child: SafeArea(
-        top: false,
-        child: Form(
-          key: _formKey,
-          child: LayoutBuilder(builder:(context,constraints){
-            final short=constraints.maxHeight<320 || (MediaQuery.textScalerOf(context).scale(16)>25&&constraints.maxHeight<480);
-            final header=<Widget>[
-            // A persistent close action: long forms must never trap users.
-            Padding(
-              padding: AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.xs),
-              child: Row(children: [
-                Expanded(child: Text(
-                  widget.existingMeasurement == null
-                    ? 'Nueva medida' : 'Editar medida',
-                  style: AppTypography.headlineMedium.copyWith(
-                    color: AppColors.of(context).textPrimary),
-                )),
-                IconButton(
-                  key: const Key('measurement_modal_close'),
-                  tooltip: 'Cerrar sin guardar',
-                  icon: const Icon(Icons.close),
-                  onPressed: _saving ? null : _requestClose,
-                ),
-              ]),
-            ),
-            Divider(height: 1,color:AppColors.of(context).surfaceBorder),
-            ];
-            final content=Column(
+    final content=Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text('Registra únicamente las medidas que tomaste.',
@@ -437,7 +404,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                       style:AppTypography.labelLarge.copyWith(
                         color:AppColors.of(context).primary)),
                     const SizedBox(height: AppSpacing.md),
-                    const Text('Frente · contornos completos'),
+                    const AppSectionHeader(title: 'Frente', subtitle: 'Contornos completos'),
                     const SizedBox(height:12),
                     _buildField(context,'Cuello',_neckCtrl,'cm'),
                     _buildField(context,'Hombros',_shouldersCtrl,'cm'),
@@ -446,8 +413,7 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
                     _pair(context,_buildField(context,'Antebrazo izq.',_leftForearmCtrl,'cm'),_buildField(context,'Antebrazo der.',_rightForearmCtrl,'cm')),
                     _pair(context,_buildField(context,'Muslo izq.',_leftLegCtrl,'cm'),_buildField(context,'Muslo der.',_rightLegCtrl,'cm')),
                     Divider(height:32,color:AppColors.of(context).surfaceBorder),
-                    Text('Espalda · contornos',style:AppTypography.labelLarge.copyWith(
-                      color:AppColors.of(context).primary)),
+                    const AppSectionHeader(title: 'Espalda', subtitle: 'Contornos completos'),
                     const SizedBox(height:12),
                     _buildField(context,'Cintura',_waistCtrl,'cm'),
                     _buildField(context,'Cadera',_hipsCtrl,'cm'),
@@ -462,28 +428,26 @@ class _AddMeasurementModalState extends ConsumerState<_AddMeasurementModal> {
 
                   ],
                 );
-            final accessory=KeyboardFieldNavigation(fields:_fields,keyboardVisible:keyboard);
-            final actions=<Widget>[
-            Divider(height:1,color:AppColors.of(context).surfaceBorder),
-            Padding(
-              padding: AppUiTokens.of(context).pageInsets(top:AppSpacing.sm,bottom:AppSpacing.sm),
-              child: SizedBox(width:double.infinity,child:FilledButton(
-                key: const Key('measurement_modal_save'),
-                onPressed:_saving?null:_save,
-                child:Text(_saving?'Guardando…':'Guardar'),
-              )),
-            ),
-            ];
-            final padded=Padding(padding:AppUiTokens.of(context).pageInsets(top:14),child:content);
-            if(short)return Column(children:[Expanded(child:SingleChildScrollView(
-              key:const Key('measurement_modal_scroll'),
-              keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-              child:Column(children:[...header,padded,...actions]))),accessory]);
-            return Column(children:[...header,Expanded(child:SingleChildScrollView(
-              key:const Key('measurement_modal_scroll'),
-              keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-              child:padded)),accessory,...actions]);
-          }),
+    return PopScope(
+      canPop: !_saving&&(_allowPop||!_dirty),
+      onPopInvokedWithResult:(didPop,_) {if(!didPop)_requestClose();},
+      child: Form(
+        key: _formKey,
+        child: AppSheetFrame(
+          title: widget.existingMeasurement == null ? 'Nueva medida' : 'Editar medida',
+          closeKey: const Key('measurement_modal_close'),
+          closeTooltip: 'Cerrar sin guardar',
+          onClose: _saving ? null : _requestClose,
+          scrollKey: const Key('measurement_modal_scroll'),
+          maxHeightFraction: .90,
+          padding: AppUiTokens.of(context).pageInsets(top: 0),
+          content: content,
+          keyboardAccessory: KeyboardFieldNavigation(fields: _fields, keyboardVisible: keyboard),
+          footer: FilledButton(
+            key: const Key('measurement_modal_save'),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Guardando…' : 'Guardar'),
+          ),
         ),
       ),
     );
@@ -535,7 +499,6 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
     final unit=ref.watch(settingsProvider).weightUnit;
     final years=all.map((r)=>r.date.toLocal().year).toSet().toList()..sort((a,b)=>b.compareTo(a));
     final year=years.contains(_year)?_year:null;
-    _year=year;
     final records=all.where((r)=>(year==null||r.date.toLocal().year==year)&&(_metric==null||_metric!.value(r)!=null)).toList();
     final ui=AppUiTokens.of(context);
     String value(MeasurementMetric metric,double v)=>metric==MeasurementMetric.weight
@@ -558,6 +521,11 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
              ?Row(children:[Expanded(child:fields[0]),SizedBox(width:ui.itemGap),Expanded(child:fields[1])])
              :Column(children:[fields[0],SizedBox(height:ui.itemGap),fields[1]]);
          })),
+         if(records.isNotEmpty && (year!=null || _metric!=null))
+           Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:TextButton(
+             onPressed:()=>setState((){_year=null;_metric=null;}),
+             child:const Text('Restablecer filtros'),
+           )),
          Expanded(child:records.isEmpty?ListView(padding:ui.pageInsets(),children:[
           AppEmptyState(icon:Icons.history_outlined,title:all.isEmpty?'Todavía no hay medidas':'Sin coincidencias',
             description:all.isEmpty?'Registra una medida para consultar su evolución.':'No hay registros con estos filtros.',
@@ -573,7 +541,7 @@ class _MeasurementHistoryPageState extends ConsumerState<MeasurementHistoryPage>
             return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               if(prior==null||d.year!=prior.year||d.month!=prior.month)
                 Padding(padding:EdgeInsets.symmetric(vertical:ui.itemGap),
-                  child:Text(AppDateText.monthYear(d),style:AppTypography.headlineSmall)),
+                  child:AppSectionHeader(title:AppDateText.monthYear(d))),
               PremiumCard(padding:EdgeInsets.zero,child:ListTile(key:ValueKey('measurement_record_${row.id}'),
                 contentPadding:ui.compactCardInsets,
                 title:Text(AppDateText.medium(d)),

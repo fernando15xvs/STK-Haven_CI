@@ -535,7 +535,8 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
     final now=DateTime.now();
     final monthEnd=_months==null?null:DateTime(now.year,now.month-_months!+1,0).day;
     final from=_months==null?null:DateTime(now.year,now.month-_months!,math.min(now.day,monthEnd!));
-    final value=SilhouetteMeasurementData.latest(measurements,metric);
+    final value=SilhouetteMeasurementData.fromHistory(
+      BodyMeasurementHistory(measurements,asOf:now),metric);
     final progress=MeasurementProgress(measurements,metric,asOf:now,from:from);
     final ui=AppUiTokens.of(context);
     double display(double v)=>metric==MeasurementMetric.weight?WeightConverter.displayWeight(v,weightUnit):v;
@@ -549,19 +550,19 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
         if(SilhouetteMeasurementData.metrics.contains(metric)||metric==MeasurementMetric.calves)
           _MeasurementDetailArtwork(metric:metric),
         SizedBox(height:ui.itemGap),
-        Text('Medida actual',style:AppTypography.labelMedium),
+        const AppSectionHeader(title:'Último registro'),
         Text(format(value?.value),key:const Key('measurement_detail_value'),style:AppTypography.headlineLarge),
         if(value!=null) ...[
           Text('Registrado el ${DateFormat('dd/MM/yyyy').format(value.date.toLocal())}',style:AppTypography.bodySmall),
           SizedBox(height:ui.itemGap),
-          Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Expanded(child:CompactMetricValue(label:'Medida anterior',spokenLabel:'Medida anterior',value:format(value.previous))),
-            SizedBox(width:ui.itemGap),
-            Expanded(child:CompactMetricValue(key:const Key('measurement_detail_delta'),label:'Cambio vs. anterior',spokenLabel:'Cambio vs. anterior',value:delta(value.delta))),
+          AppMetricGroup(minTileWidth:126,children:[
+            CompactMetricValue(label:'Medida anterior',spokenLabel:'Medida anterior',value:format(value.previous)),
+            CompactMetricValue(key:const Key('measurement_detail_delta'),label:'Cambio vs. anterior',spokenLabel:'Cambio vs. anterior',value:delta(value.delta)),
           ]),
         ]else const Text('Sin registros todavía.'),
         SizedBox(height:ui.sectionGap),
-        Text('Evolución',style:AppTypography.headlineSmall),
+        const AppSectionHeader(title:'Evolución',subtitle:'Registros del período seleccionado.'),
+        SizedBox(height:ui.itemGap),
         AppFilterField<int?>(controlKey:const Key('measurement_detail_period'),compact:true,label:'Período',value:_months,options:const [
           DropdownMenuItem<int?>(value:null,child:Text('Todo')),
           DropdownMenuItem<int?>(value:1,child:Text('1 mes')),
@@ -569,9 +570,11 @@ class _MeasurementMuscleDetailPageState extends State<MeasurementMuscleDetailPag
           DropdownMenuItem<int?>(value:12,child:Text('1 año')),
         ],onChanged:(v)=>setState(()=>_months=v)),
         if(progress.canCompare)_MeasurementHistoryChart(key:ValueKey(_months),points:chartPoints,unit:unit)
-        else const Text('Registra esta medida en dos fechas distintas para ver su evolución.'),
+        else if(progress.points.isEmpty) const Text('Sin registros en este período.')
+        else const Text('No hay dos fechas distintas para comparar en este período.'),
         SizedBox(height:ui.sectionGap),
-        Text('Registros recientes',style:AppTypography.labelLarge),
+        const AppSectionHeader(title:'Registros recientes'),
+        if(records.isEmpty) const Text('No hay registros que mostrar.'),
         for(final record in records.take(12))
           ListTile(dense:true,contentPadding:EdgeInsets.zero,
             title:Text('${record.value.toStringAsFixed(1).replaceAll('.',',')} $unit'),

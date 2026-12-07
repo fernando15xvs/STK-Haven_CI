@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
+import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:intl/intl.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
@@ -90,12 +91,7 @@ class BodyMeasurementSummary extends StatelessWidget {
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(child: Text('Datos corporales',
-                style: AppTypography.headlineSmall.copyWith(
-                  color: colors.textPrimary, fontWeight: FontWeight.w700))),
-              Icon(Icons.insights_outlined, size: 20, color: colors.primary),
-            ]),
+            const AppSectionHeader(title:'Datos corporales'),
             const SizedBox(height: AppSpacing.sm),
             Builder(builder: (context) {
               final tiles = <Widget>[

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/body_measurement_page.dart';
+import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +94,7 @@ void main() {
       expect(find.byKey(const Key('measurement_modal_save')),findsOneWidget);
       expect(find.text('Guardar'),findsOneWidget);
       expect(find.byKey(const Key('measurement_modal_scroll')),findsOneWidget);
+      expect(find.byType(AppSheetFrame),findsOneWidget);
       // Close must work without scrolling to the bottom of an 11-field form.
       await tester.tap(find.byKey(const Key('measurement_modal_close')));
       await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'package:core/features/progress/domain/measurement_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/body_measurement_silhouette.dart';
+import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 
 // A ListView builds its children and their LayoutBuilders lazily. A chart
 // outside the viewport is not missing from the page; exercise real scrolling
@@ -47,6 +48,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Medida anterior'), findsOneWidget);
+    expect(find.byType(AppMetricGroup), findsOneWidget);
     expect(find.text('110,0 cm'), findsWidgets);
     expect(find.text('+8,0 cm'), findsWidgets);
     final period = find.byKey(const Key('measurement_detail_period'));
@@ -62,6 +64,18 @@ void main() {
     expect(find.text('118,0 cm'),findsWidgets);
     expect(find.text('110,0 cm'),findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('missing metric has no invented value or chart', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: MeasurementMuscleDetailPage(
+      metric: MeasurementMetric.chest,
+      measurements: [BodyMeasurement(id:'partial',date:DateTime(2026,11,14),heightCm:178)],
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin registro'),findsOneWidget);
+    await reveal(tester,find.text('Sin registros en este período.'));
+    expect(find.byKey(const Key('measurement_detail_chart')),findsNothing);
+    expect(tester.takeException(),isNull);
   });
 
   testWidgets('unchanged waist is neutral and chronological chart still visible',

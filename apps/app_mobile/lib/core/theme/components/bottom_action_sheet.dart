@@ -89,7 +89,7 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
 class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({super.key, required this.title, required this.content,
     required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar',
-    this.headerAction, this.maxHeightFraction, this.closeKey});
+    this.headerAction, this.maxHeightFraction, this.closeKey, this.keyboardAccessory});
   final String title;
   final Widget content;
   final VoidCallback? onClose;
@@ -100,6 +100,7 @@ class AppSheetFrame extends StatelessWidget {
   final Widget? headerAction;
   final double? maxHeightFraction;
   final Key? closeKey;
+  final Widget? keyboardAccessory;
 
   @override
   Widget build(BuildContext context) {
@@ -123,11 +124,16 @@ class AppSheetFrame extends StatelessWidget {
         if (limits.maxHeight < (enlarged ? 440 : 300)) {
           // Landscape, a tall keyboard, or accessibility text: avoid a fixed
           // header/footer consuming the entire usable viewport.
-          return SingleChildScrollView(key: scrollKey,
+          final scroll = SingleChildScrollView(key: scrollKey,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               header, body, if (bottom != null) bottom,
             ]));
+          if (keyboardAccessory == null) return scroll;
+          return Column(children: [
+            Expanded(child: scroll),
+            keyboardAccessory!,
+          ]);
         }
         final fraction=maxHeightFraction;
         final cap=fraction!=null&&limits.maxHeight>=500
@@ -138,6 +144,7 @@ class AppSheetFrame extends StatelessWidget {
             Flexible(child: SingleChildScrollView(key: scrollKey,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: body)),
+            if (keyboardAccessory != null) keyboardAccessory!,
             if (bottom != null) bottom,
           ]));
       }),
