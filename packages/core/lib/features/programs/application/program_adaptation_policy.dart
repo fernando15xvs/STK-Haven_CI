@@ -6,6 +6,9 @@ import 'package:core/features/programs/application/program_schedule_projector.da
 import 'package:core/features/programs/application/program_week_plan.dart';
 import 'package:core/features/workout/application/todays_workout_status.dart';
 
+/// Explicit activation input; null workoutId means a declaration only.
+typedef ProgramStartCredit = ({DateTime date, String routineId, String? workoutId});
+
 /// Deterministic, pure Dart exception engine. Commands return a new program;
 /// the caller persists it before the UI acknowledges success.
 class ProgramAdaptationPolicy {
@@ -15,6 +18,115 @@ class ProgramAdaptationPolicy {
   }
 
   static bool _pending(PlanOccurrence o) => !o.archived && o.status == PlanOccurrenceStatus.pending;
+
+  static int targetForWeek(TrainingProgram p, Iterable<Routine> routines, DateTime now) {
+    final regular = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final initial = p.adaptation?.initialWeekTarget;
+    return initial != null && TrainingProgram.localWeekStart(now) ==
+        TrainingProgram.localWeekStart(p.startedAt) ? initial.clamp(0, regular).toInt() : regular;
+  }
+
+  /// Atomic initial ledger. Earlier activity must be explicitly selected; a
+  /// declaration has no WorkoutSession, sets, PRs or volume. Only new plans.
+  static TrainingProgram startNew(TrainingProgram program, Iterable<Routine> routines,
+      DateTime now, Iterable<ProgramStartCredit> credits,
+      Iterable<WorkoutSession> history, Iterable<TrainingProgram> programs) {
+    if (program.adaptation != null || program.completions.isNotEmpty) {
+      throw StateError('El programa ya tiene progreso.');
+    }
+    final p = program.copyWith(startedAt: now);
+    final week = TrainingProgram.localWeekStart(now);
+    final today = day(now);
+    final regular = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final ids = p.routineIds;
+    final selected = credits.toList()..sort((a,b)=>a.date.compareTo(b.date));
+    final weekdays = ProgramScheduleProjector.effectiveTrainingWeekdays(p,routines);
+    final fixed = p.scheduleMode == ProgramScheduleMode.fixed;
+    final sequence = p.repeatsWeekly ? p.weeklySequence : ids;
+    final rows = <PlanOccurrence>[];
+    final completions = <ProgramCompletion>[];
+    final bindings = <String,String>{};
+    final days = <DateTime>{};
+    var cursor = 0;
+    var serial = 0;
+    if(selected.length > regular || (selected.isNotEmpty && sequence.isEmpty)) {
+      throw StateError('Demasiadas sesiones para la primera semana.');
+    }
+    if(!fixed && !p.repeatsWeekly && selected.isNotEmpty) {
+      cursor = ids.indexOf(selected.first.routineId);
+    }
+    for(final credit in selected) {
+      final date = day(credit.date);
+      final expected = fixed ? p.fixedWeekdayRoutineIds[date.weekday] :
+          cursor >= 0 && cursor < sequence.length ? sequence[cursor] : null;
+      if(date.isBefore(week) || !date.isBefore(today) || !days.add(date) ||
+          credit.routineId != expected || !ids.contains(credit.routineId)) {
+        throw StateError('Las sesiones seleccionadas no coinciden con la secuencia.');
+      }
+      final existing = history.where((s)=>s.routineId == credit.routineId &&
+          day(s.finishedAt)==date && !s.finishedAt.isAfter(now) &&
+          TodaysWorkoutStatus.isComplete(s)).toList();
+      DateTime completedAt = date;
+      final workoutId = credit.workoutId ?? '${p.id}:declared:${date.toIso8601String()}';
+      if(credit.workoutId != null) {
+        final matches = existing.where((s)=>s.id==credit.workoutId).toList();
+        if(matches.length != 1 || programs.any((other)=>_claimed(other,workoutId))) {
+          throw StateError('El registro ya está vinculado o no es compatible.');
+        }
+        completedAt = matches.single.finishedAt;
+      } else if(existing.isNotEmpty) {
+        throw StateError('Usa el registro existente en lugar de declararlo.');
+      }
+      final occurrence = '${p.id}:occ:${serial++}';
+      rows.add(PlanOccurrence(id:occurrence,week:week,routineId:credit.routineId,
+        date:date,status:PlanOccurrenceStatus.completed,workoutId:workoutId));
+      completions.add(ProgramCompletion(workoutSessionId:workoutId,routineId:credit.routineId,
+        completedAt:completedAt,rotationIndex:ids.indexOf(credit.routineId),programWeek:1,
+        declared:credit.workoutId==null));
+      if(credit.workoutId!=null)bindings[workoutId]=occurrence;
+      if(!fixed)cursor=p.repeatsWeekly?cursor+1:(cursor+1)%sequence.length;
+    }
+    final blockedToday=history.any((s)=>day(s.finishedAt)==today &&
+      !s.finishedAt.isAfter(now)&&TodaysWorkoutStatus.isComplete(s));
+    final remainingDates = <DateTime>[
+      for(var d=today; d.isBefore(TrainingProgram.shiftCalendarDays(week,7));
+          d=TrainingProgram.shiftCalendarDays(d,1))
+        if((p.scheduleMode==ProgramScheduleMode.flexible || weekdays.isEmpty || weekdays.contains(d.weekday)) &&
+            !history.any((s)=>day(s.finishedAt)==d && !s.finishedAt.isAfter(now) && TodaysWorkoutStatus.isComplete(s))) d,
+    ];
+    for(final date in remainingDates) {
+      if(rows.length>=regular || sequence.isEmpty)break;
+      final id=fixed?p.fixedWeekdayRoutineIds[date.weekday]:cursor<sequence.length?sequence[cursor]:null;
+      if(id==null || !ids.contains(id))continue;
+      rows.add(PlanOccurrence(id:'${p.id}:occ:${serial++}',week:week,routineId:id,
+        date:p.scheduleMode==ProgramScheduleMode.flexible?null:date,
+        notBefore:blockedToday?remainingDates.first:null));
+      if(!fixed)cursor=p.repeatsWeekly?cursor+1:(cursor+1)%sequence.length;
+    }
+    final state=ProgramAdaptation(week:week,occurrences:rows,bindings:bindings,
+      nextSerial:serial,nextUnallocatedRotationIndex:cursor,initialWeekTarget:rows.length);
+    return _syncPendingCursor(p.copyWith(completions:completions,adaptation:state));
+  }
+
+  static bool canConfigureInitialCredits(TrainingProgram p,DateTime now) {
+    final s=p.adaptation;
+    return s!=null && s.initialWeekTarget!=null && p.completions.isEmpty &&
+      s.week==TrainingProgram.localWeekStart(p.startedAt) &&
+      s.week==TrainingProgram.localWeekStart(now) &&
+      day(p.startedAt)!=s.week && s.bindings.isEmpty && s.pauses.isEmpty &&
+      s.unavailableDays.isEmpty && s.dismissedRecordedWorkoutIds.isEmpty &&
+      s.nextSerial==s.occurrences.length &&
+      (p.sequenceEffectiveAt==null||!p.sequenceEffectiveAt!.isAfter(p.startedAt)) &&
+      s.occurrences.indexed.every((entry)=>_pending(entry.$2)&&entry.$2.week==s.week &&
+        entry.$2.notBefore==null&&entry.$2.id=='${p.id}:occ:${entry.$1}');
+  }
+
+  static TrainingProgram configureInitialCredits(TrainingProgram p,Iterable<Routine> routines,
+      DateTime now,Iterable<ProgramStartCredit> credits,
+      Iterable<WorkoutSession> history,Iterable<TrainingProgram> programs) {
+    if(!canConfigureInitialCredits(p,now))throw StateError('La primera semana ya tiene cambios.');
+    return startNew(p.copyWith(clearAdaptation:true),routines,p.startedAt,credits,history,programs);
+  }
 
   static TrainingProgram prepare(TrainingProgram program, Iterable<Routine> routines, DateTime now) {
     final week = TrainingProgram.localWeekStart(now);
@@ -119,7 +231,23 @@ class ProgramAdaptationPolicy {
       throw StateError('Finaliza o descarta el entrenamiento vinculado antes de editar.');
     }
     final next = prepare(edited.copyWith(clearAdaptation: true), routines, now);
-    final fresh = next.adaptation!;
+    var fresh = next.adaptation!;
+    if(old.initialWeekTarget!=null &&
+        fresh.week==TrainingProgram.localWeekStart(existing.startedAt)) {
+      final limit=targetForWeek(existing,routines,now).clamp(0,
+        ProgramScheduleProjector.effectiveTargetSessionsPerWeek(edited,routines)).toInt();
+      final completed=fresh.occurrences.where((o)=>!_pending(o)).toList();
+      final pending=fresh.occurrences.where((o)=>_pending(o) &&
+        (edited.scheduleMode!=ProgramScheduleMode.fixed ||
+          o.date==null || !o.date!.isBefore(day(now))))
+        .take((limit-completed.length).clamp(0,7).toInt()).toList();
+      final rolling=edited.scheduleMode!=ProgramScheduleMode.fixed&&!edited.repeatsWeekly;
+      final cursor=rolling&&pending.isNotEmpty
+        ? (edited.routineIds.indexOf(pending.last.routineId)+1)%edited.routineIds.length
+        : edited.normalizedNextRotationIndex;
+      fresh=fresh.copyWith(occurrences:[...completed,...pending],
+        nextUnallocatedRotationIndex:cursor,initialWeekTarget:limit);
+    }
     var serial = old.nextSerial;
     final rows = <PlanOccurrence>[
       for (final o in old.occurrences)
@@ -131,10 +259,11 @@ class ProgramAdaptationPolicy {
           routineId: o.routineId, date: o.date, notBefore: o.notBefore,
           status: o.status, workoutId: o.workoutId),
     ];
-    return next.copyWith(adaptation: old.copyWith(week: fresh.week,
+    return _syncPendingCursor(next.copyWith(adaptation: old.copyWith(week: fresh.week,
       occurrences: rows, nextSerial: serial,
       nextUnallocatedRotationIndex: fresh.nextUnallocatedRotationIndex,
-      unavailableDays: old.unavailableDays.where((d)=>!d.isBefore(fresh.week)).toList()));
+      initialWeekTarget:fresh.initialWeekTarget,
+      unavailableDays: old.unavailableDays.where((d)=>!d.isBefore(fresh.week)).toList())));
   }
 
   static DateTime? availableDate(TrainingProgram program, Iterable<Routine> routines,
@@ -199,7 +328,7 @@ class ProgramAdaptationPolicy {
   }
 
   static Set<String> _forecastRemainingIds(TrainingProgram p, Iterable<Routine> routines, DateTime now) {
-    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p,routines);
+    final target = targetForWeek(p,routines,now);
     final completed = p.completionsInLocalWeek(now).where((c)=>!c.completedAt.isAfter(now)).length;
     final remaining = (target - completed).clamp(0, target).toInt();
     return projectedDates(p, routines, now).keys.take(remaining).toSet();
@@ -476,7 +605,7 @@ class ProgramAdaptationPolicy {
     if(state.bindings[session.id]==slotId && p.completions.any((c)=>c.workoutSessionId==session.id))return p;
     final index=_index(p,slotId);
     final row=state.occurrences[index];
-    final target=ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p,routines);
+    final target=targetForWeek(p,routines,now);
     if(p.completionsInLocalWeek(now).where((c)=>!c.completedAt.isAfter(now)).length>=target ||
         !canLinkRecorded(p,row,session,now,programs))throw StateError('El entrenamiento no se puede vincular.');
     final days={...state.unavailableDays};
@@ -528,7 +657,7 @@ class ProgramAdaptationPolicy {
     if (state.bindings.containsKey(workoutId)) return p;
     String binding = '';
     if (!independent) {
-      final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+      final target = targetForWeek(p, routines, now);
       final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
       if (target <= 0 || completed >= target) {
         throw StateError('Objetivo semanal cumplido. Entrena de forma independiente.');
@@ -579,7 +708,7 @@ class ProgramAdaptationPolicy {
     if (state.occurrences.any((o) => _pending(o) && state.bindings.containsValue(o.id))) {
       throw StateError('Finaliza o descarta la sesión en curso antes de reparar.');
     }
-    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final target = targetForWeek(p, routines, now);
     final keep = current(p).where((o) => !_pending(o)).length;
     var serial = state.nextSerial;
     final rows = <PlanOccurrence>[
@@ -594,6 +723,15 @@ class ProgramAdaptationPolicy {
     }
     return _syncPendingCursor(p.copyWith(adaptation: state.copyWith(
       occurrences: rows, nextSerial: serial, nextUnallocatedRotationIndex: cursor)));
+  }
+
+  /// Repair the base cycle and the next pending occurrence in one command.
+  static TrainingProgram repairRotationOrder(TrainingProgram program, Iterable<Routine> routines,
+      DateTime now, List<String> order, String nextRoutineId) {
+    if(order.length!=program.routineIds.length || order.toSet().length!=order.length ||
+        !order.every(program.routineIds.contains))throw ArgumentError('Orden de rotación inválido.');
+    return repairRolling(program.copyWith(routineIds:List.unmodifiable(order),
+      sequenceEffectiveAt:now),routines,now,nextRoutineId);
   }
 
   /// Remove orphaned reservations only after the caller checks the persisted

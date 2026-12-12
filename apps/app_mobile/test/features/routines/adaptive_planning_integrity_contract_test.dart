@@ -10,6 +10,15 @@ void main(){
     }
     expect(sheet,contains('ProgramAdaptationPolicy.setUnavailableDays'));
     expect(sheet,contains('ProgramAdaptationPolicy.repairRolling'));
+    expect(sheet,contains('ProgramAdaptationPolicy.repairRotationOrder'));
+    expect(sheet,contains('ProgramAdaptationPolicy.configureInitialCredits'));
+    expect(sheet,contains('Declarada · Sin datos de series'));
+    expect(sheet,contains('AppReorderableRow'));
+    final editor=File('lib/features/programs/presentation/pages/training_programs_page.dart').readAsStringSync();
+    expect(editor,contains('ProgramStartCreditsSheet.show'));
+    final workout=File('lib/features/workout/presentation/active_workout_page_content.dart').readAsStringSync();
+    expect(workout,contains('requiresFinishReview'));
+    expect(workout,contains('reviewedFinishAt'));
     expect(sheet,contains('ProgramAdaptationPolicy.exchange'));
     expect(sheet,contains('ProgramAdaptationPolicy.advance'));
     expect(sheet,contains('AppSheetFrame('));

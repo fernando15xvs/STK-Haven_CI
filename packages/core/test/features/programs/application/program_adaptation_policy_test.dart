@@ -5,6 +5,8 @@ import 'package:core/features/programs/application/program_adaptation_policy.dar
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
 import 'package:core/features/programs/application/program_routine_order_policy.dart';
 import 'package:core/features/programs/application/program_week_plan.dart';
+import 'package:core/features/workout/application/unfinished_workout_reminder_policy.dart';
+import 'package:core/features/workout/application/todays_workout_status.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -25,6 +27,96 @@ void main() {
     startedAt: now, finishedAt: now.add(const Duration(hours: 1)), durationSeconds: 3600,
     exercises: [WorkoutExercise(exerciseId: 'e', exerciseNameSnapshot: 'E',
       muscleGroupSnapshot: 'Torso', sets: [WorkoutSet(weight: 10, reps: 8, completed: complete)])]);
+
+  test('Friday activation with no prior activity does not allocate five positions',(){
+    final friday=DateTime(2026,12,11,9), monday=DateTime(2026,12,14,9);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(trainingWeekdays:{1,2,4,5,6});
+    final p=ProgramAdaptationPolicy.startNew(base,const [],friday,const [],const [],const []);
+    expect(view(p,friday).target,2);
+    expect(view(p,friday).completed,0);
+    expect(slots(p).map((o)=>o.routineId),['A','B']);
+    final restored=TrainingProgram.fromJson(p.toJson());
+    expect(view(restored,friday).target,2);
+    final rolled=ProgramAdaptationPolicy.prepare(restored,const [],monday);
+    expect(view(rolled,monday).target,5);
+    expect(slots(rolled).map((o)=>o.routineId),['A','B','C','D','A']);
+    expect(view(rolled,monday).completed,0);
+  });
+
+  test('declarations and actual prior record credit only planning, not history',(){
+    final friday=DateTime(2026,12,11,9);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(trainingWeekdays:{1,2,4,5,6});
+    final prior=WorkoutSession(id:'prior',routineId:'B',routineNameSnapshot:'B',
+      startedAt:DateTime(2026,12,8,9),finishedAt:DateTime(2026,12,8,10),
+      durationSeconds:3600,exercises:[WorkoutExercise(exerciseId:'e',exerciseNameSnapshot:'E',
+        muscleGroupSnapshot:'Torso',sets:[WorkoutSet(weight:10,reps:8,completed:true)])]);
+    final credits=<ProgramStartCredit>[
+      (date:DateTime(2026,12,7),routineId:'A',workoutId:null),
+      (date:DateTime(2026,12,8),routineId:'B',workoutId:'prior'),
+      (date:DateTime(2026,12,10),routineId:'C',workoutId:null),
+    ];
+    final p=ProgramAdaptationPolicy.startNew(base,const [],friday,credits,[prior],const []);
+    expect(view(p,friday).target,5);
+    expect(view(p,friday).completed,3);
+    expect(view(p,friday).nextSuggestion!.routineId,'D');
+    expect(view(p,friday).nextWeekRoutineIds,['B','C','D','A','B']);
+    expect(p.completions.where((c)=>c.declared).length,2);
+    expect(p.adaptation!.bindings.keys,['prior']);
+    expect(TrainingProgram.fromJson(p.toJson()).completions.where((c)=>c.declared).length,2);
+    expect(ProgramRotationCoordinator.reconcile(p,[prior]).completions.length,3);
+    expect(()=>ProgramAdaptationPolicy.startNew(base,const [],friday,credits,[prior],[p]),throwsStateError);
+    final empty=ProgramAdaptationPolicy.startNew(base,const [],friday,const [],[prior],const []);
+    final configured=ProgramAdaptationPolicy.configureInitialCredits(empty,const [],friday,credits,[prior],const []);
+    expect(view(configured,friday).completed,3);
+    expect(ProgramAdaptationPolicy.canConfigureInitialCredits(configured,friday),isFalse);
+  });
+
+  test('Friday session saved Saturday keeps Friday credit and Saturday rotation opportunity',(){
+    final monday=DateTime(2026,12,7,9), saturday=DateTime(2026,12,12,9);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(
+      startedAt:monday,trainingWeekdays:{1,2,4,5,6},nextRotationIndex:2);
+    var p=ProgramAdaptationPolicy.prepare(base,const [],monday);
+    final history=<WorkoutSession>[];
+    for(final (id,routine,date) in [
+      ('mon','C',DateTime(2026,12,7,9)),('tue','D',DateTime(2026,12,8,9)),
+      ('thu','A',DateTime(2026,12,10,9)),('fri','B',DateTime(2026,12,11,18)),
+    ]){
+      p=ProgramAdaptationPolicy.bind(p,const [],id,routine,date);
+      final finish=id=='fri'?UnfinishedWorkoutReminderPolicy.reviewedFinishAt(date,saturday,75)!:
+        date.add(const Duration(hours:1));
+      final session=WorkoutSession(id:id,routineId:routine,routineNameSnapshot:routine,
+        startedAt:date,finishedAt:finish,durationSeconds:finish.difference(date).inSeconds,
+        exercises:[WorkoutExercise(exerciseId:'e',exerciseNameSnapshot:'E',
+          muscleGroupSnapshot:'Torso',sets:[WorkoutSet(weight:10,reps:8,completed:true)])]);
+      history.add(session);
+      p=ProgramRotationCoordinator.reconcile(p,[session]);
+    }
+    expect(TodaysWorkoutStatus.latestCompletedToday(history,saturday),isNull);
+    final summary=view(p,saturday);
+    expect(summary.completed,4);
+    expect(summary.target,5);
+    expect(summary.nextSuggestion!.routineId,'C');
+    expect(summary.nextSuggestion!.date,DateTime(2026,12,12));
+    expect(summary.nextWeekRoutineIds,['D','A','B','C','D']);
+    final nextMonday=DateTime(2026,12,14,9);
+    expect(p.weekAt(nextMonday),2);
+    final rolled=ProgramAdaptationPolicy.prepare(p,const [],nextMonday);
+    expect(view(rolled,nextMonday).target,5);
+    expect(view(rolled,nextMonday).completed,0);
+    expect(view(rolled,nextMonday).nextSuggestion!.routineId,'C');
+  });
+
+  test('complete cycle repair distinguishes next position from next week forecast',(){
+    final saturday=DateTime(2026,12,12,9);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(trainingWeekdays:{1,2,4,5,6});
+    final p=ProgramAdaptationPolicy.startNew(base,const [],saturday,const [],const [],const []);
+    final repaired=ProgramAdaptationPolicy.repairRotationOrder(p,const [],saturday,['A','B','D','C'],'D');
+    expect(view(repaired,saturday).target,1);
+    expect(view(repaired,saturday).nextSuggestion!.routineId,'D');
+    expect(view(repaired,saturday).nextWeekRoutineIds,['C','A','B','D','C']);
+    expect(repaired.completions,isEmpty);
+    expect(repaired.routineIds,['A','B','D','C']);
+  });
 
   test('Wednesday advance and retrospective link preserve Thursday rest and rotation',(){
     final mon=DateTime(2026,11,23,10),tue=DateTime(2026,11,24,10),wed=DateTime(2026,11,25,10),thu=DateTime(2026,11,26,12);

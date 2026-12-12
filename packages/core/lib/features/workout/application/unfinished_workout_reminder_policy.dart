@@ -7,6 +7,19 @@ class UnfinishedWorkoutReminderPolicy {
   static bool isStale(DateTime lastActivityAt, DateTime now) =>
       !now.isBefore(lastActivityAt.add(firstDelay));
 
+  /// Reopening or touching a draft after midnight must not suppress review.
+  static bool requiresFinishReview(DateTime startedAt, DateTime lastActivityAt, DateTime now) {
+    final start=startedAt.toLocal(), end=now.toLocal();
+    return start.year!=end.year || start.month!=end.month || start.day!=end.day ||
+      isStale(lastActivityAt,now);
+  }
+
+  static DateTime? reviewedFinishAt(DateTime startedAt,DateTime now,int minutes) {
+    if(minutes<1 || minutes>720)return null;
+    final end=startedAt.add(Duration(minutes:minutes));
+    return end.isAfter(now)?null:end;
+  }
+
   static List<DateTime> upcoming({
     required DateTime lastActivityAt,
     required DateTime now,

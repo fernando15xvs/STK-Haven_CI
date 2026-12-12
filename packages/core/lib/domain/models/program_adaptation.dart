@@ -65,7 +65,7 @@ class PlanPause {
 class ProgramAdaptation {
   const ProgramAdaptation({required this.week, this.occurrences = const [],
     this.pauses = const [], this.bindings = const {}, this.nextSerial = 0,
-    this.nextUnallocatedRotationIndex, this.unavailableDays = const [], this.dismissedRecordedWorkoutIds = const []});
+    this.nextUnallocatedRotationIndex, this.initialWeekTarget, this.unavailableDays = const [], this.dismissedRecordedWorkoutIds = const []});
   final DateTime week;
   final List<PlanOccurrence> occurrences;
   final List<PlanPause> pauses;
@@ -75,6 +75,8 @@ class ProgramAdaptation {
   final int nextSerial;
   /// Allocation cursor; null denotes the legacy representation.
   final int? nextUnallocatedRotationIndex;
+  /// Optional first civil-week target, absent in legacy programs.
+  final int? initialWeekTarget;
   /// Civil dates the user explicitly cannot train; never consumes a slot.
   final List<DateTime> unavailableDays;
   /// Dismissal only suppresses the suggestion, not explicit manual linking.
@@ -106,13 +108,14 @@ class ProgramAdaptation {
 
   ProgramAdaptation copyWith({DateTime? week, List<PlanOccurrence>? occurrences,
       List<PlanPause>? pauses, Map<String,String>? bindings, int? nextSerial,
-       int? nextUnallocatedRotationIndex, List<DateTime>? unavailableDays, List<String>? dismissedRecordedWorkoutIds}) =>
+       int? nextUnallocatedRotationIndex, int? initialWeekTarget, List<DateTime>? unavailableDays, List<String>? dismissedRecordedWorkoutIds}) =>
     ProgramAdaptation(week: week ?? this.week,
       occurrences: List.unmodifiable(occurrences ?? this.occurrences),
       pauses: List.unmodifiable(pauses ?? this.pauses),
       bindings: Map.unmodifiable(bindings ?? this.bindings),
       nextSerial: nextSerial ?? this.nextSerial,
        nextUnallocatedRotationIndex: nextUnallocatedRotationIndex ?? this.nextUnallocatedRotationIndex,
+      initialWeekTarget: initialWeekTarget ?? this.initialWeekTarget,
        unavailableDays: List.unmodifiable(unavailableDays ?? this.unavailableDays),
        dismissedRecordedWorkoutIds: List.unmodifiable(dismissedRecordedWorkoutIds ?? this.dismissedRecordedWorkoutIds));
   Map<String,dynamic> toJson() => {'week': week.toIso8601String(),
@@ -120,6 +123,7 @@ class ProgramAdaptation {
     'pauses': pauses.map((p) => p.toJson()).toList(),
     'bindings': bindings, 'nextSerial': nextSerial,
     if (nextUnallocatedRotationIndex != null) 'nextUnallocatedRotationIndex': nextUnallocatedRotationIndex,
+    if (initialWeekTarget != null) 'initialWeekTarget': initialWeekTarget,
     if (unavailableDays.isNotEmpty) 'unavailableDays': unavailableDays.map((d) => d.toIso8601String()).toList(),
     if (dismissedRecordedWorkoutIds.isNotEmpty) 'dismissedRecordedWorkoutIds': dismissedRecordedWorkoutIds};
   factory ProgramAdaptation.fromJson(Map<String,dynamic> json) => ProgramAdaptation(
@@ -131,6 +135,7 @@ class ProgramAdaptation {
     bindings: Map<String,String>.from(json['bindings'] as Map? ?? const {}),
     nextSerial: (json['nextSerial'] as num?)?.toInt() ?? 0,
      nextUnallocatedRotationIndex: (json['nextUnallocatedRotationIndex'] as num?)?.toInt(),
+     initialWeekTarget: (json['initialWeekTarget'] as num?)?.toInt(),
      unavailableDays: (json['unavailableDays'] as List? ?? const []).whereType<String>()
        .map(DateTime.tryParse).whereType<DateTime>().toList(),
      dismissedRecordedWorkoutIds:(json['dismissedRecordedWorkoutIds'] as List? ?? const []).whereType<String>().toList());

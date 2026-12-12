@@ -47,14 +47,14 @@ class ProgramPlanInsights {
   String get paceLabel {
     if (weekPlan?.isPaused == true) return 'Programa en pausa. Tu progreso se conserva.';
     if (weekPlan?.closedBelowGoal == true) return 'Planificación cerrada sin completar el objetivo semanal.';
+    if (plannedThisWeek == 0) {
+      return 'No hay sesiones programadas esta semana.';
+    }
     if (scheduleMode == ProgramScheduleMode.flexible) {
       if (remainingThisWeek == 0) {
         return 'Completaste tu frecuencia objetivo de esta semana.';
       }
       return 'Llevas $completedThisWeek de $targetSessionsPerWeek sesiones objetivo.';
-    }
-    if (plannedThisWeek == 0) {
-      return 'No hay sesiones programadas esta semana.';
     }
     if (pendingDue > 0) {
       return pendingDue == 1
@@ -84,10 +84,7 @@ class ProgramPlanInsights {
 
     final rawCompletedThisWeek = program.completionsInLocalWeek(local)
         .where((item) => !item.completedAt.isAfter(now)).length;
-    final targetFrequency = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(
-      program,
-      routines,
-    );
+    final targetFrequency = ProgramAdaptationPolicy.targetForWeek(program,routines,now);
     final plannedThisWeek = program.adaptation != null || program.scheduleMode == ProgramScheduleMode.flexible
         ? targetFrequency
         : plannedWeek.length;
@@ -98,10 +95,12 @@ class ProgramPlanInsights {
     final dueThroughToday =
         program.scheduleMode == ProgramScheduleMode.flexible
             ? 0
-            : plannedWeek
-                .where((item) => !item.date.isAfter(today) &&
-                  !(program.adaptation?.unavailableDays.contains(item.date) ?? false))
-                .length;
+            : program.adaptation != null
+                ? weekPlan.slots.where((s)=>s.date!=null&&!s.date!.isAfter(today)&&
+                    !s.isPaused&&s.status!=PlanOccurrenceStatus.omitted).length
+                : plannedWeek
+                    .where((item) => !item.date.isAfter(today))
+                    .length;
 
     final next = weekPlan.nextSuggestion;
 

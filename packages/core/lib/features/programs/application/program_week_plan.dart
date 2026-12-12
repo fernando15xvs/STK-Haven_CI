@@ -67,7 +67,7 @@ class ProgramWeekPlan {
     ];
     final next = ProgramAdaptationPolicy.nextOccurrence(p, routines, now);
     final nextDate = next == null ? null : ProgramAdaptationPolicy.scheduledOpportunity(p, routines, next, now);
-    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final target = ProgramAdaptationPolicy.targetForWeek(p, routines, now);
     final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
     final ended = p.durationWeeks > 0 && p.weekAt(now) > p.durationWeeks;
     final nextWeek = TrainingProgram.shiftCalendarDays(state.week, 7);
@@ -95,7 +95,7 @@ class ProgramWeekPlan {
     final p = ProgramAdaptationPolicy.prepare(program, routines, now);
     final state = p.adaptation!;
     if (state.programPausedAt(now)) return null;
-    final target = ProgramScheduleProjector.effectiveTargetSessionsPerWeek(p, routines);
+    final target = ProgramAdaptationPolicy.targetForWeek(p, routines, now);
     final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
     final reserved = ProgramAdaptationPolicy.current(p).where((o) =>
       o.status == PlanOccurrenceStatus.pending && state.bindings.containsValue(o.id)).length;

@@ -22,6 +22,8 @@ class ProgramCompletion {
   final DateTime completedAt;
   final int rotationIndex;
   final int programWeek;
+  /// A user-confirmed pre-app occurrence, not a workout-history record.
+  final bool declared;
 
   const ProgramCompletion({
     required this.workoutSessionId,
@@ -29,6 +31,7 @@ class ProgramCompletion {
     required this.completedAt,
     required this.rotationIndex,
     required this.programWeek,
+    this.declared = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +40,7 @@ class ProgramCompletion {
         'completedAt': completedAt.toIso8601String(),
         'rotationIndex': rotationIndex,
         'programWeek': programWeek,
+        if (declared) 'declared': true,
       };
 
   factory ProgramCompletion.fromJson(Map<String, dynamic> json) {
@@ -46,6 +50,7 @@ class ProgramCompletion {
       completedAt: DateTime.parse(json['completedAt'] as String),
       rotationIndex: (json['rotationIndex'] as num?)?.toInt() ?? 0,
       programWeek: (json['programWeek'] as num?)?.toInt() ?? 1,
+      declared: json['declared'] == true,
     );
   }
 }

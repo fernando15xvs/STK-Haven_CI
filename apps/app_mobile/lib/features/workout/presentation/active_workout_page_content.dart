@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/core/utils/numeric_input.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:core/features/home/application/wellness_provider.dart';
 import 'package:gym_tracker/features/home/presentation/widgets/hydration_record_action.dart';
 import 'package:core/features/workout/application/workout_entry_values.dart';
@@ -405,21 +406,23 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
     final lastActivity =
         ref.read(activeWorkoutRepositoryProvider).lastActivityAt ??
         session.startedAt;
-    if (UnfinishedWorkoutReminderPolicy.isStale(lastActivity, DateTime.now())) {
+    if (UnfinishedWorkoutReminderPolicy.requiresFinishReview(session.startedAt,lastActivity,DateTime.now())) {
       final controller = TextEditingController();
       final minutes = await showDialog<int>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Entrenamiento pendiente'),
+          title: const Text('Finalizar entrenamiento pendiente'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Este entrenamiento quedó abierto durante varias horas. '
-                'Escribe la duración real para evitar guardar horas o días de más. '
+                'Confirma la duración real desde el inicio del entrenamiento. '
+                'La fecha de finalización se calculará con esa duración, aunque guardes hoy. '
                 'Las series registradas se conservarán.',
               ),
               const SizedBox(height: 12),
+              Text('Inicio: ${AppDateText.full(session.startedAt)} · ${AppDateText.clock(session.startedAt.toLocal().hour*60+session.startedAt.toLocal().minute)}'),
               TextField(
                 controller: controller,
                 autofocus: true,
@@ -429,6 +432,13 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                   hintText: 'Ej. 75',
                 ),
               ),
+              ValueListenableBuilder<TextEditingValue>(valueListenable:controller,builder:(context,value,_){
+                final parsed=NumericInput.parseInteger(value.text);
+                final end=parsed==null?null:UnfinishedWorkoutReminderPolicy.reviewedFinishAt(
+                  session.startedAt,DateTime.now(),parsed);
+                return Text(end==null?'Introduce una duración real que no termine en el futuro.':
+                  'Finalización: ${AppDateText.full(end)} · ${AppDateText.clock(end.toLocal().hour*60+end.toLocal().minute)}');
+              }),
             ],
           ),
           actions: [
@@ -439,11 +449,12 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
             FilledButton(
               onPressed: () {
                 final parsed = NumericInput.parseInteger(controller.text);
-                if (parsed != null && parsed >= 1 && parsed <= 720) {
+                if (parsed != null && UnfinishedWorkoutReminderPolicy.reviewedFinishAt(
+                    session.startedAt,DateTime.now(),parsed)!=null) {
                   Navigator.pop(dialogContext, parsed);
                 }
               },
-              child: const Text('Finalizar con esta duración'),
+              child: const Text('Confirmar fecha y duración'),
             ),
           ],
         ),

@@ -372,6 +372,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
         final current = ref.read(activeTrainingProgramProvider);
         final choice = await _activationChoice(context, current, allowDraft: true);
         if (choice == null || !context.mounted) return;
+        final credits = choice=='activate' ? await ProgramStartCreditsSheet.show(context,ref,routineIds,
+          {for(final r in [...routines,...staged.values])r.id:r.name}) : const <ProgramStartCredit>[];
+        if(credits==null||!context.mounted)return;
         final notifier = ref.read(trainingProgramListProvider.notifier);
         await notifier.withDraftRoutines(staged.values.where((r)=>routineIds.contains(r.id)), () => notifier.create(
               name: name.text,
@@ -387,6 +390,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
               notes: notes.text,
               activate: choice == 'activate',
               confirmedActiveId: current?.id,
+              initialCredits: credits,
             ));
       } else {
         // A reorder changes positions, never the identity of the pending
@@ -934,7 +938,7 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
       if (!allowDraft) return 'activate';
       return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
         title:const Text('¿Cuándo quieres empezar?'),
-        content:const Text('Puedes activar tu programa ahora o guardarlo para después.'),
+        content:const Text('Activa ahora o guarda sin activar para comenzar otro día, por ejemplo el próximo lunes.'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
           TextButton(onPressed:()=>Navigator.pop(ctx,'draft'),child:const Text('Guardar sin activar')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,'activate'),child:const Text('Activar'))],
@@ -959,7 +963,11 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
     final choice = await _activationChoice(context,current);
     if (choice != 'activate' || !context.mounted) return;
     try {
-      await ref.read(trainingProgramListProvider.notifier).resume(program.id, confirmedActiveId: current?.id);
+      final credits=program.adaptation==null&&program.completions.isEmpty
+        ? await ProgramStartCreditsSheet.show(context,ref,program.routineIds,
+            {for(final r in ref.read(routineListProvider))r.id:r.name}) : const <ProgramStartCredit>[];
+      if(credits==null||!context.mounted)return;
+      await ref.read(trainingProgramListProvider.notifier).resume(program.id, confirmedActiveId: current?.id,initialCredits:credits);
     } catch (_) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('No se pudo cambiar de programa. Finaliza el entrenamiento activo o confirma de nuevo.')));

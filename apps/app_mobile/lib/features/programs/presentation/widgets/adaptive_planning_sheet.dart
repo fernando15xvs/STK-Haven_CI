@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
+import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
@@ -108,8 +109,11 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                 style:AppTypography.bodySmall)),
           const SizedBox(height:AppSpacing.md),
           Text('Próxima semana · estimación',style:AppTypography.headlineSmall),
-          Text(preview.nextWeekRoutineIds.isEmpty?'Sin sesiones previstas':preview.nextWeekRoutineIds.map(label).join(' → '),
-            style:AppTypography.bodySmall),
+          if(preview.nextWeekRoutineIds.isEmpty)const Text('Sin sesiones previstas'),
+          for(final (index,id) in preview.nextWeekRoutineIds.indexed)
+            Padding(padding:const EdgeInsets.only(top:AppSpacing.xs),
+              child:Text('${index+1}. ${label(id)}',style:AppTypography.bodySmall)),
+          const Text('Estimación según las oportunidades restantes. Si cambia la disponibilidad, cambia la proyección.'),
           if(preview.isPaused) const Text('Programa en pausa. La proyección puede cambiar al reanudar.'),
         ]),
         footerBuilder:(ctx)=>_footer(ctx,()=>Navigator.pop(ctx,true)),
@@ -223,6 +227,29 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     } catch (_) {
       if(mounted) setState(()=>_error='Finaliza o descarta la sesión en curso antes de reparar el orden.');
     }
+  }
+
+  Future<void> _editRotationOrder(TrainingProgram prepared, Map<String,Routine> byId) async {
+    final order=prepared.routineIds.toList();
+    final selected=await _form<List<String>>('Corregir ciclo de rotación',(ctx,change)=>
+      Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Orden base que continúa entre semanas. Se conservan los registros completados.'),
+        ReorderableListView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles:false,itemCount:order.length,
+          onReorder:(from,to)=>change((){
+            if(to>from)to--;
+            final id=order.removeAt(from);order.insert(to,id);
+          }),
+          itemBuilder:(context,index)=>AppReorderableRow(key:ValueKey(order[index]),index:index,
+            title:Text(byId[order[index]]?.name??order[index]),
+            subtitle:Text('Posición ${index+1}'))),
+      ]),()=>List<String>.of(order));
+    if(selected==null||!mounted)return;
+    final next=await _select('¿Qué rutina debe seguir?',selected,(id)=>byId[id]?.name??id);
+    if(next==null||!mounted)return;
+    await _apply('Corregir ciclo de rotación',
+      'Se reconstruirán solo las posiciones pendientes según el nuevo ciclo. Historial, omisiones y pausas se conservan.',
+      (p,r,n)=>ProgramAdaptationPolicy.repairRotationOrder(p,r,n,selected,next));
   }
 
   Future<void> _pauseRoutines(List<Routine> routines) => _pause(null,routines:routines);
@@ -473,8 +500,9 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final mode = flexible ? 'Flexible' : active.scheduleMode == ProgramScheduleMode.fixed ? 'Fijo' : 'Continuo';
     final policy = active.scheduleMode == ProgramScheduleMode.fixed ? '' :
       active.repeatsWeekly ? ' · Repetición semanal' : ' · Rotación por sesiones';
-    final canRepair = !active.repeatsWeekly &&
-        active.scheduleMode != ProgramScheduleMode.fixed && pending.isNotEmpty;
+    final canEditRotation = !active.repeatsWeekly && active.scheduleMode != ProgramScheduleMode.fixed;
+    final canRepair = canEditRotation && pending.isNotEmpty;
+    final canInitial=ProgramAdaptationPolicy.canConfigureInitialCredits(prepared,now);
     final canReview = rows.any((o) => o.status == PlanOccurrenceStatus.pending &&
         state.bindings.containsValue(o.id));
     final allPrograms=ref.watch(trainingProgramListProvider);
@@ -578,14 +606,27 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                       (p,r,n)=>ProgramAdaptationPolicy.recoverPrevious(p,r,old.id,replace.id,n));
                           }),
                     ]),
-                    if(canRepair||canReview)...[
+                    if(canEditRotation||canReview||canInitial)...[
                       SizedBox(height:ui.sectionGap),
                       ActionNavigationGroup(children:[
                         ExpansionTile(title:const Text('Opciones avanzadas'),
                           subtitle:const Text('Reparación y revisión'),leading:Icon(Icons.build_outlined,color:colors.primary),
                           children:[
                             if(canRepair)ActionNavigationTile(icon:Icons.reorder_rounded,title:'Reparar orden de rotación',
-                              subtitle:'Reconstruir solo las sesiones pendientes',onTap:_busy||!canAdapt?null:()=>_repairRotation(prepared,routines,byId,now)),
+                              subtitle:'Cambiar próxima sesión sin cambiar el ciclo',onTap:_busy||!canAdapt?null:()=>_repairRotation(prepared,routines,byId,now)),
+                            if(canEditRotation)ActionNavigationTile(icon:Icons.swap_vert,title:'Corregir ciclo de rotación',
+                              subtitle:'Reordenar todas las rutinas del ciclo',onTap:_busy||!canAdapt?null:()=>_editRotationOrder(prepared,byId)),
+                            if(canInitial)ActionNavigationTile(icon:Icons.history,title:'Incorporar actividad anterior',
+                              subtitle:'Registros anteriores a la activación de esta semana',
+                              onTap:_busy||!canAdapt?null:()async{
+                                final credits=await ProgramStartCreditsSheet.show(context,ref,prepared.routineIds,
+                                  {for(final r in routines)r.id:r.name},activationDate:prepared.startedAt);
+                                if(credits==null||credits.isEmpty||!mounted)return;
+                                await _apply('Incorporar actividad anterior',
+                                  'Solo se atribuyen las fechas y rutinas confirmadas. Las declaraciones no generan estadísticas.',
+                                  (p,r,n)=>ProgramAdaptationPolicy.configureInitialCredits(p,r,n,credits,
+                                    ref.read(workoutHistoryProvider),ref.read(trainingProgramListProvider)));
+                              }),
                             if(canReview)ActionNavigationTile(icon:Icons.fact_check_outlined,title:'Revisar sesión en curso',
                               subtitle:'Liberar reservas sin entrenamiento guardado',onTap:_busy?null:()async{
                                 if(!await _confirm('Revisar reservas','Se conservará cualquier entrenamiento activo o guardado.')||!mounted||_busy)return;
@@ -649,6 +690,9 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                 minHeight: 6, color: colors.primary, backgroundColor: colors.surfaceHigh,
                 borderRadius: BorderRadius.circular(AppRadius.full)),
               const SizedBox(height: AppSpacing.xs),
+              if(state.initialWeekTarget!=null&&state.week==TrainingProgram.localWeekStart(active.startedAt))
+                const Text('Primera semana · objetivo ajustado a las oportunidades disponibles.'),
+              const Text('Semana del programa: tiempo transcurrido. La rotación continúa desde la siguiente posición; no se acumulan sesiones adicionales.'),
               Text('${AppDateText.short(state.week)} – ${AppDateText.short(TrainingProgram.shiftCalendarDays(state.week,6))}',
                 style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
             ]),
@@ -710,7 +754,8 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               final date = flexible ? row.notBefore : projectedDates[row.id];
               final missed = !flexible && active.scheduleMode == ProgramScheduleMode.fixed &&
                 row.status == PlanOccurrenceStatus.pending && date != null && date.isBefore(ProgramAdaptationPolicy.day(now));
-              final label = done?(row.retrospective?'Completada · Vinculada':'Completada'):omitted?'Omitida':paused?'Pausada':reserved?(live?'En curso':'Pendiente de revisar'):
+              final declared=prepared.completions.any((c)=>c.workoutSessionId==row.workoutId&&c.declared);
+              final label = done?(declared?'Declarada · Sin datos de series':row.retrospective?'Completada · Vinculada':'Completada'):omitted?'Omitida':paused?'Pausada':reserved?(live?'En curso':'Pendiente de revisar'):
                 missed?'Pendiente de recuperar':row.notBefore!=null&&row.notBefore!.isAfter(ProgramAdaptationPolicy.day(now))?'Pospuesta':
                 next?'Siguiente sesión':!flexible&&date==null&&active.scheduleMode==ProgramScheduleMode.continuous?'Pendiente · sin día disponible':'Pendiente';
               return ListTile(key:ValueKey('adaptive_slot_${row.id}'),
@@ -766,4 +811,57 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     ), // Scaffold
     ); // PopScope
   }
+}
+
+/// Shared setup for new program activation and an untouched onboarding plan.
+class ProgramStartCreditsSheet {
+  static Future<List<ProgramStartCredit>?> show(BuildContext context,WidgetRef ref,
+      List<String> ids,Map<String,String> names,{DateTime? activationDate}) async {
+    final now=activationDate??DateTime.now();
+    final today=ProgramAdaptationPolicy.day(now);
+    final monday=TrainingProgram.localWeekStart(today);
+    if(today==monday)return const [];
+    final history=ref.read(workoutHistoryProvider);
+    final claimed={for(final p in ref.read(trainingProgramListProvider))
+      for(final c in p.completions)c.workoutSessionId};
+    final chosen=<DateTime,ProgramStartCredit>{};
+    return BottomActionSheet.open<List<ProgramStartCredit>>(context:context,builder:(ctx)=>
+      StatefulBuilder(builder:(ctx,change)=>AppSheetFrame(
+        title:'Comenzar esta semana',onClose:()=>Navigator.pop(ctx),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Puedes comenzar desde hoy o incorporar sesiones realizadas antes de activar el programa. Las declaraciones no generan series ni estadísticas. Selecciona solo registros reales.'),
+          for(var date=monday;date.isBefore(today);date=TrainingProgram.shiftCalendarDays(date,1))
+            Builder(builder:(context){
+              final day=date;
+              final options=<ProgramStartCredit>[];
+              for(final id in ids){
+                final matches=history.where((s)=>s.routineId==id&&
+                  ProgramAdaptationPolicy.day(s.finishedAt)==day&&!s.finishedAt.isAfter(now)&&
+                  TodaysWorkoutStatus.isComplete(s)).toList();
+                if(matches.isEmpty)options.add((date:day,routineId:id,workoutId:null));
+                else for(final session in matches.where((s)=>!claimed.contains(s.id))){
+                  options.add((date:day,routineId:id,workoutId:session.id));
+                }
+              }
+              return Padding(padding:const EdgeInsets.only(top:12),
+                child:InputDecorator(decoration:InputDecoration(labelText:AppDateText.medium(day)),
+                  child:DropdownButtonHideUnderline(child:DropdownButton<ProgramStartCredit>(
+                    isExpanded:true,value:chosen[day],hint:const Text('Sin incorporar'),
+                    items:[const DropdownMenuItem<ProgramStartCredit>(value:null,child:Text('Sin incorporar')),
+                      for(final item in options)DropdownMenuItem(value:item,
+                        child:Text('${names[item.routineId]??item.routineId} · ${item.workoutId==null?'Declarar':'Registro existente'}',
+                          overflow:TextOverflow.ellipsis))],
+                    onChanged:(value)=>change((){
+                      if(value==null)chosen.remove(day);else chosen[day]=value;
+                    }),
+                  ))));
+            }),
+        ]),
+        footer:AdaptiveActionRow(children:[
+          OutlinedButton(onPressed:()=>Navigator.pop(ctx,const <ProgramStartCredit>[]),child:const Text('Desde hoy')),
+          FilledButton(onPressed:chosen.isEmpty?null:()=>Navigator.pop(ctx,chosen.values.toList()),child:const Text('Incorporar')),
+        ]),
+      )));
+  }
+
 }

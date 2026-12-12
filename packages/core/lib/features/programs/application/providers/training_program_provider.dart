@@ -118,6 +118,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     bool activate = true,
     String? confirmedActiveId,
     String? sourcePresetId,
+    List<ProgramStartCredit> initialCredits = const [],
   }) async {
     if (routineIds.isEmpty) {
       throw ArgumentError('Un programa necesita al menos una rutina.');
@@ -149,7 +150,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
 
     ProgramRoutineOrderPolicy.validateWeeklyConfiguration(program);
     final saved = activate
-        ? await _switchActive(program.id, confirmedActiveId, newProgram: program)
+        ? await _switchActive(program.id, confirmedActiveId, newProgram: program, initialCredits: initialCredits)
         : await _saveInactive(program);
     refresh();
     return saved;
@@ -299,7 +300,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   }
 
   Future<TrainingProgram> _switchActive(String id, String? confirmedActiveId,
-      {TrainingProgram? newProgram}) {
+      {TrainingProgram? newProgram, List<ProgramStartCredit> initialCredits = const []}) {
     final now = DateTime.now();
     return _repository.switchActive(
       id: id, expectedActiveId: confirmedActiveId, newProgram: newProgram,
@@ -321,15 +322,17 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
         // An unused draft starts today; a previously used plan keeps its
         // original date, completion ledger and pending rotation.
         if (program.completions.isEmpty && program.adaptation == null) {
-          return program.copyWith(startedAt: now);
+          return ProgramAdaptationPolicy.startNew(program,ref.read(routineListProvider),now,
+            initialCredits,ref.read(workoutHistoryProvider),_repository.getAll());
         }
         return ProgramAdaptationPolicy.resume(program, now);
       },
     );
   }
 
-  Future<void> activate(String programId, {String? confirmedActiveId}) async {
-    await _switchActive(programId, confirmedActiveId);
+  Future<void> activate(String programId, {String? confirmedActiveId,
+      List<ProgramStartCredit> initialCredits = const []}) async {
+    await _switchActive(programId, confirmedActiveId, initialCredits:initialCredits);
     refresh();
   }
 
@@ -381,8 +384,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     refresh();
   }
 
-  Future<void> resume(String programId, {String? confirmedActiveId}) =>
-      activate(programId, confirmedActiveId: confirmedActiveId);
+  Future<void> resume(String programId, {String? confirmedActiveId,
+      List<ProgramStartCredit> initialCredits = const []}) =>
+      activate(programId, confirmedActiveId: confirmedActiveId, initialCredits:initialCredits);
 
   /// Apply an exception to the reconciled active plan and persist it before
   /// reporting success. UI selects the command, Core owns the transition.
@@ -570,10 +574,6 @@ final nextProgramSessionProvider = Provider<NextProgramSession?>((ref) {
     trainingWeekdays: trainingWeekdays,
     scheduledDate: scheduledDate,
     occurrenceId: plan.nextSuggestion?.occurrenceId,
-    targetSessionsPerWeek:
-        ProgramScheduleProjector.effectiveTargetSessionsPerWeek(
-      reconciled,
-      routines,
-    ),
+    targetSessionsPerWeek: plan.target,
   );
 });

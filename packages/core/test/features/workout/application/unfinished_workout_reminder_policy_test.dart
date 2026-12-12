@@ -17,6 +17,16 @@ void main() {
       started.add(const Duration(hours: 24)),
     ]);
   });
+  test('cross-midnight finish review survives recent edits and uses actual finish',(){
+    final friday=DateTime(2026,12,11,18);
+    final saturday=DateTime(2026,12,12,9);
+    expect(UnfinishedWorkoutReminderPolicy.requiresFinishReview(friday,saturday,saturday),isTrue);
+    expect(UnfinishedWorkoutReminderPolicy.reviewedFinishAt(friday,saturday,75),DateTime(2026,12,11,19,15));
+    expect(UnfinishedWorkoutReminderPolicy.reviewedFinishAt(saturday,saturday,75),isNull);
+    expect(UnfinishedWorkoutReminderPolicy.reviewedFinishAt(friday,saturday,0),isNull);
+    expect(UnfinishedWorkoutReminderPolicy.reviewedFinishAt(friday,saturday,721),isNull);
+    expect(UnfinishedWorkoutReminderPolicy.requiresFinishReview(friday,friday,friday.add(const Duration(hours:1))),isFalse);
+  });
   test('past reminders are never fired retroactively', () {
     expect(UnfinishedWorkoutReminderPolicy.upcoming(
       lastActivityAt: started, now: started.add(const Duration(days: 3)),

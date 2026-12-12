@@ -1,4 +1,5 @@
 import 'workout_entry_values.dart';
+import 'unfinished_workout_reminder_policy.dart';
 import 'dart:async';
 import 'package:core/features/recovery/application/recovery_session_snapshot.dart';
 
@@ -993,14 +994,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if (state.session == null) return null;
 
     final now = DateTime.now();
-    final duration = actualDurationMinutes == null
-        ? now.difference(state.session!.startedAt).inSeconds
-        : Duration(
-            minutes: actualDurationMinutes.clamp(1, 720).toInt(),
-          ).inSeconds;
-    final recordedFinish = actualDurationMinutes == null
-        ? now
-        : state.session!.startedAt.add(Duration(seconds: duration));
+    final recordedFinish = actualDurationMinutes == null ? now :
+      UnfinishedWorkoutReminderPolicy.reviewedFinishAt(state.session!.startedAt,now,actualDurationMinutes);
+    if(recordedFinish==null)return null;
+    final duration=recordedFinish.difference(state.session!.startedAt).inSeconds;
 
     final finalSession = WorkoutSession(
       id: state.session!.id,
