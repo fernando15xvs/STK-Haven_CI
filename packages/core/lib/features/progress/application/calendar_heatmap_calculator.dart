@@ -172,6 +172,25 @@ class ActivityHistory {
       }))))),today);
   }
 
+  /// Filter the already eligible, deduplicated activity cohort, without
+  /// consulting storage or re-evaluating the original observation instant.
+  List<String> get gymNames => (_byDay.values.expand((sessions)=>sessions)
+    .map((s)=>s.gymNameSnapshot).whereType<String>()
+    .where((name)=>name.isNotEmpty).toSet().toList()..sort());
+
+  ActivityHistory forGym(String? gym) {
+    if(gym==null)return this;
+    // All records were bounded by the original clock in fromSessions.
+    // Rebuilding with the end of asOf retains its day, including late sessions.
+    final end=DateTime(asOf.year,asOf.month,asOf.day+1)
+      .subtract(const Duration(microseconds:1));
+    return ActivityHistory.fromSessions(
+      _byDay.values.expand((sessions)=>sessions)
+        .where((session)=>(session.gymNameSnapshot??'')==gym),
+      now:end,
+    );
+  }
+
   int get activeDays => _byDay.length;
   int get totalWorkouts => _byDay.values.fold(0,(n,s)=>n+s.length);
   int get maxActiveDays => years.fold(0,(n,y)=>y.snapshot.activeDays>n?y.snapshot.activeDays:n);

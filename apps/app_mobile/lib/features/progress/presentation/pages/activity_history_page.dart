@@ -1,4 +1,3 @@
-import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -46,11 +45,10 @@ class _ActivityHistoryPageState extends ConsumerState<ActivityHistoryPage>{
   String? _gym;
   @override
   Widget build(BuildContext context) {
-    final all=ref.watch(workoutHistoryProvider);
-    final now=ref.watch(progressObservationClockProvider);
-    final gyms=all.where((s)=>isRecordedTrainingActivityAsOf(s,now)).map((s)=>s.gymNameSnapshot).whereType<String>().where((s)=>s.isNotEmpty).toSet().toList()..sort();
+    final all=ref.watch(activityHistoryProvider);
+    final gyms=all.gymNames;
     final selected=_gym==null||_gym==''||gyms.contains(_gym)?_gym:null;
-    final history=selected==null?ref.watch(activityHistoryProvider):ActivityHistory.fromSessions(all.where((s)=>isRecordedTrainingActivityAsOf(s,now)&&(s.gymNameSnapshot??'')==selected),now:now);
+    final history=all.forGym(selected);
     final ui=AppUiTokens.of(context);
     return Scaffold(
       appBar:AppBar(title:const Text('Historial de actividad')),
@@ -94,8 +92,7 @@ class _ActivityMonthPage extends ConsumerWidget {
   final String? gym;
   @override
   Widget build(BuildContext context,WidgetRef ref) {
-    final now=ref.watch(progressObservationClockProvider);
-    final history=gym==null?ref.watch(activityHistoryProvider):ActivityHistory.fromSessions(ref.watch(workoutHistoryProvider).where((s)=>isRecordedTrainingActivityAsOf(s,now)&&(s.gymNameSnapshot??'')==gym),now:now);
+    final history=ref.watch(activityHistoryProvider).forGym(gym);
     final unit=ref.watch(settingsProvider).weightUnit;
     return Scaffold(appBar:AppBar(title:Text(AppDateText.monthYear(month))),
       body:SafeArea(top:false,child:ListView(padding:AppUiTokens.of(context).pageInsets(),children:[

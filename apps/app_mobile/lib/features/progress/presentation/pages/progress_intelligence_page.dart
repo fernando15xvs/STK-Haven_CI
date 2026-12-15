@@ -256,7 +256,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
         padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap)),
         children:[
           if(related.length>1)...[
-            AppFilterField<String>(compact:true,label:'Equipamiento',value:related.any((e)=>e.id==focusedId)?focusedId!:related.first.id,
+            AppFilterField<String>(compact:true,label:'Equipamiento',value:related.any((e)=>e.id==focusedId)?focusedId:related.first.id,
               options:[for(final e in related)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
               onChanged:(v)=>setState(()=>_focusedEquipment=v)),
             const Text('Cada equipamiento conserva su propia evolución.'),
@@ -266,7 +266,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
             const AppSectionHeader(title:'Evolución y sesiones'),
             SizedBox(height:ui.itemGap),
           ],
-          if(focusedId!=null&&EquipmentIdentity.isNonMass(focusedId))...[ 
+          if(EquipmentIdentity.isNonMass(focusedId))...[ 
             const Text('Registro de ajustes o niveles. No se calcula evolución de kg, volumen de carga ni récords de fuerza.'),
             if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial de ajustes')),
           ]else if(entry==null)...[
