@@ -156,8 +156,13 @@ void main() {
     expect(container.read(gymProfilesProvider).habitual,'Habitual');
     final stored=GymProfiles.fromJson(Hive.box<dynamic>(HiveBoxes.metadata).get(GymProfiles.key));
     expect(stored.habitual,'Habitual');
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final machine=EquipmentIdentity.create(base,'Habitual','A');
+    await notifier.remember('Habitual',{base.id:machine.id},[base,machine]);
+    expect(container.read(gymProfilesProvider).confirmedPreferences('Habitual',[base,machine]),{base.id:machine.id});
     await notifier.remove('Alternativo');
     expect(container.read(gymProfilesProvider).names,['Habitual']);
+    expect(container.read(gymProfilesProvider).confirmedPreferences('Habitual',[base,machine]),{base.id:machine.id});
   });
 
   test('equipment context survives catalog, draft and history round trip',()async{

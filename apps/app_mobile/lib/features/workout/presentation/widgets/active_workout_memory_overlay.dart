@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -87,7 +88,7 @@ class _ActiveWorkoutMemoryOverlayState
               previousSession,
               exercise.exerciseId,
             );
-            final settings = sheetRef.watch(settingsProvider);
+            final settings = sheetRef.watch(gymProfilesProvider).settingsFor(exercise.exerciseId,sheetRef.watch(settingsProvider));
             final canUndo = sheetRef.watch(
               activeWorkoutProvider.select((state) => state.canUndo),
             );

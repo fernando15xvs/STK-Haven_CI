@@ -1,3 +1,6 @@
+import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/domain/models/progression_suggestion.dart';
 import 'package:core/domain/models/routine.dart';
@@ -102,6 +105,37 @@ void main() {
     final kg = WeightConverter.toCanonicalKg(5, WeightUnit.lb);
     expect(kg, closeTo(2.26796, 0.0001));
     expect(WeightConverter.displayWeight(kg, WeightUnit.lb), closeTo(5, 1e-6));
+  });
+
+  test('machine units and preferred choices are isolated and round trip',(){
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final a=EquipmentIdentity.create(base,'Habitual','A');
+    final b=EquipmentIdentity.create(base,'Visita','B');
+    final catalog=[base,a,b];
+    final original=const GymProfiles().add('Habitual',habitual:true).add('Visita')
+      .withMachineUnit(a.id,WeightUnit.lb)
+      .withMachineUnit(b.id,WeightUnit.kg)
+      .remember('Habitual',{base.id:a.id},catalog)
+      .remember('Visita',{base.id:b.id},catalog);
+    final restored=GymProfiles.fromJson(original.toJson());
+    const settings=SettingsState(weightUnit:WeightUnit.kg);
+    expect(restored.settingsFor(a.id,settings).weightUnit,WeightUnit.lb);
+    expect(restored.settingsFor(b.id,settings).weightUnit,WeightUnit.kg);
+    expect(settings.weightUnit,WeightUnit.kg);
+    final canonical=WeightConverter.toCanonicalKg(50,restored.unitFor(a.id,settings.weightUnit));
+    expect(WeightConverter.displayWeight(canonical,WeightUnit.lb),closeTo(50,1e-6));
+    expect(restored.confirmedPreferences(' habitual ',catalog),{base.id:a.id});
+    expect(restored.confirmedPreferences('Visita',catalog),{base.id:b.id});
+    expect(restored.confirmedPreferences('Habitual',[base,b]),isEmpty);
+    expect(restored.remember('Habitual',{base.id:b.id},catalog).confirmedPreferences('Habitual',catalog),isEmpty);
+    final cleared=restored.remember('Habitual',{base.id:''},catalog);
+    expect(cleared.confirmedPreferences('Habitual',catalog),isEmpty);
+    expect(cleared.confirmedPreferences('Visita',catalog),{base.id:b.id});
+    expect(cleared.habitual,'Habitual');
+    expect(restored.remove('Visita').machineUnits[b.id],WeightUnit.kg);
+    expect(restored.withMachineUnit(a.id,null).unitFor(a.id,WeightUnit.kg),WeightUnit.kg);
+    expect(GymProfiles.fromJson({'names':['Habitual'],'habitual':'Habitual'}).machineUnits,isEmpty);
+    expect(GymProfiles.fromJson({'machineUnits':{'equipment_v1:bad':'lb',a.id:'invalid'}}).machineUnits,isEmpty);
   });
 
   test('old and malformed settings fall back without losing unit', () {

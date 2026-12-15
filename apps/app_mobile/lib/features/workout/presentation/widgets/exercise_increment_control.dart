@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/numeric_input.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -14,7 +15,7 @@ class ExerciseIncrementControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
+    final settings = ref.watch(gymProfilesProvider).settingsFor(exerciseId,ref.watch(settingsProvider));
     final configured = settings.exerciseIncrementsKg[exerciseId];
     final display = WeightConverter.displayWeight(
       configured ?? settings.defaultIncrement, settings.weightUnit,
@@ -36,7 +37,7 @@ class ExerciseIncrementControl extends ConsumerWidget {
         icon: const Icon(Icons.tune, size: 18),
         label: Text(
           'Salto de carga: $shown ${settings.weightUnit.label}'
-          '${configured == null ? ' (perfil)' : ' (ejercicio)'}',
+          '${configured == null ? ' (perfil)' : GymProfiles.namedMachine(exerciseId)?' (máquina)':' (ejercicio)'}',
         ),
       ),
     );

@@ -1,3 +1,5 @@
+import 'package:core/features/exercises/application/gym_context.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:core/core/utils/numeric_input.dart';
@@ -1209,7 +1211,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
+    final settings = ref.watch(gymProfilesProvider).settingsFor(widget.workoutExercise.exerciseId,ref.watch(settingsProvider));
     final memoryAccess = ActiveWorkoutMemoryAccess.maybeOf(context);
     Exercise definition=Exercise(id:widget.workoutExercise.exerciseId,
       name:widget.workoutExercise.exerciseNameSnapshot,muscleGroup:widget.workoutExercise.muscleGroupSnapshot);
@@ -1404,6 +1406,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             _replaceExercise();
                           } else if (action == 'equipment') {
                             _changeEquipment();
+                          } else if(action=='machine_settings'){
+                            MachineSettingsSheet.show(context,widget.workoutExercise.exerciseId,widget.workoutExercise.exerciseNameSnapshot);
                           } else if (action == 'unilateral') {
                             _configureUnilateral();
                           } else if (action == 'exercise_plates') {
@@ -1432,6 +1436,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             ),
                           ),
                           const PopupMenuItem<String>(value:'equipment',child:AppMenuLabel(icon:Icons.settings_outlined,label:'Cambiar equipamiento')),
+                          if(GymProfiles.namedMachine(widget.workoutExercise.exerciseId))
+                            const PopupMenuItem<String>(value:'machine_settings',child:AppMenuLabel(icon:Icons.tune_rounded,label:'Configurar máquina')),
                           const PopupMenuItem<String>(
                             value: 'replace',
                             child: AppMenuLabel(

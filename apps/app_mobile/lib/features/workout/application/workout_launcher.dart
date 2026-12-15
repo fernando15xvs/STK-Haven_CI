@@ -259,6 +259,11 @@ class WorkoutLauncher {
       final choice=await GymContextSheet.choose(context,profiles,selectedRoutine,exercises);
       if(choice==null||!context.mounted)return;
       gymContext=choice.selection;
+      if(gymContext!=null&&choice.rememberedChoices!=null){
+        try{await ref.read(gymProfilesProvider.notifier).remember(gymContext.gymName,choice.rememberedChoices!,exercises);}
+        catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudieron guardar las preferencias de equipamiento.')));return;}
+        if(!context.mounted)return;
+      }
     }
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);

@@ -1,3 +1,5 @@
+import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
 import 'package:core/features/progress/application/progress_analytics_cache.dart';
@@ -84,7 +86,12 @@ void main() {
   test('gym metadata and session place round trip through existing backup',()async{
     final metadata=Hive.box<dynamic>(HiveBoxes.metadata);
     final history=Hive.box<HiveWorkoutSession>(HiveBoxes.history);
-    await metadata.put(GymProfiles.key,const GymProfiles(names:['Habitual'],habitual:'Habitual').toJson());
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final machine=EquipmentIdentity.create(base,'Habitual','A');
+    final profiles=const GymProfiles(names:['Habitual'],habitual:'Habitual')
+      .withMachineUnit(machine.id,WeightUnit.lb)
+      .remember('Habitual',{base.id:machine.id},[base,machine]);
+    await metadata.put(GymProfiles.key,profiles.toJson());
     final workout=originalWorkout('gym-session')..gymNameSnapshot='Visita';
     await history.put(workout.id,workout);
     final service=BackupService();
@@ -93,7 +100,10 @@ void main() {
     await metadata.delete(GymProfiles.key);
     await history.clear();
     await service.restoreBackup(parsed.parsedData!,schemaVersion:parsed.schemaVersion!);
-    expect(GymProfiles.fromJson(metadata.get(GymProfiles.key)).habitual,'Habitual');
+    final restored=GymProfiles.fromJson(metadata.get(GymProfiles.key));
+    expect(restored.habitual,'Habitual');
+    expect(restored.unitFor(machine.id,WeightUnit.kg),WeightUnit.lb);
+    expect(restored.confirmedPreferences('Habitual',[base,machine]),{base.id:machine.id});
     expect(history.get(workout.id)!.gymNameSnapshot,'Visita');
   });
 
