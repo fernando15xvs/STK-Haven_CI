@@ -1,3 +1,5 @@
+import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -24,12 +26,12 @@ class WorkoutLauncher {
   static bool _launching = false;
 
   static Future<void> launch(BuildContext context, WidgetRef ref, Routine routine, {
-    bool independent = false, String? occurrenceId,
+    bool independent = false, String? occurrenceId, bool chooseGym=false,
   }) async {
     if (_launching) return;
     _launching = true;
     try {
-      await _launch(context,ref,routine,independent:independent,occurrenceId:occurrenceId);
+      await _launch(context,ref,routine,independent:independent,occurrenceId:occurrenceId,chooseGym:chooseGym);
     } finally {
       _launching = false;
     }
@@ -41,6 +43,7 @@ class WorkoutLauncher {
     Routine routine, {
     bool independent = false,
     String? occurrenceId,
+    bool chooseGym=false,
   }) async {
     final activeState = ref.read(activeWorkoutProvider);
     final notifier = ref.read(activeWorkoutProvider.notifier);
@@ -176,7 +179,7 @@ class WorkoutLauncher {
         if (selection != null && context.mounted) {
           for (final selected in ref.read(routineListProvider)) {
             if (selected.id == selection.routineId) {
-              await _launch(context, ref, selected, occurrenceId: selection.occurrenceId);
+              await _launch(context, ref, selected, occurrenceId: selection.occurrenceId,chooseGym:chooseGym);
               break;
             }
           }
@@ -250,6 +253,13 @@ class WorkoutLauncher {
         recoveryAdapted = true;
       }
     }
+    final profiles=ref.read(gymProfilesProvider);
+    GymSessionSelection? gymContext;
+    if(chooseGym||profiles.names.isNotEmpty){
+      final choice=await GymContextSheet.choose(context,profiles,selectedRoutine,exercises);
+      if(choice==null||!context.mounted)return;
+      gymContext=choice.selection;
+    }
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);
     final String? sessionId;
@@ -284,7 +294,7 @@ class WorkoutLauncher {
         return;
       }
       notifier.startWorkout(selectedRoutine, exercises, sessionId: workoutId,
-        startedAt: startedAt);
+        startedAt: startedAt,gymContext:gymContext);
     } catch (_) {
       await RecoverySessionSnapshot.discard(workoutId);
       if (sessionId != null) await programNotifier.releaseWorkoutBinding(sessionId);

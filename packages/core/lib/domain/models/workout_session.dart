@@ -341,6 +341,7 @@ class WorkoutSession {
   final String id;
   final String? routineId;
   final String routineNameSnapshot;
+  final String? gymNameSnapshot;
   final DateTime startedAt;
   final DateTime finishedAt;
   final List<WorkoutExercise> exercises;
@@ -352,6 +353,7 @@ class WorkoutSession {
     required this.id,
     this.routineId,
     required this.routineNameSnapshot,
+    this.gymNameSnapshot,
     required this.startedAt,
     required this.finishedAt,
     required this.exercises,

@@ -567,7 +567,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           .clamp(0, 1 << 30)
                           .toInt();
                   return Text(
-                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets series',
+                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets series${session.gymNameSnapshot==null?'':' · ${session.gymNameSnapshot}'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.labelLarge.copyWith(
@@ -1111,13 +1111,18 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     final catalog=ref.read(exerciseListProvider);
     final base=catalog.where((e)=>e.id==EquipmentIdentity.baseId(occurrence.exerciseId)).firstOrNull;
     if(base==null)return;
-    final saved=EquipmentIdentity.variantsFor(base.id,catalog);
+    final gym=original.gymNameSnapshot;
+    final saved=EquipmentIdentity.variantsFor(base.id,catalog).where((e)=>gym==null||EquipmentIdentity.belongsToGym(e,gym)).toList();
     final choice=await BottomActionSheet.show<String>(context:context,title:'Equipamiento de esta sesión',
       contentBuilder:(sheetContext)=>Column(mainAxisSize:MainAxisSize.min,children:[
         const Text('Cada máquina conserva su propio historial. No se transfieren cargas entre equipos. Comprueba la unidad indicada por la máquina antes de registrar un peso.'),
-        ListTile(title:Text(base.name),subtitle:const Text('Registro original · equipamiento sin identificar'),
+        if(gym==null)ListTile(title:Text(base.name),subtitle:const Text('Registro original · equipamiento sin identificar'),
           trailing:occurrence.exerciseId==base.id?const Icon(Icons.check):null,
-          onTap:()=>Navigator.pop(sheetContext,base.id)),
+          onTap:()=>Navigator.pop(sheetContext,base.id))
+        else ListTile(title:const Text('Sin identificar para esta sesión'),
+          subtitle:const Text('No utilizar registros previos de otras máquinas'),
+          trailing:EquipmentIdentity.isUnidentified(occurrence.exerciseId)?const Icon(Icons.check):null,
+          onTap:()=>Navigator.pop(sheetContext,'__unknown_equipment__')),
         for(final e in saved)ListTile(title:Text(e.name),
           trailing:occurrence.exerciseId==e.id?const Icon(Icons.check):null,
           onTap:()=>Navigator.pop(sheetContext,e.id)),
@@ -1126,20 +1131,22 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
       ]));
     if(choice==null||!mounted)return;
     Exercise? target;
-    if(choice=='__new_equipment__'){
-      var gym='',machine='';
+    if(choice=='__unknown_equipment__'&&gym!=null){
+      target=EquipmentIdentity.unidentified(base,gym,'${original.id}:${occurrence.instanceId}');
+    }else if(choice=='__new_equipment__'){
+      var location=gym??'',machine='';
       final names=await showDialog<(String,String)>(context:context,builder:(ctx)=>
         StatefulBuilder(builder:(ctx,change)=>AlertDialog(scrollable:true,title:const Text('Registrar equipamiento'),
           content:Column(mainAxisSize:MainAxisSize.min,children:[
             Text(base.name),
-            TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Gimnasio o lugar'),
-              onChanged:(v)=>change(()=>gym=v)),
+            TextFormField(initialValue:location,enabled:gym==null,maxLength:80,decoration:const InputDecoration(labelText:'Gimnasio o lugar'),
+              onChanged:(v)=>change(()=>location=v)),
             TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Identificación de la máquina'),
               onChanged:(v)=>change(()=>machine=v)),
             const Text('Usa una identificación estable para reconocer esta máquina en otra visita.'),
           ]),
           actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-            FilledButton(onPressed:gym.trim().isEmpty||machine.trim().isEmpty?null:()=>Navigator.pop(ctx,(gym,machine)),
+            FilledButton(onPressed:location.trim().isEmpty||machine.trim().isEmpty?null:()=>Navigator.pop(ctx,(location,machine)),
               child:const Text('Registrar'))])));
       if(names==null||!mounted)return;
       try{

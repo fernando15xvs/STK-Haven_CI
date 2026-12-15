@@ -124,13 +124,15 @@ class CustomExerciseService {
 /// IDs remain unclassified; no mechanical equivalence or load conversion.
 class EquipmentIdentity {
   static const prefix='equipment_v1:';
-  static bool isVariant(String id)=>id.startsWith(prefix);
+  static const unknownPrefix='equipment_unknown_v1:';
+  static bool isUnidentified(String id)=>id.startsWith(unknownPrefix);
+  static bool isVariant(String id)=>id.startsWith(prefix)||isUnidentified(id);
   static String _clean(String value)=>value.trim().replaceAll(RegExp(r'\s+'),' ');
   static String _encode(String value)=>base64Url.encode(utf8.encode(value));
   static String _decode(String value)=>utf8.decode(base64Url.decode(value));
   static String baseId(String id){
     if(!isVariant(id))return id;
-    final parts=id.substring(prefix.length).split(':');
+    final parts=id.substring((isUnidentified(id)?unknownPrefix:prefix).length).split(':');
     if(parts.length!=2)throw ArgumentError('Identidad de equipamiento inválida.');
     return _decode(parts.first);
   }
@@ -154,10 +156,36 @@ class EquipmentIdentity {
       equipment:base.equipment,instructions:base.instructions,media:base.media);
   }
 
+  /// Existing v1 variants encode the normalized gym/machine pair as a hash.
+  /// Recover only a verified match, never infer from a display name alone.
+  static bool belongsToGym(Exercise variant,String gym){
+    if(!isVariant(variant.id)||isUnidentified(variant.id))return false;
+    try{
+      final parts=variant.name.split(' · ');
+      for(var i=1;i<parts.length;i++){
+        if(idFor(baseId(variant.id),gym,parts.skip(i).join(' · '))==variant.id)return true;
+      }
+    }catch(_){}
+    return false;
+  }
+
+  /// A session-local unknown machine is deliberately not comparable with any
+  /// other session. It is a snapshot, not a registered equipment definition.
+  static Exercise unidentified(Exercise base,String gym,String occurrenceKey){
+    final encoded=_encode(baseId(base.id));
+    if(encoded.length>180)throw ArgumentError('Identificador base demasiado largo.');
+    final identity=const Uuid().v5('6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+      jsonEncode([gym,occurrenceKey]));
+    return Exercise(id:'$unknownPrefix$encoded:$identity',
+      name:'${base.name} · ${_clean(gym)} · Sin identificar',
+      muscleGroup:base.muscleGroup,secondaryMuscles:List.unmodifiable(base.secondaryMuscles),
+      equipment:base.equipment,instructions:base.instructions,media:base.media);
+  }
+
   static List<Exercise> variantsFor(String exerciseId,Iterable<Exercise> exercises){
     final base=baseId(exerciseId);
     return exercises.where((e){
-      if(!isVariant(e.id))return false;
+      if(!isVariant(e.id)||isUnidentified(e.id))return false;
       try{return baseId(e.id)==base;}catch(_){return false;}
     }).toList()
       ..sort((a,b)=>a.name.compareTo(b.name));

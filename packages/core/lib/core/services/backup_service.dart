@@ -552,6 +552,7 @@ class BackupService {
         'id': workout.id,
         'routineId': workout.routineId,
         'routineNameSnapshot': workout.routineNameSnapshot,
+        if(workout.gymNameSnapshot!=null)'gymNameSnapshot':workout.gymNameSnapshot,
         'startedAt': workout.startedAt.toIso8601String(),
         'finishedAt': workout.finishedAt.toIso8601String(),
         'durationSeconds': workout.durationSeconds,
@@ -744,6 +745,7 @@ class BackupService {
                 durationSeconds: workout['durationSeconds'],
                 notes: workout['notes'] ?? '',
                 routineNameSnapshot: workout['routineNameSnapshot'] ?? '',
+                gymNameSnapshot:workout['gymNameSnapshot'] as String?,
                 currentRestEndsAt: workout['currentRestEndsAt'] != null
                     ? DateTime.parse(workout['currentRestEndsAt'])
                     : null,

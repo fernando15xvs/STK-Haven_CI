@@ -37,6 +37,18 @@ void main() {
       expect(events.every((e)=>e.exerciseId==b.id),isTrue);
     });
 
+    test('unidentified equipment records do not create comparative PRs',(){
+      final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+      final unknown=EquipmentIdentity.unidentified(base,'Visita','session:slot');
+      final events=PRDetector.analyze(session:WorkoutSession(id:'visit',routineId:'r',
+        routineNameSnapshot:'Rutina',gymNameSnapshot:'Visita',startedAt:baseSession.startedAt,
+        finishedAt:baseSession.finishedAt,durationSeconds:0,
+        exercises:[WorkoutExercise(exerciseId:unknown.id,exerciseNameSnapshot:unknown.name,
+          muscleGroupSnapshot:unknown.muscleGroup,sets:[const WorkoutSet(weight:20,reps:8,completed:true)])]),
+        getBestPreviousValue:(id,type)=>throw StateError('Unknown equipment must not be compared'));
+      expect(events,isEmpty);
+    });
+
     test('Detects Max Weight PR', () {
       final session = WorkoutSession(
         id: 'session_1',

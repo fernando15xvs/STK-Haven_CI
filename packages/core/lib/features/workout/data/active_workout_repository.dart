@@ -64,6 +64,7 @@ class ActiveWorkoutRepository {
         'id': session.id,
         'routineId': session.routineId,
         'routineNameSnapshot': session.routineNameSnapshot,
+        if(session.gymNameSnapshot!=null)'gymNameSnapshot':session.gymNameSnapshot,
         'startedAt': session.startedAt.toIso8601String(),
         'currentRestEndsAt': session.currentRestEndsAt?.toIso8601String(),
         'exercises': session.exercises
@@ -175,6 +176,7 @@ class ActiveWorkoutRepository {
       id: raw['id'] as String,
       routineId: raw['routineId'] as String?,
       routineNameSnapshot: raw['routineNameSnapshot'] as String? ?? '',
+      gymNameSnapshot:raw['gymNameSnapshot'] as String?,
       startedAt: DateTime.parse(raw['startedAt'] as String),
       finishedAt: DateTime.now(),
       exercises: exercises,

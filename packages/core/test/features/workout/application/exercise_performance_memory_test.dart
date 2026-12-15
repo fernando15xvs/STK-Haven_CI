@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -41,6 +42,28 @@ WorkoutSession _session({
 }
 
 void main() {
+  test('session context requires explicit compatible equipment or isolates unknown',(){
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final a=EquipmentIdentity.create(base,'Habitual','A');
+    final b=EquipmentIdentity.create(base,'Visita','B');
+    final catalog=[base,a,b];
+    final visit=GymSessionSelection(gymName:'Visita');
+    final x=visit.resolve(base,catalog,'session-1:slot');
+    final y=visit.resolve(base,catalog,'session-2:slot');
+    expect(EquipmentIdentity.isUnidentified(x.id),isTrue);
+    expect(x.id,isNot(y.id));
+    expect(x.id,isNot(base.id));
+    expect(EquipmentIdentity.baseId(x.id),base.id);
+    final history=[_session(id:'past',routineId:'r',routineName:'R',date:DateTime(2026,9,1),exerciseId:x.id,weight:30,reps:8)];
+    expect(ExercisePerformanceMemory.latestForExerciseInIndex(WorkoutHistoryIndex.build(history),y.id),isNull);
+    expect(GymSessionSelection(gymName:'Visita',equipmentByBaseId:{base.id:b.id})
+      .resolve(base,catalog,'slot').id,b.id);
+    expect(()=>GymSessionSelection(gymName:'Visita',equipmentByBaseId:{base.id:a.id})
+      .resolve(base,catalog,'slot'),throwsStateError);
+    expect(EquipmentIdentity.belongsToGym(a,'habitual'),isTrue);
+    expect(EquipmentIdentity.belongsToGym(a,'Visita'),isFalse);
+  });
+
   test('equipment identities isolate old history and two machines',(){
     final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
     final a=EquipmentIdentity.create(base,'Habitual','A');

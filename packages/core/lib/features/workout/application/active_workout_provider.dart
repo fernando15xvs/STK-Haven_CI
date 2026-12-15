@@ -12,6 +12,8 @@ import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
+import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
@@ -170,6 +172,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       id: draft.id,
       routineId: draft.routineId,
       routineNameSnapshot: draft.routineNameSnapshot,
+      gymNameSnapshot: draft.gymNameSnapshot,
       startedAt: draft.startedAt,
       finishedAt: draft.finishedAt,
       durationSeconds: draft.durationSeconds,
@@ -190,15 +193,17 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     bool? prefillFromExerciseMemory,
     String? sessionId,
     DateTime? startedAt,
+    GymSessionSelection? gymContext,
   }) {
     _cancelTimers();
     _undoSession = null;
     final settings = ref.read(settingsProvider);
     final defaultSideRest = settings.unilateralSideRestSeconds;
 
+    final workoutId=sessionId??const Uuid().v4();
     var exercises = routine.exercises
         .map((re) {
-          final ex = allExercises.firstWhere(
+          final original = allExercises.firstWhere(
             (e) => e.id == re.exerciseId,
             orElse: () => Exercise(
               id: re.exerciseId,
@@ -207,6 +212,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             ),
           );
 
+          final instance=const Uuid().v4();
+          final ex=gymContext?.resolve(original,allExercises,'$workoutId:$instance')??original;
           final isMainExercise = re.phase == RoutineExercisePhase.main;
           final phaseSetType = switch (re.phase) {
             RoutineExercisePhase.mobility => WorkoutSetType.mobility,
@@ -260,8 +267,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           ];
 
           return WorkoutExercise(
-            instanceId: const Uuid().v4(),
-            exerciseId: re.exerciseId,
+            instanceId: instance,
+            exerciseId: ex.id,
             exerciseNameSnapshot: ex.name,
             muscleGroupSnapshot: ex.muscleGroup,
             secondaryMusclesSnapshot:List.unmodifiable(ex.secondaryMuscles),
@@ -277,9 +284,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         .toList(growable: false);
 
     var session = WorkoutSession(
-      id: sessionId ?? const Uuid().v4(),
+      id: workoutId,
       routineId: routine.id,
       routineNameSnapshot: routine.name,
+      gymNameSnapshot:gymContext?.gymName,
       startedAt: startedAt ?? DateTime.now(),
       finishedAt: startedAt ?? DateTime.now(),
       durationSeconds: 0,
@@ -317,6 +325,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           id: session.id,
           routineId: session.routineId,
           routineNameSnapshot: session.routineNameSnapshot,
+      gymNameSnapshot: session.gymNameSnapshot,
           startedAt: session.startedAt,
           finishedAt: session.finishedAt,
           durationSeconds: session.durationSeconds,
@@ -736,6 +745,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final current=session.exercises[index];
     if(!EquipmentIdentity.canChange(current)||
       EquipmentIdentity.baseId(current.exerciseId)!=EquipmentIdentity.baseId(target.id))return false;
+    if(session.gymNameSnapshot!=null&&!EquipmentIdentity.isUnidentified(target.id)&&
+      !EquipmentIdentity.belongsToGym(target,session.gymNameSnapshot!))return false;
     if(current.exerciseId==target.id)return true;
     _captureUndo();
     final exercises=session.exercises.toList();
@@ -759,7 +770,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final hasCompletedWork = current.sets.any(
       (set) => set.completed || set.leftCompleted || set.rightCompleted,
     );
-    if (hasCompletedWork) return false;
+    if (hasCompletedWork || !EquipmentIdentity.canChange(current)) return false;
+    final replacementContext=_contextualExercise(replacement);
 
     _captureUndo();
     final resetSets = current.sets
@@ -777,10 +789,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
     exercises[exerciseIndex] = WorkoutExercise(
       instanceId: current.instanceId.isEmpty ? const Uuid().v4() : current.instanceId,
-      exerciseId: replacement.id,
-      exerciseNameSnapshot: replacement.name,
-      muscleGroupSnapshot: replacement.muscleGroup,
-            secondaryMusclesSnapshot:List.unmodifiable(replacement.secondaryMuscles),
+      exerciseId: replacementContext.id,
+      exerciseNameSnapshot: replacementContext.name,
+      muscleGroupSnapshot: replacementContext.muscleGroup,
+      secondaryMusclesSnapshot:List.unmodifiable(replacementContext.secondaryMuscles),
       sets: resetSets,
       supersetGroupId: current.supersetGroupId,
     );
@@ -925,8 +937,17 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     _persistDraft();
   }
 
+  Exercise _contextualExercise(Exercise exercise){
+    final session=state.session!;
+    final gym=session.gymNameSnapshot;
+    if(gym==null||EquipmentIdentity.belongsToGym(exercise,gym))return exercise;
+    return GymSessionSelection(gymName:gym).resolve(exercise,
+      ref.read(exerciseListProvider),'${session.id}:${const Uuid().v4()}');
+  }
+
   void addExercise(Exercise exercise) {
     if (state.session == null) return;
+    final contextual=_contextualExercise(exercise);
 
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
@@ -934,10 +955,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     exercises.add(
       WorkoutExercise(
         instanceId: const Uuid().v4(),
-        exerciseId: exercise.id,
-        exerciseNameSnapshot: exercise.name,
-        muscleGroupSnapshot: exercise.muscleGroup,
-            secondaryMusclesSnapshot:List.unmodifiable(exercise.secondaryMuscles),
+        exerciseId: contextual.id,
+        exerciseNameSnapshot: contextual.name,
+        muscleGroupSnapshot: contextual.muscleGroup,
+        secondaryMusclesSnapshot:List.unmodifiable(contextual.secondaryMuscles),
         sets: [
           WorkoutSet(
             weight: 0,
@@ -1020,6 +1041,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       id: state.session!.id,
       routineId: state.session!.routineId,
       routineNameSnapshot: state.session!.routineNameSnapshot,
+      gymNameSnapshot: state.session!.gymNameSnapshot,
       startedAt: state.session!.startedAt,
       finishedAt: recordedFinish,
       durationSeconds: duration,
@@ -1132,6 +1154,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       id: savedSession.id,
       routineId: savedSession.routineId,
       routineNameSnapshot: savedSession.routineNameSnapshot,
+      gymNameSnapshot: savedSession.gymNameSnapshot,
       startedAt: resumedStartedAt,
       finishedAt: now,
       durationSeconds: savedSession.durationSeconds,
@@ -1224,6 +1247,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       id: state.session!.id,
       routineId: state.session!.routineId,
       routineNameSnapshot: state.session!.routineNameSnapshot,
+      gymNameSnapshot: state.session!.gymNameSnapshot,
       startedAt: state.session!.startedAt,
       finishedAt: state.session!.finishedAt,
       durationSeconds: DateTime.now()

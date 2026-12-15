@@ -159,6 +159,7 @@ class _WorkoutDetailPageState extends State<_WorkoutDetailPage> {
         itemBuilder:(context,index){
           if(index==0)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(session.routineNameSnapshot.isEmpty?'Entrenamiento libre':session.routineNameSnapshot,style:AppTypography.headlineLarge),
+            if(session.gymNameSnapshot!=null)Text(session.gymNameSnapshot!,style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
             Text('${AppDateText.full(session.finishedAt)} · ${AppDateText.clock(session.finishedAt.toLocal().hour*60+session.finishedAt.toLocal().minute)}',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
             SizedBox(height:ui.itemGap),
             PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

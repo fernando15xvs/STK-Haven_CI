@@ -32,6 +32,7 @@ class WorkoutRepository {
       startedAt: stored.startedAt, finishedAt: stored.finishedAt,
       exercises: stored.exercises, durationSeconds: stored.durationSeconds,
       notes: note.trim(), routineNameSnapshot: stored.routineNameSnapshot,
+      gymNameSnapshot: stored.gymNameSnapshot,
       currentRestEndsAt: stored.currentRestEndsAt,
     ));
     return true;
@@ -48,6 +49,7 @@ class WorkoutRepository {
     await _box.put(id,HiveWorkoutSession(id:stored.id,routineId:stored.routineId,
       startedAt:start,finishedAt:finish,durationSeconds:seconds,exercises:stored.exercises,
       notes:stored.notes,routineNameSnapshot:stored.routineNameSnapshot,
+      gymNameSnapshot:stored.gymNameSnapshot,
       currentRestEndsAt:stored.currentRestEndsAt));
     await _box.flush();
   }
@@ -82,6 +84,7 @@ class WorkoutRepository {
       id: model.id,
       routineId: model.routineId,
       routineNameSnapshot: model.routineNameSnapshot,
+      gymNameSnapshot: model.gymNameSnapshot,
       startedAt: model.startedAt,
       finishedAt: model.finishedAt,
       durationSeconds: model.durationSeconds,
@@ -136,6 +139,7 @@ class WorkoutRepository {
       id: h.id,
       routineId: h.routineId,
       routineNameSnapshot: h.routineNameSnapshot,
+      gymNameSnapshot: h.gymNameSnapshot,
       startedAt: h.startedAt,
       finishedAt: h.finishedAt,
       durationSeconds: h.durationSeconds,

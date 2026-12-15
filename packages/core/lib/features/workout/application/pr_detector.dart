@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import '../../../core/utils/fitness_math.dart';
 import '../../../domain/models/personal_record.dart';
 import '../../../domain/models/workout_session.dart';
@@ -13,6 +14,7 @@ class PRDetector {
     const uuid = Uuid();
 
     for (final exercise in session.exercises) {
+      if(EquipmentIdentity.isUnidentified(exercise.exerciseId))continue;
       double maxWeightInSession = 0.0;
       double max1RMInSession = 0.0;
       double maxSetVolumeInSession = 0.0;

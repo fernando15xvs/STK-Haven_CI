@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/add_program_routines_page.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_overview_page.dart';
@@ -301,6 +302,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       onSelected: (action) {
         switch (action) {
           case 'view': _viewRoutine(context, routine); break;
+          case 'gym_visit': WorkoutLauncher.launch(context,ref,routine,chooseGym:true); break;
           case 'edit':
             _openRoutineEditor(context, ref, routine);
             break;
@@ -314,6 +316,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       },
       itemBuilder: (_) => [
         item('view', 'Ver rutina', Icons.visibility_outlined),
+        if(!completed&&!ref.watch(activeWorkoutProvider).isActive) item('gym_visit','Elegir gimnasio para esta sesión',Icons.location_on_outlined),
         item('edit', completed ? 'Editar rutina' : 'Editar', Icons.edit_outlined),
         item('notes', completed ? 'Nota de rutina' : 'Nota', Icons.sticky_note_2_outlined),
         if (completed) item('independent', 'Entrenar independiente', Icons.play_circle_outline),
@@ -341,6 +344,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
           subtitle: 'Editar, activar y organizar programas',
           onTap: () => Navigator.pop(ctx, 'programs'),
         ),
+        ActionNavigationTile(icon:Icons.location_on_outlined,title:'Gimnasios',
+          subtitle:'Gestionar lugares de entrenamiento',onTap:()=>Navigator.pop(ctx,'gyms')),
         ActionNavigationTile(
           key: const ValueKey('train_manage_templates'),
           icon: Icons.layers_outlined,
@@ -355,6 +360,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       case 'programs':
         Navigator.push(context, MaterialPageRoute(
           builder: (_) => const TrainingProgramsPage()));
+        break;
+      case 'gyms':
+        Navigator.push(context,MaterialPageRoute(builder:(_)=>const GymProfilesPage()));
         break;
       case 'templates':
         Navigator.push(context, MaterialPageRoute(

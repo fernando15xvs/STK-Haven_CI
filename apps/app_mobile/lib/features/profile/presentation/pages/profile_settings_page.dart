@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -56,6 +57,8 @@ class ProfileSettingsPage extends ConsumerWidget {
                 compact:true,value:settings.weightUnit.label,
                 onTap: () => _open(context, const TrainingPreferencesPage()),
               ),
+              ActionNavigationTile(icon:Icons.location_on_outlined,title:'Gimnasios',compact:true,
+                onTap:()=>_open(context,const GymProfilesPage())),
               ActionNavigationTile(
                 icon: Icons.notifications_none_rounded,
                 title: 'Notificaciones',

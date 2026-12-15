@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
 import 'package:core/features/progress/application/progress_analytics_cache.dart';
 import 'package:core/features/workout/application/providers/personal_record_provider.dart';
@@ -78,6 +79,22 @@ void main() {
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
+  });
+
+  test('gym metadata and session place round trip through existing backup',()async{
+    final metadata=Hive.box<dynamic>(HiveBoxes.metadata);
+    final history=Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await metadata.put(GymProfiles.key,const GymProfiles(names:['Habitual'],habitual:'Habitual').toJson());
+    final workout=originalWorkout('gym-session')..gymNameSnapshot='Visita';
+    await history.put(workout.id,workout);
+    final service=BackupService();
+    final parsed=service.validateBackup(service.createBackup());
+    expect(parsed.isValid,isTrue);
+    await metadata.delete(GymProfiles.key);
+    await history.clear();
+    await service.restoreBackup(parsed.parsedData!,schemaVersion:parsed.schemaVersion!);
+    expect(GymProfiles.fromJson(metadata.get(GymProfiles.key)).habitual,'Habitual');
+    expect(history.get(workout.id)!.gymNameSnapshot,'Visita');
   });
 
   test('progress providers refresh independent writes and restored records', () async {

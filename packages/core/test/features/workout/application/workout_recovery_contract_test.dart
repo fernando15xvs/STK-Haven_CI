@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'dart:io';
 
 import 'package:core/database/hive/hive_adapters.dart';
@@ -144,6 +145,21 @@ void main() {
     },
   );
 
+  test('gym profiles persist independently of session-only visits',()async{
+    final container=ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier=container.read(gymProfilesProvider.notifier);
+    await notifier.add('Habitual',habitual:true);
+    await notifier.add('Alternativo');
+    await notifier.add(' habitual ');
+    expect(container.read(gymProfilesProvider).names,['Habitual','Alternativo']);
+    expect(container.read(gymProfilesProvider).habitual,'Habitual');
+    final stored=GymProfiles.fromJson(Hive.box<dynamic>(HiveBoxes.metadata).get(GymProfiles.key));
+    expect(stored.habitual,'Habitual');
+    await notifier.remove('Alternativo');
+    expect(container.read(gymProfilesProvider).names,['Habitual']);
+  });
+
   test('equipment context survives catalog, draft and history round trip',()async{
     final box=await Hive.openBox<HiveExercise>('equipment_identity_roundtrip');
     final catalog=ExerciseRepository(box);
@@ -159,17 +175,21 @@ void main() {
     final changed=EquipmentIdentity.changePending(pending,variant);
     final draft=WorkoutSession(id:original.id,routineId:original.routineId,
       routineNameSnapshot:original.routineNameSnapshot,startedAt:original.startedAt,
-      finishedAt:original.finishedAt,durationSeconds:original.durationSeconds,exercises:[changed]);
+      finishedAt:original.finishedAt,durationSeconds:original.durationSeconds,exercises:[changed],gymNameSnapshot:'Gimnasio alternativo');
     await ActiveWorkoutRepository(activeWorkoutBox).saveDraft(draft);
     final restored=ActiveWorkoutRepository(activeWorkoutBox).getDraft()!;
     expect(restored.exercises.single.exerciseId,variant.id);
     expect(restored.exercises.single.exerciseNameSnapshot,variant.name);
     expect(restored.routineId,original.routineId);
+    expect(restored.gymNameSnapshot,'Gimnasio alternativo');
     await WorkoutRepository(historyBox).saveWorkoutSession(restored);
     final saved=WorkoutRepository(historyBox).getAllSessions().single;
     expect(saved.exercises.single.exerciseId,variant.id);
     expect(saved.exercises.single.exerciseNameSnapshot,variant.name);
     expect(saved.routineId,original.routineId);
+    expect(saved.gymNameSnapshot,'Gimnasio alternativo');
+    await WorkoutRepository(historyBox).updateSessionNote(saved.id,'Nota');
+    expect(WorkoutRepository(historyBox).getSession(saved.id)!.gymNameSnapshot,'Gimnasio alternativo');
     await box.close();
   });
 
