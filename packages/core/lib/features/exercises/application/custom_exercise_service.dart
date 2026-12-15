@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import 'package:core/domain/models/workout_session.dart';
 import 'package:core/core/constants/preset_exercises.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/routine.dart';
@@ -24,7 +27,7 @@ class CustomExerciseService {
   static final Set<String> _presetIds =
       presetExercises.map((exercise) => exercise.id).toSet();
 
-  static bool isCustom(Exercise exercise) => !_presetIds.contains(exercise.id);
+  static bool isCustom(Exercise exercise) => !_presetIds.contains(exercise.id) && !EquipmentIdentity.isVariant(exercise.id);
 
   static bool isPresetId(String exerciseId) => _presetIds.contains(exerciseId);
 
@@ -112,5 +115,66 @@ class CustomExerciseService {
       if (seen.add(key)) normalized.add(clean);
     }
     return normalized;
+  }
+}
+
+
+/// A comparable movement on one explicitly named piece of equipment.
+/// The persistent catalog ID is also the history, PR and memory key. Legacy
+/// IDs remain unclassified; no mechanical equivalence or load conversion.
+class EquipmentIdentity {
+  static const prefix='equipment_v1:';
+  static bool isVariant(String id)=>id.startsWith(prefix);
+  static String _clean(String value)=>value.trim().replaceAll(RegExp(r'\s+'),' ');
+  static String _encode(String value)=>base64Url.encode(utf8.encode(value));
+  static String _decode(String value)=>utf8.decode(base64Url.decode(value));
+  static String baseId(String id){
+    if(!isVariant(id))return id;
+    final parts=id.substring(prefix.length).split(':');
+    if(parts.length!=2)throw ArgumentError('Identidad de equipamiento inválida.');
+    return _decode(parts.first);
+  }
+  static String idFor(String exerciseId,String gym,String machine){
+    final location=_clean(gym).toLowerCase(), equipment=_clean(machine).toLowerCase();
+    if(location.isEmpty||equipment.isEmpty||location.length>80||equipment.length>80){
+      throw ArgumentError('Indica un gimnasio y una máquina (máximo 80 caracteres).');
+    }
+    final base=_encode(baseId(exerciseId));
+    if(base.length>190)throw ArgumentError('Identificador base demasiado largo.');
+    // Hive keys are bounded. Hash the normalized pair; keep the reversible base ID.
+    final identity=const Uuid().v5('6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+      jsonEncode([location,equipment]));
+    return '$prefix$base:$identity';
+  }
+  static Exercise create(Exercise base,String gym,String machine){
+    if(isVariant(base.id))throw ArgumentError('Selecciona el ejercicio base.');
+    return Exercise(id:idFor(base.id,gym,machine),
+      name:'${base.name} · ${_clean(gym)} · ${_clean(machine)}',
+      muscleGroup:base.muscleGroup,secondaryMuscles:List.unmodifiable(base.secondaryMuscles),
+      equipment:base.equipment,instructions:base.instructions,media:base.media);
+  }
+
+  static List<Exercise> variantsFor(String exerciseId,Iterable<Exercise> exercises){
+    final base=baseId(exerciseId);
+    return exercises.where((e){
+      if(!isVariant(e.id))return false;
+      try{return baseId(e.id)==base;}catch(_){return false;}
+    }).toList()
+      ..sort((a,b)=>a.name.compareTo(b.name));
+  }
+
+  static bool canChange(WorkoutExercise exercise)=>!exercise.sets.any((s)=>
+    s.completed||s.leftCompleted||s.rightCompleted||s.recordedOutcome!=null);
+
+  /// Same movement only. Preserve unilateral/phase/rest/superset structure;
+  /// clear all unperformed drafts, never move recorded results to another ID.
+  static WorkoutExercise changePending(WorkoutExercise current,Exercise target){
+    if(baseId(current.exerciseId)!=baseId(target.id)||!canChange(current)){
+      throw StateError('El movimiento cambió o ya tiene resultados registrados.');
+    }
+    if(current.exerciseId==target.id)return current;
+    return current.copyWith(exerciseId:target.id,exerciseNameSnapshot:target.name,
+      sets:[for(final s in current.sets)WorkoutSet(weight:0,reps:0,completed:false,
+        setType:s.setType,restSeconds:s.restSeconds,sideRestSeconds:s.sideRestSeconds)]);
   }
 }

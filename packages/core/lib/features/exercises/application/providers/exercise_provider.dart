@@ -42,6 +42,19 @@ class ExerciseListNotifier extends Notifier<List<Exercise>> {
     _refreshFromRepository();
   }
 
+  /// Register or reuse a stable, separately comparable equipment variant.
+  Future<Exercise> registerEquipment(String exerciseId,String gym,String machine) async {
+    final repo=ref.read(exerciseRepositoryProvider);
+    final base=state.where((e)=>e.id==EquipmentIdentity.baseId(exerciseId)).firstOrNull;
+    if(base==null)throw StateError('El ejercicio base ya no está disponible.');
+    final variant=EquipmentIdentity.create(base,gym,machine);
+    final existing=repo.getExerciseById(variant.id);
+    if(existing!=null){_refreshFromRepository();return existing;}
+    await repo.addExercise(variant);
+    _refreshFromRepository();
+    return variant;
+  }
+
   Future<Exercise> createCustomExercise(CustomExerciseDraft draft) async {
     final error = CustomExerciseService.validateDraft(
       draft,
@@ -83,7 +96,8 @@ class ExerciseListNotifier extends Notifier<List<Exercise>> {
     Iterable<Routine> routines = const [],
   }) async {
     if (!CustomExerciseService.isCustom(exercise)) return false;
-    if (CustomExerciseService.isReferencedByRoutine(exercise.id, routines)) {
+    if (EquipmentIdentity.variantsFor(exercise.id,state).isNotEmpty ||
+        CustomExerciseService.isReferencedByRoutine(exercise.id, routines)) {
       return false;
     }
     await ref.read(exerciseRepositoryProvider).deleteExercise(exercise.id);

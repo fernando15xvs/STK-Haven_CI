@@ -1,3 +1,5 @@
+import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:test/test.dart';
 import 'package:core/domain/models/personal_record.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -17,6 +19,22 @@ void main() {
         durationSeconds: 0,
         exercises: [],
       );
+    });
+
+    test('new equipment never compares a record against the base or another machine',(){
+      final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+      final a=EquipmentIdentity.create(base,'Gym','A');
+      final b=EquipmentIdentity.create(base,'Gym','B');
+      final asked=<String>{};
+      final events=PRDetector.analyze(session:WorkoutSession(id:'visit',routineId:'routine_1',
+        routineNameSnapshot:'Push A',startedAt:baseSession.startedAt,
+        finishedAt:baseSession.finishedAt,durationSeconds:0,
+        exercises:[WorkoutExercise(exerciseId:b.id,exerciseNameSnapshot:b.name,muscleGroupSnapshot:b.muscleGroup,
+          sets:[const WorkoutSet(weight:20,reps:8,completed:true)])]),
+        getBestPreviousValue:(id,type){asked.add(id);return id==a.id||id==base.id?100:null;});
+      expect(asked,{b.id});
+      expect(events,isNotEmpty);
+      expect(events.every((e)=>e.exerciseId==b.id),isTrue);
     });
 
     test('Detects Max Weight PR', () {

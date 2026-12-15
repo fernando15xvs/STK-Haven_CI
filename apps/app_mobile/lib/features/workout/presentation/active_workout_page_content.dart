@@ -32,6 +32,7 @@ import 'package:core/domain/models/progression_suggestion.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/features/tools/application/training_tools.dart';
 import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_summary_page.dart';
@@ -1099,6 +1100,67 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     );
   }
 
+  Future<void> _changeEquipment() async {
+    final original=ref.read(activeWorkoutProvider).session;
+    final occurrence=widget.workoutExercise;
+    if(original==null||!EquipmentIdentity.canChange(occurrence)){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text(
+        'Este ejercicio ya tiene resultados. Conserva sus registros y añade otro ejercicio si cambias de máquina.')));
+      return;
+    }
+    final catalog=ref.read(exerciseListProvider);
+    final base=catalog.where((e)=>e.id==EquipmentIdentity.baseId(occurrence.exerciseId)).firstOrNull;
+    if(base==null)return;
+    final saved=EquipmentIdentity.variantsFor(base.id,catalog);
+    final choice=await BottomActionSheet.show<String>(context:context,title:'Equipamiento de esta sesión',
+      contentBuilder:(sheetContext)=>Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Cada máquina conserva su propio historial. No se transfieren cargas entre equipos. Comprueba la unidad indicada por la máquina antes de registrar un peso.'),
+        ListTile(title:Text(base.name),subtitle:const Text('Registro original · equipamiento sin identificar'),
+          trailing:occurrence.exerciseId==base.id?const Icon(Icons.check):null,
+          onTap:()=>Navigator.pop(sheetContext,base.id)),
+        for(final e in saved)ListTile(title:Text(e.name),
+          trailing:occurrence.exerciseId==e.id?const Icon(Icons.check):null,
+          onTap:()=>Navigator.pop(sheetContext,e.id)),
+        ListTile(leading:const Icon(Icons.add),title:const Text('Registrar otra máquina'),
+          onTap:()=>Navigator.pop(sheetContext,'__new_equipment__')),
+      ]));
+    if(choice==null||!mounted)return;
+    Exercise? target;
+    if(choice=='__new_equipment__'){
+      var gym='',machine='';
+      final names=await showDialog<(String,String)>(context:context,builder:(ctx)=>
+        StatefulBuilder(builder:(ctx,change)=>AlertDialog(scrollable:true,title:const Text('Registrar equipamiento'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(base.name),
+            TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Gimnasio o lugar'),
+              onChanged:(v)=>change(()=>gym=v)),
+            TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Identificación de la máquina'),
+              onChanged:(v)=>change(()=>machine=v)),
+            const Text('Usa una identificación estable para reconocer esta máquina en otra visita.'),
+          ]),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+            FilledButton(onPressed:gym.trim().isEmpty||machine.trim().isEmpty?null:()=>Navigator.pop(ctx,(gym,machine)),
+              child:const Text('Registrar'))])));
+      if(names==null||!mounted)return;
+      try{
+        target=await ref.read(exerciseListProvider.notifier).registerEquipment(base.id,names.$1,names.$2);
+      }catch(_){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo registrar el equipamiento.')));
+        return;
+      }
+    }else{
+      target=catalog.where((e)=>e.id==choice).firstOrNull;
+    }
+    if(!mounted||target==null)return;
+    final current=ref.read(activeWorkoutProvider).session;
+    if(current==null||current.id!=original.id)return;
+    final index=current.exercises.indexWhere((e)=>e.instanceId==occurrence.instanceId&&e.exerciseId==occurrence.exerciseId);
+    final changed=ref.read(activeWorkoutProvider.notifier).changeEquipment(index,target);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(changed?
+      'Equipamiento seleccionado. Los datos anteriores corresponden solo a esta identidad.':
+      'El ejercicio cambió o ya tiene resultados registrados.')));
+  }
+
   Future<void> _replaceExercise() async {
     final hasCompletedWork = widget.workoutExercise.sets.any(
       (set) => set.completed || set.leftCompleted || set.rightCompleted,
@@ -1333,6 +1395,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             _editNotes();
                           } else if (action == 'replace') {
                             _replaceExercise();
+                          } else if (action == 'equipment') {
+                            _changeEquipment();
                           } else if (action == 'unilateral') {
                             _configureUnilateral();
                           } else if (action == 'exercise_plates') {
@@ -1360,6 +1424,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                               active: widget.workoutExercise.notes.trim().isNotEmpty,
                             ),
                           ),
+                          const PopupMenuItem<String>(value:'equipment',child:AppMenuLabel(icon:Icons.settings_outlined,label:'Cambiar equipamiento')),
                           const PopupMenuItem<String>(
                             value: 'replace',
                             child: AppMenuLabel(

@@ -1,3 +1,5 @@
+import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/exercise_performance_memory.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
@@ -39,6 +41,38 @@ WorkoutSession _session({
 }
 
 void main() {
+  test('equipment identities isolate old history and two machines',(){
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final a=EquipmentIdentity.create(base,'Habitual','A');
+    final b=EquipmentIdentity.create(base,'Visita','B');
+    expect(a.id,isNot(b.id));
+    expect(a.id,isNot(base.id));
+    expect(EquipmentIdentity.idFor(base.id,' habitual ','a'),a.id);
+    expect(EquipmentIdentity.baseId(a.id),base.id);
+    expect(CustomExerciseService.isCustom(a),isFalse);
+    final history=[
+      _session(id:'legacy',routineId:'r',routineName:'R',date:DateTime(2026,9,1),exerciseId:base.id,weight:40,reps:8),
+      _session(id:'a',routineId:'r',routineName:'R',date:DateTime(2026,9,2),exerciseId:a.id,weight:30,reps:8),
+      _session(id:'b',routineId:'r',routineName:'R',date:DateTime(2026,9,3),exerciseId:b.id,weight:50,reps:8),
+    ];
+    final index=WorkoutHistoryIndex.build(history);
+    expect(ExercisePerformanceMemory.latestForExerciseInIndex(index,a.id)!.latestRepresentativeSet!.weight,30);
+    expect(ExercisePerformanceMemory.latestForExerciseInIndex(index,b.id)!.latestRepresentativeSet!.weight,50);
+    expect(ExercisePerformanceMemory.latestForExerciseInIndex(index,base.id)!.latestRepresentativeSet!.weight,40);
+    final pending=history.first.exercises.single.copyWith(instanceId:'slot',
+      unilateral:true,supersetGroupId:'pair',
+      sets:[const WorkoutSet(weight:40,reps:8,completed:false,restSeconds:90)]);
+    final changed=EquipmentIdentity.changePending(pending,b);
+    expect(changed.exerciseId,b.id);
+    expect(changed.instanceId,'slot');
+    expect(changed.unilateral,isTrue);
+    expect(changed.supersetGroupId,'pair');
+    expect(changed.sets.single.weight,0);
+    expect(changed.sets.single.reps,0);
+    expect(changed.sets.single.restSeconds,90);
+    expect(()=>EquipmentIdentity.changePending(history.first.exercises.single,b),throwsStateError);
+  });
+
   group('ExercisePerformanceMemory', () {
     test('same exerciseId follows latest performance across routines A/B/C', () {
       final monday = _session(

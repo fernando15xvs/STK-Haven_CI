@@ -11,6 +11,7 @@ import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
@@ -726,6 +727,22 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       session: _rebuildSession(exercises, state.session?.currentRestEndsAt),
     );
     _persistDraft();
+  }
+
+  /// Change only this occurrence, never the routine or the recorded history.
+  bool changeEquipment(int index,Exercise target){
+    final session=state.session;
+    if(session==null||index<0||index>=session.exercises.length)return false;
+    final current=session.exercises[index];
+    if(!EquipmentIdentity.canChange(current)||
+      EquipmentIdentity.baseId(current.exerciseId)!=EquipmentIdentity.baseId(target.id))return false;
+    if(current.exerciseId==target.id)return true;
+    _captureUndo();
+    final exercises=session.exercises.toList();
+    exercises[index]=EquipmentIdentity.changePending(current,target);
+    state=state.copyWith(session:_rebuildSession(exercises,session.currentRestEndsAt));
+    _persistDraft();
+    return true;
   }
 
   /// Replaces an exercise only while it has no completed work. This avoids

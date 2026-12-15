@@ -5,6 +5,10 @@ import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/database/hive/models/hive_routine.dart';
 import 'package:core/database/hive/models/hive_workout_session.dart';
 import 'package:core/domain/models/routine.dart';
+import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/database/hive/models/hive_exercise.dart';
+import 'package:core/features/exercises/data/exercise_repository.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
@@ -139,6 +143,35 @@ void main() {
       expect(replayed.nextRoutineId, 'lower-a');
     },
   );
+
+  test('equipment context survives catalog, draft and history round trip',()async{
+    final box=await Hive.openBox<HiveExercise>('equipment_identity_roundtrip');
+    final catalog=ExerciseRepository(box);
+    final base=Exercise(id:'bench-press',name:'Press banca',muscleGroup:'Pecho');
+    final variant=EquipmentIdentity.create(base,'Gimnasio alternativo','Máquina 2');
+    await catalog.addExercise(base);
+    await catalog.addExercise(variant);
+    expect(catalog.getExerciseById(variant.id)!.name,variant.name);
+    final original=_session(complete:false);
+    final pending=original.exercises.single.copyWith(sets:[
+      const WorkoutSet(weight:60,reps:10,completed:false),
+    ]);
+    final changed=EquipmentIdentity.changePending(pending,variant);
+    final draft=WorkoutSession(id:original.id,routineId:original.routineId,
+      routineNameSnapshot:original.routineNameSnapshot,startedAt:original.startedAt,
+      finishedAt:original.finishedAt,durationSeconds:original.durationSeconds,exercises:[changed]);
+    await ActiveWorkoutRepository(activeWorkoutBox).saveDraft(draft);
+    final restored=ActiveWorkoutRepository(activeWorkoutBox).getDraft()!;
+    expect(restored.exercises.single.exerciseId,variant.id);
+    expect(restored.exercises.single.exerciseNameSnapshot,variant.name);
+    expect(restored.routineId,original.routineId);
+    await WorkoutRepository(historyBox).saveWorkoutSession(restored);
+    final saved=WorkoutRepository(historyBox).getAllSessions().single;
+    expect(saved.exercises.single.exerciseId,variant.id);
+    expect(saved.exercises.single.exerciseNameSnapshot,variant.name);
+    expect(saved.routineId,original.routineId);
+    await box.close();
+  });
 
   test('timing correction preserves history identity and program credit across weeks',()async{
     final original=_session(complete:true);
