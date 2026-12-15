@@ -95,6 +95,14 @@ class GamificationNotifier extends Notifier<GamificationState> {
     await _repository.saveGamificationState(next);state=next;
   });
 
+  /// Recalculate date-derived evidence without re-awarding XP or medals.
+  Future<void> reconcileCorrectedHistory()=>_serialize(()async{
+    final history=ref.read(workoutHistoryProvider);
+    final next=recognizeHistory(state.copyWith(workoutStreak:longestStreak(history)),history,DateTime.now());
+    await _repository.saveGamificationState(next);
+    state=next;
+  });
+
   Future<void> setFavoriteAchievement(String? id) => _serialize(() async {
     if(id!=null&&!state.achievements.any((a)=>a.id==id&&a.isUnlocked))throw ArgumentError('Medalla no desbloqueada');
     final next=state.copyWith(favoriteAchievementId:id,clearFavoriteAchievement:id==null);

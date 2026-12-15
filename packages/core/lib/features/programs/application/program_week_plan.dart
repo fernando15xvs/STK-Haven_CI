@@ -59,7 +59,8 @@ class ProgramWeekPlan {
         ProgramWeekSlot(id: o.id, routineId: o.routineId, ordinal: index,
           date: p.scheduleMode == ProgramScheduleMode.flexible ? null :
             o.status == PlanOccurrenceStatus.completed && completions[o.workoutId] != null
-              ? ProgramAdaptationPolicy.day(completions[o.workoutId]!.completedAt)
+              ? (TrainingProgram.localWeekStart(completions[o.workoutId]!.completedAt)==o.week
+                  ? ProgramAdaptationPolicy.day(completions[o.workoutId]!.completedAt) : null)
               : p.scheduleMode == ProgramScheduleMode.continuous && o.status == PlanOccurrenceStatus.pending
                 ? projected[o.id] : o.date,
           completion: completions[o.workoutId], status: o.status,

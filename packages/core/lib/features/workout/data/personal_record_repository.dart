@@ -32,6 +32,18 @@ class PersonalRecordRepository {
     }
   }
 
+  /// Keep the earned event and recorded value; only synchronize its date.
+  Future<void> correctWorkoutDate(String workoutId,DateTime finish) async {
+    for(final key in _box.keys.toList()){
+      final event=_box.get(key);
+      if(event==null||event.workoutSessionId!=workoutId||event.achievedAt==finish)continue;
+      await _box.put(key,HivePersonalRecord(id:event.id,workoutSessionId:event.workoutSessionId,
+        exerciseId:event.exerciseId,exerciseNameSnapshot:event.exerciseNameSnapshot,type:event.type,
+        previousValue:event.previousValue,newValue:event.newValue,achievedAt:finish));
+    }
+    await _box.flush();
+  }
+
   PersonalRecordEvent _fromHive(HivePersonalRecord hive) {
     return PersonalRecordEvent(
       id: hive.id,

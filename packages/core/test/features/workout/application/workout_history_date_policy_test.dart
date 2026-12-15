@@ -18,6 +18,15 @@ void main() {
     expect(completed.startedAt.day, 12);
   });
 
+  test('historical correction rejects overlap and future finish',(){
+    final a=sample('a',DateTime(2026,12,12,8),DateTime(2026,12,12,9));
+    final b=sample('b',DateTime(2026,12,11,18),DateTime(2026,12,11,19));
+    final now=DateTime(2026,12,12,10);
+    expect(WorkoutHistoryDatePolicy.correctedFinish(a,DateTime(2026,12,11,16),75,now,[a,b]),DateTime(2026,12,11,17,15));
+    expect(()=>WorkoutHistoryDatePolicy.correctedFinish(a,DateTime(2026,12,11,17,30),75,now,[a,b]),throwsStateError);
+    expect(()=>WorkoutHistoryDatePolicy.correctedFinish(a,now,75,now,[a,b]),throwsArgumentError);
+  });
+
   test('finish-time ordering and explicit local timezone conversion', () {
     final old = sample('old', DateTime.utc(2026, 11, 13, 5),
         DateTime.utc(2026, 11, 13, 6));

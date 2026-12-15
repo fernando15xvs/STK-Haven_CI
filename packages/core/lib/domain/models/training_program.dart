@@ -24,6 +24,7 @@ class ProgramCompletion {
   final int programWeek;
   /// A user-confirmed pre-app occurrence, not a workout-history record.
   final bool declared;
+  final DateTime? creditedWeek;
 
   const ProgramCompletion({
     required this.workoutSessionId,
@@ -32,7 +33,13 @@ class ProgramCompletion {
     required this.rotationIndex,
     required this.programWeek,
     this.declared = false,
+    this.creditedWeek,
   });
+
+  ProgramCompletion withCorrectedTime(DateTime finish,DateTime week) => ProgramCompletion(
+    workoutSessionId:workoutSessionId,routineId:routineId,completedAt:finish,
+    rotationIndex:rotationIndex,programWeek:programWeek,declared:declared,
+    creditedWeek:creditedWeek??week);
 
   Map<String, dynamic> toJson() => {
         'workoutSessionId': workoutSessionId,
@@ -41,6 +48,7 @@ class ProgramCompletion {
         'rotationIndex': rotationIndex,
         'programWeek': programWeek,
         if (declared) 'declared': true,
+        if (creditedWeek != null) 'creditedWeek': creditedWeek!.toIso8601String(),
       };
 
   factory ProgramCompletion.fromJson(Map<String, dynamic> json) {
@@ -51,6 +59,7 @@ class ProgramCompletion {
       rotationIndex: (json['rotationIndex'] as num?)?.toInt() ?? 0,
       programWeek: (json['programWeek'] as num?)?.toInt() ?? 1,
       declared: json['declared'] == true,
+      creditedWeek: DateTime.tryParse(json['creditedWeek']?.toString()??''),
     );
   }
 }
@@ -163,7 +172,7 @@ class TrainingProgram {
     final creditedWeeks = {for (final o in adaptation?.occurrences ?? const <PlanOccurrence>[])
       if (o.workoutId != null) o.workoutId!: o.week};
     final matches = completions.where((item) {
-      final credited = creditedWeeks[item.workoutSessionId];
+      final credited = creditedWeeks[item.workoutSessionId] ?? item.creditedWeek;
       return credited != null ? credited == start :
         !item.completedAt.isBefore(start) && item.completedAt.isBefore(end);
     })

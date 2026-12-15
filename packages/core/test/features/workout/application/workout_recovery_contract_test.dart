@@ -8,6 +8,7 @@ import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
+import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
@@ -29,6 +30,9 @@ void main() {
     );
     Hive.init(tempDirectory.path);
     registerHiveAdapters();
+    await Hive.openBox<dynamic>(HiveBoxes.metadata);
+    await Hive.openBox<dynamic>(HiveBoxes.trainingPrograms);
+    await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
     activeWorkoutBox = await Hive.openBox<dynamic>(HiveBoxes.activeWorkout);
     historyBox = await Hive.openBox<HiveWorkoutSession>(
       HiveBoxes.history,
@@ -42,6 +46,9 @@ void main() {
     await activeWorkoutBox.clear();
     await historyBox.clear();
     await routinesBox.clear();
+    await Hive.box<dynamic>(HiveBoxes.metadata).clear();
+    await Hive.box<dynamic>(HiveBoxes.trainingPrograms).clear();
+    await Hive.box<dynamic>(HiveBoxes.restoreJournal).clear();
   });
 
   tearDownAll(() async {
@@ -132,6 +139,50 @@ void main() {
       expect(replayed.nextRoutineId, 'lower-a');
     },
   );
+
+  test('timing correction preserves history identity and program credit across weeks',()async{
+    final original=_session(complete:true);
+    final history=WorkoutRepository(historyBox);
+    await history.saveWorkoutSession(original);
+    final programs=TrainingProgramRepository.fromHive();
+    final base=TrainingProgram(id:'p',name:'Plan',routineIds:['upper-a','lower-a'],
+      createdAt:DateTime(2026,9,1),startedAt:DateTime(2026,9,1));
+    final plan=ProgramRotationCoordinator.reconcile(base,[original]);
+    await programs.save(plan);
+    final start=DateTime(2026,9,21,18), now=DateTime(2026,9,22,9);
+    final corrected=await WorkoutTimingJournal.correct(original,start,75,now);
+    expect(corrected.id,original.id);
+    expect(corrected.finishedAt,DateTime(2026,9,21,19,15));
+    expect(corrected.exercises.single.sets.map((s)=>s.weight),original.exercises.single.sets.map((s)=>s.weight));
+    expect(history.getAllSessions(),hasLength(1));
+    final saved=programs.getById('p')!;
+    expect(saved.completions.single.completedAt,corrected.finishedAt);
+    expect(saved.completionsInLocalWeek(original.finishedAt),hasLength(1));
+    expect(saved.completionsInLocalWeek(corrected.finishedAt),isEmpty);
+    expect(saved.nextRotationIndex,plan.nextRotationIndex);
+    expect(ProgramRotationCoordinator.reconcile(saved,[corrected]).completions,hasLength(1));
+    expect(Hive.box<dynamic>(HiveBoxes.restoreJournal).containsKey(WorkoutTimingJournal.key),isFalse);
+    await expectLater(WorkoutTimingJournal.correct(original,start,75,now),throwsStateError);
+    expect((await WorkoutTimingJournal.correct(corrected,start,75,now)).id,original.id);
+  });
+
+  test('startup rolls forward a persisted timing journal idempotently',()async{
+    final original=_session(complete:true);
+    final history=WorkoutRepository(historyBox);
+    await history.saveWorkoutSession(original);
+    final journal=Hive.box<dynamic>(HiveBoxes.restoreJournal);
+    final start=DateTime(2026,9,19,18),finish=DateTime(2026,9,19,19);
+    await journal.put(WorkoutTimingJournal.key,{'id':original.id,
+      'oldStart':original.startedAt.toIso8601String(),'oldFinish':original.finishedAt.toIso8601String(),
+      'oldSeconds':original.durationSeconds,'start':start.toIso8601String(),
+      'finish':finish.toIso8601String(),'seconds':3600});
+    expect(WorkoutTimingJournal.requireIdle,throwsStateError);
+    await WorkoutTimingJournal.recoverOnStartup();
+    await WorkoutTimingJournal.recoverOnStartup();
+    expect(history.getAllSessions().single.finishedAt,finish);
+    expect(history.getAllSessions().single.id,original.id);
+    expect(journal.containsKey(WorkoutTimingJournal.key),isFalse);
+  });
 
   test('discard removes only its own incomplete history snapshot', () async {
     final partial = _session(complete: false);

@@ -1,4 +1,5 @@
 import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/workout/data/workout_repository.dart';
 import 'package:hive/hive.dart';
 import '../../core/services/backup_service.dart';
 import 'hive_adapters.dart';
@@ -54,5 +55,6 @@ class HiveDatabase {
     // damaged data. The exception can be handled by startup recovery UX.
     await BackupService.recoverInterruptedRestore();
     await ProgramDraftJournal.recoverOnStartup();
+    await WorkoutTimingJournal.recoverOnStartup();
   }
 }

@@ -28,6 +28,27 @@ void main() {
     exercises: [WorkoutExercise(exerciseId: 'e', exerciseNameSnapshot: 'E',
       muscleGroupSnapshot: 'Torso', sets: [WorkoutSet(weight: 10, reps: 8, completed: complete)])]);
 
+  test('exchange rest day preserves order, weekly target and rollover',(){
+    final mon=DateTime(2026,12,14,9);
+    final base=plan(mode:ProgramScheduleMode.continuous).copyWith(startedAt:mon,trainingWeekdays:{1,2,4,5,6});
+    final p=ProgramAdaptationPolicy.prepare(base,const [],mon);
+    for(final d in [DateTime(2026,12,16),DateTime(2026,12,20)]){
+      final changed=ProgramAdaptationPolicy.exchangeRestDay(p,const [],mon,mon,d);
+      final restored=TrainingProgram.fromJson(changed.toJson());
+      final projected=view(restored,mon);
+      expect(projected.target,5);
+      expect(projected.completed,0);
+      expect(projected.slots.map((s)=>s.routineId),view(p,mon).slots.map((s)=>s.routineId));
+      expect(projected.slots.where((s)=>s.date!=null).length,5);
+      expect(projected.slots.map((s)=>s.date),contains(d));
+      expect(projected.slots.map((s)=>s.date),isNot(contains(ProgramAdaptationPolicy.day(mon))));
+      expect(restored.trainingWeekdays,p.trainingWeekdays);
+      final rolled=ProgramAdaptationPolicy.prepare(restored,const [],DateTime(2026,12,21));
+      expect(rolled.adaptation!.exceptionalAvailableDays,isEmpty);
+      expect(rolled.adaptation!.unavailableDays,isEmpty);
+    }
+  });
+
   test('Friday activation with no prior activity does not allocate five positions',(){
     final friday=DateTime(2026,12,11,9), monday=DateTime(2026,12,14,9);
     final base=plan(mode:ProgramScheduleMode.continuous).copyWith(trainingWeekdays:{1,2,4,5,6});

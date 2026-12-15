@@ -1,4 +1,12 @@
 import 'package:hive/hive.dart';
+import 'package:core/database/hive/hive_boxes.dart';
+import 'package:core/database/hive/models/hive_personal_record.dart';
+import 'package:core/features/workout/data/personal_record_repository.dart';
+import 'package:core/features/programs/data/training_program_repository.dart';
+import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/workout/application/workout_history_date_policy.dart';
+import 'package:core/features/workout/application/todays_workout_status.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -10,11 +18,13 @@ class WorkoutRepository {
   WorkoutRepository(this._box);
 
   Future<void> saveWorkoutSession(WorkoutSession session) async {
+    WorkoutTimingJournal.requireIdle();
     await _box.put(session.id, _toHive(session));
   }
 
   /// Only change the note on the latest stored session.
   Future<bool> updateSessionNote(String id, String note) async {
+    WorkoutTimingJournal.requireIdle();
     final stored = _box.get(id);
     if (stored == null) return false;
     await _box.put(id, HiveWorkoutSession(
@@ -27,6 +37,21 @@ class WorkoutRepository {
     return true;
   }
 
+  WorkoutSession? getSession(String id){
+    final stored=_box.get(id);
+    return stored==null?null:_fromHive(stored);
+  }
+
+  Future<void> _writeTiming(String id,DateTime start,DateTime finish,int seconds) async {
+    final stored=_box.get(id);
+    if(stored==null)throw StateError('El entrenamiento ya no existe.');
+    await _box.put(id,HiveWorkoutSession(id:stored.id,routineId:stored.routineId,
+      startedAt:start,finishedAt:finish,durationSeconds:seconds,exercises:stored.exercises,
+      notes:stored.notes,routineNameSnapshot:stored.routineNameSnapshot,
+      currentRestEndsAt:stored.currentRestEndsAt));
+    await _box.flush();
+  }
+
   List<WorkoutSession> getAllSessions() {
     return _box.values.map(_fromHive).toList();
   }
@@ -34,6 +59,7 @@ class WorkoutRepository {
   /// Remove a previously saved *partial* snapshot when its active draft is
   /// discarded. Never delete a completed historical workout with the same id.
   Future<bool> deleteIncompleteWorkoutSession(String id) async {
+    WorkoutTimingJournal.requireIdle();
     final stored = _box.get(id);
     if (stored == null) return false;
     final workingSets = stored.exercises
@@ -167,5 +193,81 @@ class WorkoutRepository {
           )
           .toList(),
     );
+  }
+}
+
+/// Local durable roll-forward journal. Recover before providers observe
+/// an interrupted history/program correction.
+class WorkoutTimingJournal {
+  static const key='pending_workout_timing_v1';
+  static bool _busy=false;
+
+  static void requireIdle(){
+    if(_busy||(Hive.isBoxOpen(HiveBoxes.restoreJournal)&&
+      Hive.box<dynamic>(HiveBoxes.restoreJournal).containsKey(key))){
+      throw StateError('Hay una corrección pendiente. Reinicia STK Haven antes de continuar.');
+    }
+  }
+
+  static WorkoutRepository _history()=>WorkoutRepository(Hive.box<HiveWorkoutSession>(HiveBoxes.history));
+
+  static Future<WorkoutSession> correct(WorkoutSession expected,DateTime start,int minutes,DateTime now) async {
+    requireIdle();
+    ProgramDraftJournal.requireIdle();
+    _busy=true;
+    try{
+      final history=_history(), stored=history.getSession(expected.id);
+      final programs=TrainingProgramRepository.fromHive();
+      final journal=Hive.box<dynamic>(HiveBoxes.restoreJournal);
+      if(journal.containsKey('pending_restore_v1')||ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout)).hasDraft){
+        throw StateError('Finaliza el entrenamiento activo o la restauración.');
+      }
+      if(stored==null||stored.startedAt!=expected.startedAt||stored.finishedAt!=expected.finishedAt||
+        stored.durationSeconds!=expected.durationSeconds||!TodaysWorkoutStatus.isComplete(stored)){
+        throw StateError('El registro cambió o está incompleto.');
+      }
+      final finish=WorkoutHistoryDatePolicy.correctedFinish(stored,start,minutes,now,history.getAllSessions());
+      if(stored.startedAt==start&&stored.finishedAt==finish&&stored.durationSeconds==minutes*60)return stored;
+      for(final p in programs.getAll()){
+        final linked=p.completions.any((c)=>c.workoutSessionId==stored.id&&!c.declared);
+        if(!linked && ((p.isActive&&p.adaptation==null&&p.routineIds.contains(stored.routineId))||
+            (p.adaptation?.bindings[stored.id]?.isNotEmpty??false))){
+          throw StateError('Revisa primero la vinculación pendiente del programa.');
+        }
+      }
+      await journal.put(key,{'id':stored.id,'oldStart':stored.startedAt.toIso8601String(),
+        'oldFinish':stored.finishedAt.toIso8601String(),'oldSeconds':stored.durationSeconds,
+        'start':start.toIso8601String(),'finish':finish.toIso8601String(),'seconds':minutes*60});
+      await journal.flush();
+      await _recover(journal,history,programs);
+      return history.getSession(stored.id)!;
+    }finally{_busy=false;}
+  }
+
+  static Future<void> _recover(Box<dynamic> journal,WorkoutRepository history,TrainingProgramRepository programs) async {
+    final raw=journal.get(key);
+    if(raw==null)return;
+    if(raw is! Map)throw StateError('Registro de corrección inválido.');
+    final id=raw['id'] as String, start=DateTime.parse(raw['start'] as String),
+      finish=DateTime.parse(raw['finish'] as String), seconds=raw['seconds'] as int;
+    final oldStart=DateTime.parse(raw['oldStart'] as String),oldFinish=DateTime.parse(raw['oldFinish'] as String);
+    final stored=history.getSession(id);
+    if(stored==null||!(stored.startedAt==oldStart&&stored.finishedAt==oldFinish&&stored.durationSeconds==raw['oldSeconds']||
+        stored.startedAt==start&&stored.finishedAt==finish&&stored.durationSeconds==seconds)){
+      throw StateError('El registro de recuperación ya no coincide.');
+    }
+    await history._writeTiming(id,start,finish,seconds);
+    await programs.correctWorkoutCompletionTime(id,finish);
+    if(Hive.isBoxOpen(HiveBoxes.personalRecords)){
+      await PersonalRecordRepository(Hive.box<HivePersonalRecord>(HiveBoxes.personalRecords)).correctWorkoutDate(id,finish);
+    }
+    await journal.delete(key);
+    await journal.flush();
+  }
+
+  static Future<void> recoverOnStartup() async {
+    final journal=Hive.box<dynamic>(HiveBoxes.restoreJournal);
+    if(!journal.containsKey(key))return;
+    await _recover(journal,_history(),TrainingProgramRepository.fromHive());
   }
 }

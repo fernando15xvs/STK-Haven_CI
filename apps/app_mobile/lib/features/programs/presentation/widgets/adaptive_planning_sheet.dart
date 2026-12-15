@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
 import 'package:core/features/programs/application/program_plan_insights.dart';
+import 'package:core/features/programs/application/program_schedule_projector.dart';
 import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -184,29 +185,62 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
       });
   }
 
+  Future<void> _absenceToday(TrainingProgram prepared,DateTime now) async {
+    final routines=ref.read(routineListProvider);
+    final today=ProgramAdaptationPolicy.day(now), state=prepared.adaptation!;
+    final options=<DateTime>[
+      for(var d=TrainingProgram.shiftCalendarDays(today,1);
+          d.isBefore(TrainingProgram.shiftCalendarDays(state.week,7));d=TrainingProgram.shiftCalendarDays(d,1))
+        if(!ProgramAdaptationPolicy.isAvailableOn(prepared,routines,d)&&
+          !prepared.completions.any((c)=>ProgramAdaptationPolicy.day(c.completedAt)==d))d,
+    ];
+    final action=await _select('No puedo entrenar hoy',[
+      if(options.isNotEmpty)'swap','availability','rest'
+    ],(id)=>switch(id){
+      'swap'=>'Intercambiar con un día de descanso',
+      'availability'=>'Reorganizar disponibilidad semanal',
+      _=>'Descansar hoy',
+    });
+    if(action==null||!mounted)return;
+    if(action=='availability'){await _editAvailability(prepared,now);return;}
+    if(action=='swap'){
+      final date=await _select('Elegir día disponible',options,AppDateText.full);
+      if(date==null||!mounted)return;
+      await _apply('Intercambiar días','El cambio solo afecta esta semana. No se completa ninguna sesión automáticamente.',
+        (p,r,n)=>ProgramAdaptationPolicy.exchangeRestDay(p,r,n,today,date));
+      return;
+    }
+    await _apply('Descansar hoy','La sesión queda pendiente. Puedes continuar cuando estés disponible.',
+      (p,r,n)=>ProgramAdaptationPolicy.setUnavailableDays(p,r,n,{
+        ...ProgramAdaptationPolicy.prepare(p,r,n).adaptation!.unavailableDays.where((d)=>!d.isBefore(today)&&TrainingProgram.localWeekStart(d)==state.week),today}));
+  }
+
   Future<void> _editAvailability(TrainingProgram prepared, DateTime now) async {
     final today = ProgramAdaptationPolicy.day(now);
     final end = TrainingProgram.shiftCalendarDays(prepared.adaptation!.week,7);
-    final selected = prepared.adaptation!.unavailableDays.where((d)=>!d.isBefore(today)&&d.isBefore(end)).toSet();
-    final days = <DateTime>[];
-    for (var d=prepared.adaptation!.week; d.isBefore(end); d=TrainingProgram.shiftCalendarDays(d,1)) {
-      days.add(d);
-    }
+    final routines=ref.read(routineListProvider);
+    final state=prepared.adaptation!;
+    final days=<DateTime>[for(var d=state.week;d.isBefore(end);d=TrainingProgram.shiftCalendarDays(d,1))d];
+    final completed=prepared.completions.map((c)=>ProgramAdaptationPolicy.day(c.completedAt)).toSet();
+    final editable=days.where((d)=>!d.isBefore(today)&&!completed.contains(d)).toSet();
+    final selected=days.where((d)=>ProgramAdaptationPolicy.isAvailableOn(prepared,routines,d)).toSet();
+    final fixed=prepared.scheduleMode==ProgramScheduleMode.fixed;
     final result=await _form<Set<DateTime>>('Disponibilidad de esta semana',(ctx,change)=>
       Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('Marca los días en que no estarás disponible. No se omiten sesiones ni cambia tu objetivo habitual.'),
-        SizedBox(height:AppUiTokens.of(ctx).itemGap),
-        for(final d in days)CheckboxListTile(contentPadding:EdgeInsets.zero,
-          value:d.isBefore(today)?prepared.adaptation!.unavailableDays.contains(d):selected.contains(d),
+        Text(fixed?'Marca disponibilidad. Para trasladar una asignación fija usa Intercambiar con un día de descanso.':'Marca los días disponibles, incluidos descansos excepcionales. No cambia el horario habitual.'),
+        for(final d in days)CheckboxListTile(contentPadding:EdgeInsets.zero,value:selected.contains(d),
           title:Text(AppDateText.full(d)),
-          subtitle:Text(d.isBefore(today)?'Fecha anterior · sin cambios':selected.contains(d)?'No disponible':'Disponible'),
-          onChanged:d.isBefore(today)?null:(v)=>change((){if(v==true){selected.add(d);}else{selected.remove(d);}})),
+          subtitle:Text(completed.contains(d)?'Sesión registrada':!editable.contains(d)?'Fecha anterior · sin cambios':
+            selected.contains(d)?(ProgramScheduleProjector.isTrainingDay(prepared,routines,d)?'Habitual':'Disponible excepcional'):'No disponible'),
+          onChanged:!editable.contains(d)?null:(v)=>change((){if(v==true){selected.add(d);}else{selected.remove(d);}})),
       ]),()=>selected,label:'Revisar cambio');
-    if (result==null||!mounted) return;
-    await _apply('Guardar disponibilidad','El cambio solo aplica esta semana. Las sesiones pendientes no se marcarán como completadas.',
+    if(result==null||!mounted)return;
+    await _apply('Guardar disponibilidad','El cambio solo aplica esta semana. No se alteran los entrenamientos registrados.',
       (p,r,n){
         if(p.id!=prepared.id||ProgramAdaptationPolicy.day(n)!=today)throw StateError('La planificación cambió.');
-        return ProgramAdaptationPolicy.setUnavailableDays(p,r,n,result);
+        return ProgramAdaptationPolicy.setWeeklyAvailability(p,r,n,
+          editable.where((d)=>!result.contains(d)),
+          editable.where((d)=>result.contains(d)&&!ProgramScheduleProjector.isTrainingDay(p,r,d)));
       });
   }
 
@@ -558,10 +592,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                             plan.nextSuggestion!.date == ProgramAdaptationPolicy.day(now)))
                       ActionNavigationTile(icon: Icons.event_busy_outlined, title: 'No puedo entrenar hoy',
                         subtitle: 'Conservar las sesiones; no es una omisión',
-                        onTap:_busy?null:()=>_apply('Descansar hoy','La sesión quedará pendiente. En modo fijo podrás recuperarla explícitamente.',
-                          (p,r,n)=>ProgramAdaptationPolicy.setUnavailableDays(p,r,n,{
-                    ...ProgramAdaptationPolicy.prepare(p,r,n).adaptation!.unavailableDays.where((d)=>!d.isBefore(ProgramAdaptationPolicy.day(n))&&TrainingProgram.localWeekStart(d)==TrainingProgram.localWeekStart(n)),
-                    ProgramAdaptationPolicy.day(n)}))),
+                        onTap:_busy?null:()=>_absenceToday(prepared,now)),
                       ActionNavigationTile(icon: Icons.calendar_month_outlined, title: 'Tengo menos días disponibles',
                         subtitle: 'Solo esta semana',onTap:_busy||!canAdapt?null:()=>_editAvailability(prepared,now)),
                     ]),
@@ -701,7 +732,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           if (plan.isPaused) const Padding(padding:EdgeInsets.only(top:8),child:Text('Programa en pausa')),
           if (plan.goalReached) const Padding(padding:EdgeInsets.only(top:8),child:Text('Objetivo semanal cumplido')),
           if (plan.closedBelowGoal) Padding(padding:const EdgeInsets.only(top:8),child:Text('Planificación cerrada · ${plan.completed} de ${plan.target} sesiones realizadas')),
-          if (state.unavailableDays.any((d)=>!d.isBefore(ProgramAdaptationPolicy.day(now))))
+          if ([...state.unavailableDays,...state.exceptionalAvailableDays].any((d)=>!d.isBefore(ProgramAdaptationPolicy.day(now))))
             const Padding(padding:EdgeInsets.only(top:8),child:Text('Disponibilidad temporal ajustada esta semana')),
           if (_error != null) Padding(padding:const EdgeInsets.only(top:8),
             child:Text(_error!,style:TextStyle(color:colors.error))),

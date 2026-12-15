@@ -114,7 +114,7 @@ class ProgramAdaptationPolicy {
       s.week==TrainingProgram.localWeekStart(p.startedAt) &&
       s.week==TrainingProgram.localWeekStart(now) &&
       day(p.startedAt)!=s.week && s.bindings.isEmpty && s.pauses.isEmpty &&
-      s.unavailableDays.isEmpty && s.dismissedRecordedWorkoutIds.isEmpty &&
+      s.unavailableDays.isEmpty && s.exceptionalAvailableDays.isEmpty && s.dismissedRecordedWorkoutIds.isEmpty &&
       s.nextSerial==s.occurrences.length &&
       (p.sequenceEffectiveAt==null||!p.sequenceEffectiveAt!.isAfter(p.startedAt)) &&
       s.occurrences.indexed.every((entry)=>_pending(entry.$2)&&entry.$2.week==s.week &&
@@ -201,7 +201,8 @@ class ProgramAdaptationPolicy {
     final adaptation = (old ?? ProgramAdaptation(week: week)).copyWith(
       week: week, occurrences: [...records, ...current], nextSerial: serial,
       nextUnallocatedRotationIndex: cursor,
-      unavailableDays: old?.unavailableDays.where((d) => !d.isBefore(week)).toList() ?? const []);
+      unavailableDays: old?.unavailableDays.where((d) => !d.isBefore(week)).toList() ?? const [],
+      exceptionalAvailableDays: old?.exceptionalAvailableDays.where((d)=>TrainingProgram.localWeekStart(d)==week).toList() ?? const []);
     return _syncPendingCursor(program.copyWith(adaptation: adaptation));
   }
 
@@ -263,7 +264,8 @@ class ProgramAdaptationPolicy {
       occurrences: rows, nextSerial: serial,
       nextUnallocatedRotationIndex: fresh.nextUnallocatedRotationIndex,
       initialWeekTarget:fresh.initialWeekTarget,
-      unavailableDays: old.unavailableDays.where((d)=>!d.isBefore(fresh.week)).toList())));
+      unavailableDays: old.unavailableDays.where((d)=>!d.isBefore(fresh.week)).toList(),
+      exceptionalAvailableDays: old.exceptionalAvailableDays.where((d)=>TrainingProgram.localWeekStart(d)==fresh.week).toList())));
   }
 
   static DateTime? availableDate(TrainingProgram program, Iterable<Routine> routines,
@@ -289,7 +291,7 @@ class ProgramAdaptationPolicy {
       if (relevant.any((p) => p.endsAt == null)) return null;
       // A user-confirmed recovery can explicitly use a normally free day.
       final explicitDay = occurrence.notBefore != null && candidate == day(occurrence.notBefore!);
-      if (relevant.isEmpty && (flexible || fixed || explicitDay ||
+      if (relevant.isEmpty && (flexible || fixed || explicitDay || program.adaptation!.exceptionalAvailableDays.contains(candidate) ||
           ProgramScheduleProjector.isTrainingDay(program, routines, candidate))) {
         if ((!program.repeatsWeekly && !fixed) || TrainingProgram.localWeekStart(candidate) == occurrence.week) {
           return candidate;
@@ -678,6 +680,52 @@ class ProgramAdaptationPolicy {
     return p.copyWith(adaptation: state.copyWith(bindings: {...state.bindings, workoutId: binding}));
   }
 
+  static bool isAvailableOn(TrainingProgram p,Iterable<Routine> routines,DateTime date) {
+    final d=day(date), state=p.adaptation;
+    return !(state?.unavailableDays.contains(d)??false) &&
+      ((state?.exceptionalAvailableDays.contains(d)??false) ||
+        ProgramScheduleProjector.isTrainingDay(p,routines,d));
+  }
+
+  /// Remaining dates only; keep actual work, pauses and original template.
+  static TrainingProgram setWeeklyAvailability(TrainingProgram program,Iterable<Routine> routines,
+      DateTime now,Iterable<DateTime> unavailable,Iterable<DateTime> exceptional) {
+    final p=prepare(program,routines,now), state=p.adaptation!;
+    final today=day(now), end=TrainingProgram.shiftCalendarDays(state.week,7);
+    final blocked=unavailable.map(day).toSet(), added=exceptional.map(day).toSet();
+    final completed=p.completions.map((c)=>day(c.completedAt)).toSet();
+    if(blocked.intersection(added).isNotEmpty ||
+      [...blocked,...added].any((d)=>d.isBefore(today)||!d.isBefore(end)||completed.contains(d)) ||
+      state.occurrences.any((o)=>_pending(o)&&state.bindings.containsValue(o.id))) {
+      throw StateError('La disponibilidad ya no se puede modificar.');
+    }
+    return p.copyWith(adaptation:state.copyWith(
+      unavailableDays:{...state.unavailableDays.where((d)=>d.isBefore(today)||!d.isBefore(end)),...blocked}.toList()..sort(),
+      exceptionalAvailableDays:{...state.exceptionalAvailableDays.where((d)=>d.isBefore(today)),...added}.toList()..sort()));
+  }
+
+  /// Swap an opportunity, not the rotation. Fixed plans move the exact slot.
+  static TrainingProgram exchangeRestDay(TrainingProgram program,Iterable<Routine> routines,
+      DateTime now,DateTime from,DateTime to) {
+    final p=prepare(program,routines,now), state=p.adaptation!;
+    final a=day(from), b=day(to), today=day(now);
+    if(a.isBefore(today)||b.isBefore(today)||a==b||
+        TrainingProgram.localWeekStart(a)!=state.week||TrainingProgram.localWeekStart(b)!=state.week||
+        !isAvailableOn(p,routines,a)||isAvailableOn(p,routines,b) ||
+        p.completions.any((c)=>day(c.completedAt)==a||day(c.completedAt)==b)||
+        state.programPausedAt(now))throw StateError('Los días ya no están disponibles para intercambiar.');
+    final next=setWeeklyAvailability(p,routines,now,
+      {...state.unavailableDays.where((d)=>!d.isBefore(today)&&TrainingProgram.localWeekStart(d)==state.week)}..remove(b)..add(a),
+      {...state.exceptionalAvailableDays.where((d)=>!d.isBefore(today)&&TrainingProgram.localWeekStart(d)==state.week)}..remove(a)..add(b));
+    if(p.scheduleMode!=ProgramScheduleMode.fixed)return next;
+    final candidates=current(p).where((o)=>_pending(o)&&day(o.notBefore??o.date??today)==a).toList();
+    if(candidates.length!=1||current(p).any((o)=>_pending(o)&&(o.notBefore??o.date)==b))
+      throw StateError('La asignación fija cambió.');
+    final row=candidates.single;
+    return _replace(next,[for(final o in next.adaptation!.occurrences)
+      if(o.id==row.id)o.copyWith(date:b,notBefore:b) else o]);
+  }
+
   /// Temporary availability only; does not edit weekdays or the weekly target.
   static TrainingProgram setUnavailableDays(TrainingProgram program, Iterable<Routine> routines,
       DateTime now, Iterable<DateTime> dates) {
@@ -688,7 +736,7 @@ class ProgramAdaptationPolicy {
     if (days.any((d) => d.isBefore(day(now)) || !d.isBefore(end))) {
       throw ArgumentError('Selecciona días restantes de esta semana.');
     }
-    return p.copyWith(adaptation: p.adaptation!.copyWith(unavailableDays: {
+    return p.copyWith(adaptation: p.adaptation!.copyWith(exceptionalAvailableDays:p.adaptation!.exceptionalAvailableDays.where((d)=>!days.contains(d)).toList(),unavailableDays: {
       ...p.adaptation!.unavailableDays.where((d)=>d.isBefore(day(now))||!d.isBefore(end)),
       ...days,
     }.toList()..sort()));

@@ -533,6 +533,8 @@ void main() {
     await tester.ensureVisible(find.text('No puedo entrenar hoy'));
     await tester.tap(find.text('No puedo entrenar hoy'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Descansar hoy'));
+    await tester.pumpAndSettle();
     expect(find.text('Próxima semana · estimación'), findsOneWidget);
     expect(find.byWidgetPredicate((w)=>w is LinearProgressIndicator && w.value==null), findsNothing);
     await tester.tap(find.text('Confirmar'));
@@ -725,6 +727,8 @@ void main() {
     expect(find.text('DISPONIBILIDAD'), findsOneWidget);
     expect(find.byKey(const ValueKey('adaptive_week_progress')), findsNothing);
     await tester.tap(find.text('No puedo entrenar hoy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Descansar hoy'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();

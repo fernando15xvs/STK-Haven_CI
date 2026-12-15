@@ -1,4 +1,5 @@
 import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/workout/data/workout_repository.dart';
 import 'dart:convert';
 import 'package:core/features/habits/application/habit_integrity_policy.dart';
 
@@ -54,6 +55,7 @@ class BackupService {
 
   String createBackup() {
     ProgramDraftJournal.requireIdle();
+    WorkoutTimingJournal.requireIdle();
     final metaBox = Hive.box(HiveBoxes.metadata);
     final exercisesBox = Hive.box<HiveExercise>(HiveBoxes.exercises);
     final routinesBox = Hive.box<HiveRoutine>(HiveBoxes.routines);
@@ -102,6 +104,7 @@ class BackupService {
     List<HiveRoutine> routines = const [],
     List<HiveWorkoutSession> workouts = const [],
   }) async {
+    WorkoutTimingJournal.requireIdle();
     if (_restoreInProgress) {
       throw StateError('Ya hay una restauración de datos en curso.');
     }
@@ -247,6 +250,7 @@ class BackupService {
     // If it changes, the durable journal rolls back ALL local box writes.
     bool Function()? allowCommit,
   }) async {
+    WorkoutTimingJournal.requireIdle();
     if (allowCommit != null && !allowCommit()) {
       throw StateError('La cuenta cambió antes de restaurar la copia.');
     }

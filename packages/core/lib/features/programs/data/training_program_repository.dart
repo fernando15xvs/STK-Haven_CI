@@ -83,6 +83,24 @@ class TrainingProgramRepository {
         return next;
       });
 
+  /// Change existing attribution timestamps without reallocating occurrences.
+  Future<void> correctWorkoutCompletionTime(String workoutId,DateTime finish) => _enqueue(() async {
+    final changed=<TrainingProgram>[];
+    for(final p in getAll()){
+      if(!p.completions.any((c)=>c.workoutSessionId==workoutId&&!c.declared&&c.completedAt!=finish))continue;
+      final credit=p.adaptation?.occurrences.where((o)=>o.workoutId==workoutId&&!o.archived).firstOrNull?.week;
+      changed.add(p.copyWith(completions:[for(final c in p.completions)
+        if(c.workoutSessionId==workoutId&&!c.declared)
+          c.withCorrectedTime(finish,credit??TrainingProgram.localWeekStart(c.completedAt))
+        else c]));
+    }
+    if(changed.isEmpty)return;
+    await _synchronizeBoxFromShadow();
+    await _box.putAll({for(final p in changed)p.id:p.toJson()});
+    await _writeShadow();
+    await _metadataBox.flush();
+  });
+
   Future<void> delete(String id) => _enqueue(() async {
     await _synchronizeBoxFromShadow();
     await _box.delete(id);
