@@ -805,9 +805,7 @@ class ProgramAdaptationPolicy {
     for (final session in history) {
       final binding = state.bindings[session.id];
       if (binding == null || binding.isEmpty || seen.contains(session.id)) continue;
-      final sets = session.exercises.expand((e) => e.sets)
-          .where((s) => s.setType == WorkoutSetType.working).toList();
-      if (sets.isEmpty || !sets.every((s) => s.completed)) continue;
+      if (!TodaysWorkoutStatus.isComplete(session)) continue;
       final i = rows.indexWhere((o) => o.id == binding && _pending(o) && o.routineId == session.routineId);
       if (i < 0) continue;
       final row = rows[i];

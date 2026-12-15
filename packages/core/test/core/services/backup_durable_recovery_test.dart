@@ -90,9 +90,12 @@ void main() {
     final machine=EquipmentIdentity.create(base,'Habitual','A');
     final profiles=const GymProfiles(names:['Habitual'],habitual:'Habitual')
       .withMachineUnit(machine.id,WeightUnit.lb)
+      .withMachineSpec(machine.id,const MachineSpec(kind:ResistanceKind.elastic,measurement:MachineMeasurement.levels,pattern:'Empuje'))
       .remember('Habitual',{base.id:machine.id},[base,machine]);
     await metadata.put(GymProfiles.key,profiles.toJson());
     final workout=originalWorkout('gym-session')..gymNameSnapshot='Visita';
+    final level=profiles.recordingExercise(machine);
+    workout.exercises.add(HiveWorkoutExercise(exerciseId:level.id,plannedExerciseId:base.id,sets:[HiveWorkoutSet(weight:0,reps:8,completed:true,resistanceLabel:'Nivel 3')]));
     await history.put(workout.id,workout);
     final service=BackupService();
     final parsed=service.validateBackup(service.createBackup());
@@ -105,6 +108,9 @@ void main() {
     expect(restored.unitFor(machine.id,WeightUnit.kg),WeightUnit.lb);
     expect(restored.confirmedPreferences('Habitual',[base,machine]),{base.id:machine.id});
     expect(history.get(workout.id)!.gymNameSnapshot,'Visita');
+    expect(restored.specFor(machine.id).measurement,MachineMeasurement.levels);
+    expect(history.get(workout.id)!.exercises.last.plannedExerciseId,base.id);
+    expect(history.get(workout.id)!.exercises.last.sets.single.resistanceLabel,'Nivel 3');
   });
 
   test('progress providers refresh independent writes and restored records', () async {

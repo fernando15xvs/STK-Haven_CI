@@ -5,6 +5,39 @@ import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
 
+enum ResistanceKind {
+  unknown('Desconocida'), stack('Bloque de pesas'), plates('Discos y palancas'),
+  cable('Poleas'), hydraulic('Hidráulica'), pneumatic('Neumática'), elastic('Elástica'), other('Otra');
+  const ResistanceKind(this.label);
+  final String label;
+}
+enum MachineMeasurement {
+  mass('Masa (kg/lb)'), levels('Niveles'), settings('Ajuste sin unidad');
+  const MachineMeasurement(this.label);
+  final String label;
+}
+class MachineSpec {
+  final ResistanceKind kind;
+  final MachineMeasurement measurement;
+  final String pattern,model,notes;
+  const MachineSpec({this.kind=ResistanceKind.unknown,this.measurement=MachineMeasurement.mass,
+    this.pattern='',this.model='',this.notes=''});
+  Map<String,dynamic> toJson()=>{'kind':kind.name,'measurement':measurement.name,
+    'pattern':pattern,'model':model,'notes':notes};
+  factory MachineSpec.fromJson(Object? raw){
+    if(raw is! Map)return const MachineSpec();
+    String field(String key,int max){
+      final v=raw[key];
+      if(v is! String)return '';
+      final s=v.trim();
+      return s.length<=max?s:s.substring(0,max);
+    }
+    return MachineSpec(kind:ResistanceKind.values.where((e)=>e.name==raw['kind']).firstOrNull??ResistanceKind.unknown,
+      measurement:MachineMeasurement.values.where((e)=>e.name==raw['measurement']).firstOrNull??MachineMeasurement.mass,
+      pattern:field('pattern',100),model:field('model',120),notes:field('notes',500));
+  }
+}
+
 /// User-named places; immutable normalized identity so old machine records
 /// remain associated. Removing a shortcut never removes historical records.
 class GymProfiles {
@@ -13,14 +46,27 @@ class GymProfiles {
   final String? habitual;
   final Map<String,Map<String,String>> preferredEquipment;
   final Map<String,WeightUnit> machineUnits;
+  final Map<String,MachineSpec> machineSpecs;
   const GymProfiles({this.names=const [],this.habitual,
-    this.preferredEquipment=const {},this.machineUnits=const {}});
+    this.preferredEquipment=const {},this.machineUnits=const {},this.machineSpecs=const {}});
   static String gymKey(String name)=>normalize(name).toLowerCase();
   static bool namedMachine(String id){
     if(!EquipmentIdentity.isVariant(id)||EquipmentIdentity.isUnidentified(id))return false;
     try{return EquipmentIdentity.baseId(id).isNotEmpty;}catch(_){return false;}
   }
-  WeightUnit unitFor(String id,WeightUnit fallback)=>machineUnits[id]??fallback;
+  WeightUnit unitFor(String id,WeightUnit fallback)=>machineUnits[EquipmentIdentity.machineId(id)]??fallback;
+  MachineSpec specFor(String id)=>machineSpecs[EquipmentIdentity.machineId(id)]??const MachineSpec();
+  Exercise recordingExercise(Exercise machine){
+    if(!machine.id.startsWith(EquipmentIdentity.prefix))return machine;
+    final mode=specFor(machine.id).measurement;
+    return mode==MachineMeasurement.mass?machine:EquipmentIdentity.nonMass(machine,levels:mode==MachineMeasurement.levels);
+  }
+  GymProfiles withMachineSpec(String id,MachineSpec spec){
+    final key=EquipmentIdentity.machineId(id);
+    if(!namedMachine(key))throw ArgumentError('Identifica la máquina primero.');
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,
+      machineSpecs:Map.unmodifiable({...machineSpecs,key:MachineSpec.fromJson(spec.toJson())}));
+  }
   SettingsState settingsFor(String id,SettingsState settings){
     final unit=unitFor(id,settings.weightUnit);
     return unit==settings.weightUnit?settings:settings.copyWith(weightUnit:unit);
@@ -46,13 +92,14 @@ class GymProfiles {
     for(final base in choices.keys){existing.remove(base);}
     existing.addAll(filtered);
     next[gymKey(valid)]=Map.unmodifiable(existing);
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits);
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits,machineSpecs:machineSpecs);
   }
   GymProfiles withMachineUnit(String id,WeightUnit? unit){
     if(!namedMachine(id))throw ArgumentError('Identifica la máquina primero.');
     final next=Map<String,WeightUnit>.from(machineUnits);
-    if(unit==null){next.remove(id);}else{next[id]=unit;}
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next));
+    final key=EquipmentIdentity.machineId(id);
+    if(unit==null){next.remove(key);}else{next[key]=unit;}
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next),machineSpecs:machineSpecs);
   }
   static String normalize(String value)=>value.trim().replaceAll(RegExp(r'\s+'),' ');
   static String validate(String value){
@@ -66,16 +113,17 @@ class GymProfiles {
     final known=match(name);
     final chosen=known??name;
     return GymProfiles(names:List.unmodifiable([...names,if(known==null)chosen]),
-      habitual:habitual?chosen:this.habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits);
+      habitual:habitual?chosen:this.habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
   }
   GymProfiles remove(String name)=>GymProfiles(names:List.unmodifiable(names.where((n)=>n!=name)),
-    habitual:habitual==name?null:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits);
+    habitual:habitual==name?null:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
   GymProfiles prefer(String? name){
     if(name!=null&&!names.contains(name))throw ArgumentError('Gimnasio no disponible.');
-    return GymProfiles(names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits);
+    return GymProfiles(names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
   }
   Map<String,dynamic> toJson()=>{'names':names,'habitual':habitual,'preferredEquipment':preferredEquipment,
-    'machineUnits':{for(final e in machineUnits.entries)e.key:e.value.name}};
+    'machineUnits':{for(final e in machineUnits.entries)e.key:e.value.name},
+    'machineSpecs':{for(final e in machineSpecs.entries)e.key:e.value.toJson()}};
   factory GymProfiles.fromJson(Object? raw){
     if(raw is! Map)return const GymProfiles();
     var profiles=const GymProfiles();
@@ -108,8 +156,12 @@ class GymProfiles {
         if(unit!=null)units[e.key as String]=unit;
       }
     }
+    final specs=<String,MachineSpec>{};
+    if(raw['machineSpecs'] case final Map entries){
+      for(final e in entries.entries){if(e.key is String&&namedMachine(e.key as String))specs[EquipmentIdentity.machineId(e.key as String)]=MachineSpec.fromJson(e.value);}
+    }
     return GymProfiles(names:profiles.names,habitual:profiles.habitual,
-      preferredEquipment:Map.unmodifiable(equipment),machineUnits:Map.unmodifiable(units));
+      preferredEquipment:Map.unmodifiable(equipment),machineUnits:Map.unmodifiable(units),machineSpecs:Map.unmodifiable(specs));
   }
 }
 
@@ -138,6 +190,7 @@ class GymProfilesNotifier extends Notifier<GymProfiles>{
   Future<void> remove(String name)=>_save((p)=>p.remove(name));
   Future<void> remember(String gym,Map<String,String> choices,Iterable<Exercise> catalog)=>_save((p)=>p.remember(gym,choices,catalog));
   Future<void> setMachineUnit(String id,WeightUnit? unit)=>_save((p)=>p.withMachineUnit(id,unit));
+  Future<void> setMachineSpec(String id,MachineSpec spec)=>_save((p)=>p.withMachineSpec(id,spec));
 }
 
 /// Session-only selection. Missing/ambiguous choices are isolated; the
@@ -145,12 +198,23 @@ class GymProfilesNotifier extends Notifier<GymProfiles>{
 class GymSessionSelection{
   final String gymName;
   final Map<String,String> equipmentByBaseId;
-  const GymSessionSelection({required this.gymName,this.equipmentByBaseId=const {}});
-  Exercise resolve(Exercise original,Iterable<Exercise> catalog,String occurrenceKey){
+  final Map<int,String> equipmentBySlot;
+  final Map<int,String> replacementBySlot;
+  final Set<int> omittedSlots;
+  const GymSessionSelection({required this.gymName,this.equipmentByBaseId=const {},
+    this.equipmentBySlot=const {},this.replacementBySlot=const {},this.omittedSlots=const {}});
+  Exercise movementFor(Exercise original,Iterable<Exercise> catalog,int slot){
+    final id=replacementBySlot[slot];
+    if(id==null)return original;
+    final chosen=catalog.where((e)=>e.id==id&&!EquipmentIdentity.isVariant(e.id)).firstOrNull;
+    if(chosen==null)throw StateError('El ejercicio alternativo ya no está disponible.');
+    return chosen;
+  }
+  Exercise resolve(Exercise original,Iterable<Exercise> catalog,String occurrenceKey,{int? slot}){
     final name=GymProfiles.validate(gymName);
     final id=EquipmentIdentity.baseId(original.id);
-    final selected=equipmentByBaseId[id];
-    if(selected!=null){
+    final selected=slot!=null&&equipmentBySlot.containsKey(slot)?equipmentBySlot[slot]:equipmentByBaseId[id];
+    if(selected!=null&&selected.isNotEmpty){
       final match=catalog.where((e)=>e.id==selected&&EquipmentIdentity.baseId(e.id)==id&&
         EquipmentIdentity.belongsToGym(e,name)).firstOrNull;
       if(match==null)throw StateError('El equipamiento seleccionado cambió.');

@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
@@ -30,7 +31,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
   @override
   Widget build(BuildContext context) {
     final exercise=widget.exercise,sessionId=widget.sessionId;
-    final weightUnit = ref.watch(settingsProvider).weightUnit;
+    final weightUnit = ref.watch(gymProfilesProvider).unitFor(exercise.id,ref.watch(settingsProvider).weightUnit);
     final sessions = ref
         .watch(workoutHistoryProvider)
         .where(
@@ -45,7 +46,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
     final matching=sessions.where((session){
       final date=WorkoutHistoryDatePolicy.localCompletionTime(session);
       final routine=session.routineNameSnapshot.isEmpty?'Entrenamiento libre':session.routineNameSnapshot;
-      return normalizeProgressSearch('$routine ${AppDateText.full(date)} ${date.day.toString().padLeft(2,'0')}/${date.month.toString().padLeft(2,'0')}/${date.year}').contains(query);
+      return normalizeProgressSearch('$routine ${session.gymNameSnapshot??''} ${AppDateText.full(date)} ${date.day.toString().padLeft(2,'0')}/${date.month.toString().padLeft(2,'0')}/${date.year}').contains(query);
     }).toList(growable:false);
     return Scaffold(
       appBar: AppBar(
@@ -89,7 +90,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
                       Text('${matching.length} ${matching.length==1?'sesión registrada':'sesiones registradas'}',style:AppTypography.bodyMedium.copyWith(color:AppColors.of(context).textSecondary)),
                       if(sessionId==null)...[
                         SizedBox(height:AppUiTokens.of(context).itemGap),
-                        AppSearchField(key:const ValueKey('exercise_history_search'),controller:_search,hint:'Buscar fecha o rutina',onChanged:(_)=>setState((){})),
+                        AppSearchField(key:const ValueKey('exercise_history_search'),controller:_search,hint:'Buscar fecha, rutina o gimnasio',onChanged:(_)=>setState((){})),
                       ],
                     ]),
                   );
@@ -127,6 +128,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
                             color: AppColors.of(context).textSecondary,
                           ),
                         ),
+                        if(session.gymNameSnapshot!=null)Text(session.gymNameSnapshot!,style:AppTypography.bodySmall),
                         const SizedBox(height: AppSpacing.sm),
                         if (!hasSets)
                           Text(

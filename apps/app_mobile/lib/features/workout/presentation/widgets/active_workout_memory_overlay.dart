@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
@@ -81,6 +82,12 @@ class _ActiveWorkoutMemoryOverlayState
                 (items) => items[exercise.exerciseId],
               ),
             );
+            if(EquipmentIdentity.isNonMass(exercise.exerciseId))return AppSheetFrame(title:'Memoria del equipamiento',onClose:()=>Navigator.pop(sheetContext),content:Column(mainAxisSize:MainAxisSize.min,children:[
+              Text(exercise.exerciseNameSnapshot),
+              if(memory==null)const Text('Sin registros anteriores para este ajuste.')
+              else for(final set in memory.completedWorkingSets)Text(FitnessFormatter.formatRecordedSet(set,WeightUnit.kg)),
+              const Text('Los ajustes no se comparan ni se convierten en peso.'),
+            ]));
             final previousSession = sheetRef.watch(
               activeWorkoutPreviousSessionProvider,
             );

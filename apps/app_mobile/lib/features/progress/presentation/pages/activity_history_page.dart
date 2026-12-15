@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -12,12 +13,12 @@ import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/features/progress/presentation/widgets/calendar_heatmap_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/recent_workout_details.dart';
 
-class ActivityHistoryPage extends ConsumerWidget {
+class ActivityHistoryPage extends ConsumerStatefulWidget {
   const ActivityHistoryPage({super.key});
 
-  static Future<void> openMonth(BuildContext context,DateTime month) =>
+  static Future<void> openMonth(BuildContext context,DateTime month,{String? gym}) =>
     Navigator.of(context).push<void>(MaterialPageRoute<void>(
-      builder:(_)=>_ActivityMonthPage(month:month)));
+      builder:(_)=>_ActivityMonthPage(month:month,gym:gym)));
 
   static Future<void> openDay(BuildContext context,DateTime day,ActivityHistory history,WeightUnit unit) async {
     final sessions=history.sessionsOn(day);
@@ -28,8 +29,7 @@ class ActivityHistoryPage extends ConsumerWidget {
         for(var i=0;i<sessions.length;i++)
           ListTile(
             title:Text(sessions[i].routineNameSnapshot.isEmpty?'Entrenamiento libre':sessions[i].routineNameSnapshot),
-            subtitle:Text(MaterialLocalizations.of(context).formatTimeOfDay(
-              TimeOfDay.fromDateTime(sessions[i].finishedAt.toLocal()))),
+            subtitle:Text('${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(sessions[i].finishedAt.toLocal()))}${sessions[i].gymNameSnapshot==null?'':' · ${sessions[i].gymNameSnapshot}'}'),
             trailing:const Icon(Icons.chevron_right),
             onTap:()=>Navigator.of(context).pop(i),
           ),
@@ -39,9 +39,18 @@ class ActivityHistoryPage extends ConsumerWidget {
     }
   }
 
+  @override ConsumerState<ActivityHistoryPage> createState()=>_ActivityHistoryPageState();
+}
+
+class _ActivityHistoryPageState extends ConsumerState<ActivityHistoryPage>{
+  String? _gym;
   @override
-  Widget build(BuildContext context,WidgetRef ref) {
-    final history=ref.watch(activityHistoryProvider);
+  Widget build(BuildContext context) {
+    final all=ref.watch(workoutHistoryProvider);
+    final now=ref.watch(progressObservationClockProvider);
+    final gyms=all.where((s)=>isRecordedTrainingActivityAsOf(s,now)).map((s)=>s.gymNameSnapshot).whereType<String>().where((s)=>s.isNotEmpty).toSet().toList()..sort();
+    final selected=_gym==null||_gym==''||gyms.contains(_gym)?_gym:null;
+    final history=selected==null?ref.watch(activityHistoryProvider):ActivityHistory.fromSessions(all.where((s)=>isRecordedTrainingActivityAsOf(s,now)&&(s.gymNameSnapshot??'')==selected),now:now);
     final ui=AppUiTokens.of(context);
     return Scaffold(
       appBar:AppBar(title:const Text('Historial de actividad')),
@@ -50,6 +59,11 @@ class ActivityHistoryPage extends ConsumerWidget {
         itemCount:history.years.length+1,
         itemBuilder:(context,index){
           if(index==0)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            if(gyms.isNotEmpty)DropdownButtonFormField<String>(value:selected==null?'all':'gym:$selected',isExpanded:true,decoration:const InputDecoration(labelText:'Gimnasio'),items:[
+              const DropdownMenuItem(value:'all',child:Text('Todos los gimnasios')),
+              const DropdownMenuItem(value:'gym:',child:Text('Sin identificar')),
+              for(final gym in gyms)DropdownMenuItem(value:'gym:$gym',child:Text(gym,overflow:TextOverflow.ellipsis)),
+            ],onChanged:(v)=>setState(()=>_gym=v==null||v=='all'?null:v.substring(4))),
             if(history.years.isEmpty)const AppEmptyState(icon:Icons.calendar_today_outlined,title:'Todavía no hay actividad',description:'Tus sesiones registradas aparecerán aquí.')
             else ...[
               if(history.years.length>1)AppActivityTotals(days:history.activeDays,sessions:history.totalWorkouts,daysLabel:'Días activos'),
@@ -65,7 +79,7 @@ class ActivityHistoryPage extends ConsumerWidget {
               SizedBox(height:ui.itemGap),
               AppActivityTotals(days:year.snapshot.activeDays,sessions:year.snapshot.totalWorkouts,daysLabel:'Días activos'),
               SizedBox(height:ui.itemGap),
-              _YearMonths(key:ValueKey(year.year),months:activityMonths(year.snapshot,fullYear:true),asOf:history.asOf,onOpenMonth:(month)=>openMonth(context,month)),
+              _YearMonths(key:ValueKey(year.year),months:activityMonths(year.snapshot,fullYear:true),asOf:history.asOf,onOpenMonth:(month)=>ActivityHistoryPage.openMonth(context,month,gym:selected)),
             ]),
           ));
         },
@@ -75,11 +89,13 @@ class ActivityHistoryPage extends ConsumerWidget {
 }
 
 class _ActivityMonthPage extends ConsumerWidget {
-  const _ActivityMonthPage({required this.month});
+  const _ActivityMonthPage({required this.month,this.gym});
   final DateTime month;
+  final String? gym;
   @override
   Widget build(BuildContext context,WidgetRef ref) {
-    final history=ref.watch(activityHistoryProvider);
+    final now=ref.watch(progressObservationClockProvider);
+    final history=gym==null?ref.watch(activityHistoryProvider):ActivityHistory.fromSessions(ref.watch(workoutHistoryProvider).where((s)=>isRecordedTrainingActivityAsOf(s,now)&&(s.gymNameSnapshot??'')==gym),now:now);
     final unit=ref.watch(settingsProvider).weightUnit;
     return Scaffold(appBar:AppBar(title:Text(AppDateText.monthYear(month))),
       body:SafeArea(top:false,child:ListView(padding:AppUiTokens.of(context).pageInsets(),children:[

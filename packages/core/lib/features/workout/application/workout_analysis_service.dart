@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:riverpod/riverpod.dart';
 import '../../../domain/models/workout_session.dart';
 import '../../../domain/models/workout_analysis.dart';
@@ -51,9 +52,10 @@ class WorkoutAnalysisService {
         final recovery = _ref.read(recoveryProvider);
         final snapshot = RecoverySessionSnapshot.read(session.id);
 
+        final targets=EquipmentComparisonPolicy.contextualTargets(routine,session);
         suggestions = ProgressionEngine.analyze(
           session: session,
-          routineTargets: routine.exercises,
+          routineTargets: targets,
           isRirEnabled: isRirEnabled,
           defaultIncrementKg: defaultIncrement,
           exerciseIncrementsKg: settings.exerciseIncrementsKg,
@@ -65,7 +67,7 @@ class WorkoutAnalysisService {
               : _readinessForSession(recovery, session.startedAt),
         );
 
-        for (final target in routine.exercises) {
+        for (final target in targets) {
           final isPlateau = PlateauDetector.hasPlateaued(
             history: history,
             exerciseId: target.exerciseId,

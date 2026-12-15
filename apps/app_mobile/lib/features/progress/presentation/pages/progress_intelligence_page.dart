@@ -1,3 +1,6 @@
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_history_picker.dart';
@@ -100,6 +103,7 @@ enum _RecordKind {
 }
 class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel> {
   ProgressPeriod _period = ProgressPeriod.days90;
+  String? _focusedEquipment;
   ExerciseProgressOrder _order = ExerciseProgressOrder.recent;
   String? _muscle;
   _RecordKind _recordKind=_RecordKind.all;
@@ -171,6 +175,9 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     final analyticsCache = ref.watch(analytics.progressAnalyticsCacheProvider);
     final exercises = analyticsCache.recordedExercises(ref.watch(exerciseListProvider));
     final settings = ref.watch(settingsProvider);
+    final profiles=ref.watch(gymProfilesProvider);
+    final related=widget.initialExerciseId==null?<Exercise>[]:exercises.where((e)=>EquipmentComparisonPolicy.baseId(e.id)==EquipmentComparisonPolicy.baseId(widget.initialExerciseId!)).toList();
+    final focusedId=related.any((e)=>e.id==_focusedEquipment)?_focusedEquipment:related.any((e)=>e.id==widget.initialExerciseId)||related.isEmpty?widget.initialExerciseId:related.first.id;
     final clock = ref.watch(progressObservationClockProvider);
     // Keep a stable observation instant; the directory shows ALL real history.
     final minute = clock.toLocal();
@@ -186,7 +193,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     final entries = <_ProgressEntry>[];
     for (final exercise in exercises) {
       if (widget.initialExerciseId != null &&
-          exercise.id != widget.initialExerciseId) {
+          exercise.id != focusedId) {
         continue;
       }
       final trend = analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
@@ -242,23 +249,33 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       final ui=AppUiTokens.of(context);
       final entry=entries.isEmpty?null:entries.first;
       final lifetime=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
-        widget.initialExerciseId!,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
-      final historicalExercise=exercises.where((e)=>e.id==widget.initialExerciseId).firstOrNull;
+        focusedId!,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
+      final historicalExercise=exercises.where((e)=>e.id==focusedId).firstOrNull;
       return ListView(
         key:const ValueKey('focused_exercise_scroll'),
         padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap)),
         children:[
+          if(related.length>1)...[
+            AppFilterField<String>(compact:true,label:'Equipamiento',value:related.any((e)=>e.id==focusedId)?focusedId!:related.first.id,
+              options:[for(final e in related)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
+              onChanged:(v)=>setState(()=>_focusedEquipment=v)),
+            const Text('Cada equipamiento conserva su propia evolución.'),
+            SizedBox(height:ui.itemGap),
+          ],
           if(entry==null||!widget.nameInAppBar)...[
             const AppSectionHeader(title:'Evolución y sesiones'),
             SizedBox(height:ui.itemGap),
           ],
-          if(entry==null)...[
+          if(focusedId!=null&&EquipmentIdentity.isNonMass(focusedId))...[ 
+            const Text('Registro de ajustes o niveles. No se calcula evolución de kg, volumen de carga ni récords de fuerza.'),
+            if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial de ajustes')),
+          ]else if(entry==null)...[
             _periodField(_period,(v)=>setState(()=>_period=v)),
             const Padding(padding:EdgeInsets.symmetric(vertical:24),child:Text('No hay series efectivas en este período.')),
             if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(
               onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial completo')),
           ]else _ExerciseInsightCard(
-            entry:entry,unit:settings.weightUnit,lifetime:lifetime,
+            key:ValueKey('focused_equipment_${entry.exercise.id}'),entry:entry,unit:profiles.unitFor(entry.exercise.id,settings.weightUnit),lifetime:lifetime,
             permanentlyExpanded:true,nameInAppBar:widget.nameInAppBar,
             period:_period,onPeriodChanged:(v)=>setState(()=>_period=v),
             onOpenHistory:widget.onOpenHistory,onOpenExercise:widget.onOpenExercise,
@@ -296,21 +313,35 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     // compatibility panel retains its existing expandable-card controls.
     if(widget.useSharedPeriod&&widget.onOpenPerformance!=null) {
       final ui=AppUiTokens.of(context);
+      final grouped=<String,List<_ProgressEntry>>{};
+      for(final item in matching){grouped.putIfAbsent(EquipmentComparisonPolicy.baseId(item.exercise.id),()=>[]).add(item);}
+      final rows=grouped.entries.toList();
       return ListView.builder(
         key:const ValueKey('progress_exercise_directory'),
         keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
         padding:SecondaryScreenInsets.scrollPadding(context,EdgeInsets.only(bottom:ui.sectionGap)),
-        itemCount:matching.isEmpty?2:matching.length+1,
+        itemCount:rows.isEmpty?2:rows.length+1,
         itemBuilder:(context,index) {
           if(index==0)return directoryHeader();
           if(matching.isEmpty)return Padding(padding:ui.pageInsets(),child:AppEmptyState(
             icon:Icons.search_off,title:'Sin coincidencias',description:'Cambia la búsqueda o los filtros.',
             actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;_recordKind=_RecordKind.all;});}));
-          final entry=matching[index-1];
-          return Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:ExerciseRecordSummary(
+          final group=rows[index-1];
+          Widget summary(_ProgressEntry entry)=>EquipmentIdentity.isNonMass(entry.exercise.id)?ListTile(
+            key:ValueKey('progress_exercise_${entry.exercise.id}'),title:Text(entry.exercise.name),subtitle:Text('${entry.trend.sessionCount} sesiones · Ajustes sin unidad de masa'),
+            trailing:const Icon(Icons.chevron_right),onTap:()=>widget.onOpenPerformance!(entry.exercise)):ExerciseRecordSummary(
             key:ValueKey('progress_exercise_${entry.exercise.id}'),name:entry.exercise.name,
-            muscle:entry.trend.hasUnilateralRecords?'${groupFor(entry.exercise)} · Unilateral':groupFor(entry.exercise),session:entry.trend.latestSession!,unit:settings.weightUnit,
-            onTap:()=>widget.onOpenPerformance!(entry.exercise)));
+            muscle:entry.trend.hasUnilateralRecords?'${groupFor(entry.exercise)} · Unilateral':groupFor(entry.exercise),
+            session:entry.trend.latestSession!,unit:profiles.unitFor(entry.exercise.id,settings.weightUnit),
+            onTap:()=>widget.onOpenPerformance!(entry.exercise));
+          if(group.value.length==1)return Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:summary(group.value.single));
+          final base=ref.read(exerciseListProvider).where((e)=>e.id==group.key).firstOrNull;
+          return Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:PremiumCard(child:ExpansionTile(
+            key:PageStorageKey('equipment_group_${group.key}'),tilePadding:EdgeInsets.zero,
+            title:Text(base?.name??group.value.first.exercise.name.split(' · ').first),
+            subtitle:Text('${group.value.length} registros de equipamiento independientes'),
+            children:[for(final entry in group.value)Padding(padding:EdgeInsets.only(bottom:ui.itemGap),child:summary(entry))],
+          )));
         },
       );
     }
@@ -410,7 +441,8 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                         );
                         return Padding(
                           padding: EdgeInsets.only(bottom: AppUiTokens.of(context).itemGap),
-                          child: _ExerciseInsightCard(
+                          child: EquipmentIdentity.isNonMass(entry.exercise.id)?ListTile(title:Text(entry.exercise.name),subtitle:const Text('Registro de niveles y ajustes'),
+                            onTap:widget.onOpenHistory==null?null:()=>widget.onOpenHistory!(entry.exercise)):_ExerciseInsightCard(
                             key:ValueKey('insight_card_${entry.exercise.id}'),
                             entry: entry,
                             unit: settings.weightUnit,

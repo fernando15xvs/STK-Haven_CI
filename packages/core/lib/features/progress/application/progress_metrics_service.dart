@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart' show trainingDayClockProvider;
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
@@ -201,6 +202,7 @@ DateTime _weeklyVolumeBucket(
 class DashboardMetrics {
   final double totalVolume;
   final double? volumePercentChange;
+  final bool contextualVolume;
   final List<VolumeDataPoint> volumeChartData;
   final int workoutCount;
   final int totalSets;
@@ -216,6 +218,7 @@ class DashboardMetrics {
   const DashboardMetrics({
     required this.totalVolume,
     required this.volumePercentChange,
+    this.contextualVolume=false,
     required this.volumeChartData,
     required this.workoutCount,
     required this.totalSets,
@@ -337,8 +340,9 @@ DashboardMetrics calculateDashboardMetrics(
   }
 
   // A zero/unknown baseline cannot be described as +100% growth.
-  final volumePercentChange =
-      periodPercentChange(totalVolume, previousTotalVolume);
+  final contextualVolume=[...currentPeriodSessions,...previousPeriodSessions].any(EquipmentComparisonPolicy.contextual);
+  final volumePercentChange = EquipmentComparisonPolicy.comparable(currentPeriodSessions,previousPeriodSessions)
+      ?periodPercentChange(totalVolume, previousTotalVolume):null;
 
   final currentWorkoutCount = currentPeriodSessions.length;
   final previousWorkoutCount = previousPeriodSessions.length;
@@ -363,6 +367,7 @@ DashboardMetrics calculateDashboardMetrics(
   return DashboardMetrics(
     totalVolume: totalVolume,
     volumePercentChange: volumePercentChange,
+    contextualVolume:contextualVolume,
     volumeChartData: chartData,
     workoutCount: currentWorkoutCount,
     totalSets: totalSets,

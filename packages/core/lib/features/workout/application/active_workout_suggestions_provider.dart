@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/progression_suggestion.dart';
@@ -53,7 +54,7 @@ Map<String, ProgressionSuggestion> _analyzeActiveWorkout(Ref ref, {WorkoutSide? 
   final settings = ref.watch(settingsProvider);
   final result = <String, ProgressionSuggestion>{};
 
-  for (final target in routine.exercises) {
+  for (final target in EquipmentComparisonPolicy.contextualTargets(routine,session)) {
     final entry = memory[target.exerciseId];
     if (entry == null) continue;
 
@@ -167,7 +168,7 @@ RoutineExercise? _sourceRoutineTarget(
       .firstOrNull;
   if (sourceRoutine == null) return null;
   return sourceRoutine.exercises
-      .where((candidate) => candidate.exerciseId == entry.exerciseId)
+      .where((candidate) => EquipmentComparisonPolicy.baseId(candidate.exerciseId) == EquipmentComparisonPolicy.baseId(entry.exerciseId))
       .firstOrNull;
 }
 

@@ -14,13 +14,13 @@ class PRDetector {
     const uuid = Uuid();
 
     for (final exercise in session.exercises) {
-      if(EquipmentIdentity.isUnidentified(exercise.exerciseId))continue;
+      if(EquipmentIdentity.isUnidentified(exercise.exerciseId)||EquipmentIdentity.isNonMass(exercise.exerciseId))continue;
       double maxWeightInSession = 0.0;
       double max1RMInSession = 0.0;
       double maxSetVolumeInSession = 0.0;
 
       for (final set in exercise.sets) {
-        if (!set.completed || set.warmup || set.performanceReps <= 0) continue;
+        if (!set.completed || set.warmup || set.performanceReps <= 0||set.hasResistanceLabel) continue;
 
         if (set.performanceWeight > maxWeightInSession) {
           maxWeightInSession = set.performanceWeight;

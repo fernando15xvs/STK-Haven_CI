@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/programs/application/program_adaptation_policy.dart';
@@ -135,12 +136,7 @@ class ProgramRotationCoordinator {
   }
 
   static bool _isCompletedEffectiveSession(WorkoutSession session) {
-    final effectiveSets = session.exercises
-        .expand((exercise) => exercise.sets)
-        .where((set) => set.setType == WorkoutSetType.working)
-        .toList(growable: false);
-    return effectiveSets.isNotEmpty &&
-        effectiveSets.every((set) => set.completed);
+    return EquipmentComparisonPolicy.isAdaptedComplete(session);
   }
 
   static String? nextRoutineId(

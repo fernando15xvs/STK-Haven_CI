@@ -138,6 +138,33 @@ void main() {
     expect(GymProfiles.fromJson({'machineUnits':{'equipment_v1:bad':'lb',a.id:'invalid'}}).machineUnits,isEmpty);
   });
 
+  test('machine classification has a distinct nonmass identity and reviewed slot choices',(){
+    final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
+    final alternate=Exercise(id:'fly',name:'Aperturas',muscleGroup:'Pecho');
+    final a=EquipmentIdentity.create(base,'Habitual','A'),b=EquipmentIdentity.create(base,'Habitual','B');
+    final c=EquipmentIdentity.create(alternate,'Habitual','C');
+    final catalog=[base,alternate,a,b,c];
+    final profiles=GymProfiles.fromJson(const GymProfiles().withMachineSpec(a.id,
+      const MachineSpec(kind:ResistanceKind.hydraulic,measurement:MachineMeasurement.levels,pattern:'Empuje horizontal',notes:'Asiento 2')).toJson());
+    final level=profiles.recordingExercise(a);
+    expect(EquipmentIdentity.isNonMass(level.id),isTrue);
+    expect(EquipmentIdentity.machineId(level.id),a.id);
+    expect(EquipmentIdentity.baseId(level.id),base.id);
+    expect(level.id,isNot(a.id));
+    expect(profiles.specFor(level.id).pattern,'Empuje horizontal');
+    expect(profiles.recordingExercise(b).id,b.id);
+    final selection=GymSessionSelection(gymName:'Habitual',equipmentBySlot:{0:a.id,1:b.id,2:c.id},
+      replacementBySlot:{2:alternate.id},omittedSlots:{3});
+    expect(selection.resolve(base,catalog,'slot-0',slot:0).id,a.id);
+    expect(selection.resolve(base,catalog,'slot-1',slot:1).id,b.id);
+    final substitute=selection.movementFor(base,catalog,2);
+    expect(substitute.id,alternate.id);
+    expect(selection.resolve(substitute,catalog,'slot-2',slot:2).id,c.id);
+    expect(selection.omittedSlots,{3});
+    expect(()=>selection.resolve(base,catalog,'invalid',slot:2),throwsStateError);
+    expect(profiles.withMachineUnit(a.id,WeightUnit.lb).specFor(a.id).measurement,MachineMeasurement.levels);
+  });
+
   test('old and malformed settings fall back without losing unit', () {
     final old = SettingsState.fromJson(
         {'weightUnit': 'lb', 'defaultIncrement': 2.5});

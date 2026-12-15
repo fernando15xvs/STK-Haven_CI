@@ -1,3 +1,4 @@
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/domain/models/workout_analysis.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/exercise_performance_memory.dart';
@@ -10,7 +11,7 @@ class ExerciseSessionComparison {
     required Iterable<WorkoutSession> history,
   }) {
     final currentExercises = currentSession.exercises
-        .where(_hasCompletedWorkingSet)
+        .where((e)=>!EquipmentIdentity.isNonMass(e.exerciseId)&&_hasCompletedWorkingSet(e))
         .toList(growable: false);
     if (currentExercises.isEmpty) return const [];
 

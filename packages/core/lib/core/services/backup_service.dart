@@ -562,6 +562,7 @@ class BackupService {
             .map(
               (exercise) => {
                 'exerciseId': exercise.exerciseId,
+                if(exercise.plannedExerciseId!=null)'plannedExerciseId':exercise.plannedExerciseId,
                 'notes': exercise.notes,
                 'exerciseNameSnapshot': exercise.exerciseNameSnapshot,
                 'muscleGroupSnapshot': exercise.muscleGroupSnapshot,
@@ -593,6 +594,9 @@ class BackupService {
                         'rightReps': set.rightReps,
                         'rightRir': set.rightRir,
                         'sideRestSeconds': set.sideRestSeconds,
+                        if(set.resistanceLabel!=null)'resistanceLabel':set.resistanceLabel,
+                        if(set.leftResistanceLabel!=null)'leftResistanceLabel':set.leftResistanceLabel,
+                        if(set.rightResistanceLabel!=null)'rightResistanceLabel':set.rightResistanceLabel,
                       },
                     )
                     .toList(),
@@ -753,6 +757,7 @@ class BackupService {
                     .map(
                       (exercise) => HiveWorkoutExercise(
                         exerciseId: exercise['exerciseId'],
+                        plannedExerciseId:exercise['plannedExerciseId'] as String?,
                         notes: exercise['notes'] ?? '',
                         exerciseNameSnapshot:
                             exercise['exerciseNameSnapshot'] ?? '',
@@ -774,6 +779,9 @@ class BackupService {
                               (set) {
                                 final legacyWarmup = set['warmup'] ?? false;
                                 return HiveWorkoutSet(
+                                  resistanceLabel:set['resistanceLabel'] as String?,
+                                  leftResistanceLabel:set['leftResistanceLabel'] as String?,
+                                  rightResistanceLabel:set['rightResistanceLabel'] as String?,
                                   weight: (set['weight'] as num).toDouble(),
                                   reps: set['reps'],
                                   completed: set['completed'],

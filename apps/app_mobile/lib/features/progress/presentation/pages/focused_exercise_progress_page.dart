@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/progress_intelligence_page.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ class FocusedExerciseProgressPage extends StatelessWidget {
         appBar: AppBar(
           toolbarHeight: 72,
           title: Tooltip(message:exercise.name,child:Text(
-            exercise.name,
+            EquipmentComparisonPolicy.baseId(exercise.id)==exercise.id?exercise.name:exercise.name.split(' · ').first,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.headlineSmall,

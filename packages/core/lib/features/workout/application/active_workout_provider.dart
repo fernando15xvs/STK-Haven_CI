@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'workout_entry_values.dart';
 import 'unfinished_workout_reminder_policy.dart';
 import 'dart:async';
@@ -201,8 +202,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final defaultSideRest = settings.unilateralSideRestSeconds;
 
     final workoutId=sessionId??const Uuid().v4();
-    var exercises = routine.exercises
-        .map((re) {
+    final profiles=ref.read(gymProfilesProvider);
+    var exercises = routine.exercises.asMap().entries
+        .map((entry) {
+          final slot=entry.key,re=entry.value;
           final original = allExercises.firstWhere(
             (e) => e.id == re.exerciseId,
             orElse: () => Exercise(
@@ -213,7 +216,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           );
 
           final instance=const Uuid().v4();
-          final ex=gymContext?.resolve(original,allExercises,'$workoutId:$instance')??original;
+          final movement=gymContext?.movementFor(original,allExercises,slot)??original;
+          final substituted=EquipmentIdentity.baseId(movement.id)!=EquipmentIdentity.baseId(original.id);
+          final omitted=gymContext?.omittedSlots.contains(slot)??false;
+          final ex=profiles.recordingExercise(gymContext?.resolve(movement,allExercises,'$workoutId:$instance',slot:slot)??movement);
           final isMainExercise = re.phase == RoutineExercisePhase.main;
           final phaseSetType = switch (re.phase) {
             RoutineExercisePhase.mobility => WorkoutSetType.mobility,
@@ -266,23 +272,28 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             ),
           ];
 
-          return WorkoutExercise(
+          final recorded=WorkoutExercise(
             instanceId: instance,
             exerciseId: ex.id,
+            plannedExerciseId:original.id,
             exerciseNameSnapshot: ex.name,
             muscleGroupSnapshot: ex.muscleGroup,
             secondaryMusclesSnapshot:List.unmodifiable(ex.secondaryMuscles),
-            unilateral: re.unilateral,
+            unilateral: !substituted&&re.unilateral,
             unilateralTarget: re.unilateralTarget,
             preparationUnilateral: re.preparationUnilateral,
             preferredUnilateralStartSide: preferredStartSide,
             sameWeightForBothSides:re.sameWeightForBothSides??settings.unilateralSameWeightByDefault,
             supersetGroupId: re.supersetGroupId,
             sets: sets,
+            notes:substituted?'Sustituye a: ${original.name}':'',
           );
+          return omitted?EquipmentComparisonPolicy.omitPending(recorded):recorded;
         })
         .toList(growable: false);
 
+    final incompletePairs=exercises.where((e)=>e.isInSuperset&&e.sets.every((s)=>s.recordedOutcome=='skipped')).map((e)=>e.supersetGroupId).toSet();
+    if(incompletePairs.isNotEmpty)exercises=exercises.map((e)=>incompletePairs.contains(e.supersetGroupId)?e.copyWith(clearSupersetGroup:true):e).toList(growable:false);
     var session = WorkoutSession(
       id: workoutId,
       routineId: routine.id,
@@ -306,6 +317,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       if (previous != null) {
         exercises = session.exercises
             .map((currentExercise) {
+              if(EquipmentIdentity.isNonMass(currentExercise.exerciseId))return currentExercise;
               WorkoutExercise? aligned;
               for (final candidate in previous.exercises) {
                 if (candidate.exerciseId == currentExercise.exerciseId) {
@@ -385,7 +397,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return null;
     final exercise=session.exercises[exerciseIndex];
-    if(exercise.instanceId!=instanceId||setIndex<0||setIndex>=exercise.sets.length)return null;
+    if(exercise.instanceId!=instanceId||EquipmentIdentity.isNonMass(exercise.exerciseId)||setIndex<0||setIndex>=exercise.sets.length)return null;
     final set=exercise.sets[setIndex];
     return exercise.usesUnilateralTracking(set)==unilateral?set:null;
   }
@@ -399,8 +411,40 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     return true;
   }
 
+  /// Explicit non-mass entry. Labels stay text and are never interpreted as kg.
+  bool recordResistance(int exerciseIndex,int setIndex,{required String instanceId,
+      required String label,required int reps,WorkoutSide? side}){
+    final session=state.session;
+    final clean=label.trim();
+    if(session==null||clean.isEmpty||clean.length>40||reps<=0||reps>10000||
+        exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
+    final e=session.exercises[exerciseIndex];
+    if(e.instanceId!=instanceId||!EquipmentIdentity.isNonMass(e.exerciseId)||
+        setIndex<0||setIndex>=e.sets.length)return false;
+    final current=e.sets[setIndex];
+    if(current.completed||e.usesUnilateralTracking(current)!=(side!=null))return false;
+    WorkoutSet next;
+    if(side==null){
+      next=current.copyWith(weight:0,reps:reps,resistanceLabel:clean,completed:true,clearRir:true);
+    }else{
+      if(current.completedForSide(side))return false;
+      final left=side==WorkoutSide.left;
+      next=current.copyWith(weight:0,clearRecordedOutcome:true,clearRir:true,
+        leftWeight:left?0:null,rightWeight:left?null:0,
+        leftReps:left?reps:null,rightReps:left?null:reps,
+        leftResistanceLabel:left?clean:null,rightResistanceLabel:left?null:clean,
+        leftCompleted:left?true:current.leftCompleted,rightCompleted:left?current.rightCompleted:true,
+        completed:left?current.rightCompleted:current.leftCompleted);
+      if(next.completed)next=next.copyWith(reps:next.performanceReps);
+    }
+    updateSet(exerciseIndex,setIndex,next);
+    return true;
+  }
+
   void updateSet(int exerciseIndex, int setIndex, WorkoutSet updatedSet) {
-    if (state.session == null) return;
+    if (state.session == null||exerciseIndex<0||exerciseIndex>=state.session!.exercises.length) return;
+    final e=state.session!.exercises[exerciseIndex];
+    if(EquipmentIdentity.isNonMass(e.exerciseId)&&(updatedSet.weight!=0||(updatedSet.leftWeight??0)!=0||(updatedSet.rightWeight??0)!=0))return;
     _captureUndo();
     _updateSetInternal(exerciseIndex, setIndex, updatedSet);
   }
@@ -457,7 +501,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       return false;
     }
     final current = state.session!.exercises[exerciseIndex];
-    if (current.exerciseId != previousAligned.exerciseId) return false;
+    if (current.exerciseId != previousAligned.exerciseId||EquipmentIdentity.isNonMass(current.exerciseId)) return false;
 
     final updated = ExerciseMemoryActions.applyPreviousExercise(
       current: current,
@@ -481,6 +525,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       return false;
     }
     final current = state.session!.exercises[exerciseIndex];
+    if(EquipmentIdentity.isNonMass(current.exerciseId))return false;
     final updated = ExerciseMemoryActions.copyPreviousSet(
       current: current,
       setIndex: setIndex,
@@ -506,7 +551,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final exercise=session.exercises[exerciseIndex];
     if(setIndex<0||setIndex>=exercise.sets.length)return;
     final current=exercise.sets[setIndex];
-    if(!exercise.usesUnilateralTracking(current))return;
+    if(!exercise.usesUnilateralTracking(current)||EquipmentIdentity.isNonMass(exercise.exerciseId))return;
     final updated=UnilateralSetCoordinator.editSide(current,side,
       weight:weight,reps:reps,rir:rir,
       sameWeightForBothSides:exercise.sameWeightForBothSides??ref.read(settingsProvider).unilateralSameWeightByDefault);
@@ -530,7 +575,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if(instanceId!=null&&exercise.instanceId!=instanceId)return false;
     if(setIndex<0||setIndex>=exercise.sets.length)return false;
     final current = exercise.sets[setIndex];
-    if (!exercise.usesUnilateralTracking(current)) return false;
+    if (!exercise.usesUnilateralTracking(current)||EquipmentIdentity.isNonMass(exercise.exerciseId)) return false;
     final settings = ref.read(settingsProvider);
     final side=left?WorkoutSide.left:WorkoutSide.right;
     final result = entry==null
@@ -589,7 +634,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length||!kg.isFinite||kg<=0)return false;
     final current=session.exercises[exerciseIndex];
-    if(current.instanceId!=instanceId||current.unilateral)return false;
+    if(current.instanceId!=instanceId||current.unilateral||EquipmentIdentity.isNonMass(current.exerciseId))return false;
     var changed=false;
     final sets=current.sets.map((set){
       if(set.completed||set.leftCompleted||set.rightCompleted||set.recordedOutcome!=null||set.warmup||set.weight==kg)return set;
@@ -611,7 +656,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final session = state.session;
     if (session == null || exerciseIndex < 0 || exerciseIndex >= session.exercises.length || !kg.isFinite || kg <= 0) return false;
     final current = session.exercises[exerciseIndex];
-    if (current.instanceId != instanceId || !current.unilateral) return false;
+    if (current.instanceId != instanceId || !current.unilateral||EquipmentIdentity.isNonMass(current.exerciseId)) return false;
     final shared = current.sameWeightForBothSides ?? ref.read(settingsProvider).unilateralSameWeightByDefault;
     if (shared != (side == null)) return false;
     var changed = false;
@@ -721,6 +766,22 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     _persistDraft();
   }
 
+  bool omitExercise(int exerciseIndex,String instanceId){
+    final session=state.session;
+    if(session==null||!EquipmentComparisonPolicy.contextual(session)||
+        exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
+    final current=session.exercises[exerciseIndex];
+    if(current.instanceId!=instanceId)return false;
+    final next=EquipmentComparisonPolicy.omitPending(current);
+    if(next.sets.where((s)=>s.recordedOutcome=='skipped').length==current.sets.where((s)=>s.recordedOutcome=='skipped').length)return false;
+    _captureUndo();
+    final exercises=List<WorkoutExercise>.from(session.exercises);
+    exercises[exerciseIndex]=next;
+    state=state.copyWith(session:_rebuildSession(exercises,session.currentRestEndsAt));
+    _persistDraft();
+    return true;
+  }
+
   void updateExerciseNotes(int exerciseIndex, String notes) {
     if (state.session == null) return;
     if (exerciseIndex < 0 || exerciseIndex >= state.session!.exercises.length) {
@@ -747,10 +808,11 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       EquipmentIdentity.baseId(current.exerciseId)!=EquipmentIdentity.baseId(target.id))return false;
     if(session.gymNameSnapshot!=null&&!EquipmentIdentity.isUnidentified(target.id)&&
       !EquipmentIdentity.belongsToGym(target,session.gymNameSnapshot!))return false;
-    if(current.exerciseId==target.id)return true;
+    final recording=ref.read(gymProfilesProvider).recordingExercise(target);
+    if(current.exerciseId==recording.id)return true;
     _captureUndo();
     final exercises=session.exercises.toList();
-    exercises[index]=EquipmentIdentity.changePending(current,target);
+    exercises[index]=EquipmentIdentity.changePending(current,recording);
     state=state.copyWith(session:_rebuildSession(exercises,session.currentRestEndsAt));
     _persistDraft();
     return true;
@@ -790,10 +852,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     exercises[exerciseIndex] = WorkoutExercise(
       instanceId: current.instanceId.isEmpty ? const Uuid().v4() : current.instanceId,
       exerciseId: replacementContext.id,
+      plannedExerciseId:current.plannedExerciseId??current.exerciseId,
       exerciseNameSnapshot: replacementContext.name,
       muscleGroupSnapshot: replacementContext.muscleGroup,
       secondaryMusclesSnapshot:List.unmodifiable(replacementContext.secondaryMuscles),
       sets: resetSets,
+      notes:current.notes.isEmpty?'Sustituye a: ${current.exerciseNameSnapshot}':current.notes,
       supersetGroupId: current.supersetGroupId,
     );
 
@@ -940,9 +1004,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   Exercise _contextualExercise(Exercise exercise){
     final session=state.session!;
     final gym=session.gymNameSnapshot;
-    if(gym==null||EquipmentIdentity.belongsToGym(exercise,gym))return exercise;
-    return GymSessionSelection(gymName:gym).resolve(exercise,
+    final resolved=gym==null||EquipmentIdentity.belongsToGym(exercise,gym)?exercise:GymSessionSelection(gymName:gym).resolve(exercise,
       ref.read(exerciseListProvider),'${session.id}:${const Uuid().v4()}');
+    return ref.read(gymProfilesProvider).recordingExercise(resolved);
   }
 
   void addExercise(Exercise exercise) {
@@ -1068,12 +1132,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     // A zero-working-set attempt should not stop rest or discard the draft.
     _cancelTimers();
 
-    final effectiveSets = finalSession.exercises
-        .expand((exercise) => exercise.sets)
-        .where((set) => set.setType == WorkoutSetType.working)
-        .toList(growable: false);
-    final sessionIsComplete =
-        effectiveSets.isNotEmpty && effectiveSets.every((set) => set.completed);
+    final sessionIsComplete = EquipmentComparisonPolicy.isAdaptedComplete(finalSession);
 
     try {
       final unlockedBefore=sessionIsComplete?ref.read(gamificationProvider).unlockedNewestFirst.map((a)=>a.id).toSet():null;

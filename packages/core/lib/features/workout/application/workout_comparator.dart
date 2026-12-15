@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import '../../../domain/models/workout_session.dart';
 import '../../../domain/models/workout_analysis.dart';
 
@@ -6,7 +7,7 @@ class WorkoutComparator {
     required WorkoutSession currentSession,
     required WorkoutSession? previousSession,
   }) {
-    if (previousSession == null) return null;
+    if (previousSession == null || !EquipmentComparisonPolicy.comparable([currentSession],[previousSession])) return null;
 
     final currentVolume = calculateVolume(currentSession);
     final previousVolume = calculateVolume(previousSession);

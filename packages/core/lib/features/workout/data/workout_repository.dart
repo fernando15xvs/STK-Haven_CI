@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/database/hive/models/hive_personal_record.dart';
@@ -64,14 +65,8 @@ class WorkoutRepository {
     WorkoutTimingJournal.requireIdle();
     final stored = _box.get(id);
     if (stored == null) return false;
-    final workingSets = stored.exercises
-        .expand((exercise) => exercise.sets)
-        .where((set) =>
-            set.setType == 'working' ||
-            (set.setType.isEmpty && !set.warmup))
-        .toList(growable: false);
-    if (workingSets.isEmpty ||
-        workingSets.every((set) => set.completed)) {
+    if (EquipmentComparisonPolicy.isAdaptedComplete(_fromHive(stored)) ||
+        !stored.exercises.expand((e)=>e.sets).any((s)=>s.setType=='working'||(s.setType.isEmpty&&!s.warmup))) {
       return false;
     }
     await _box.delete(id);
@@ -94,6 +89,7 @@ class WorkoutRepository {
           .map(
             (e) => HiveWorkoutExercise(
               exerciseId: e.exerciseId,
+              plannedExerciseId:e.plannedExerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
               muscleGroupSnapshot: e.muscleGroupSnapshot,
               secondaryMusclesSnapshot:e.secondaryMusclesSnapshot,
@@ -125,6 +121,9 @@ class WorkoutRepository {
                       rightReps: s.rightReps,
                       rightRir: s.rightRir,
                       sideRestSeconds: s.sideRestSeconds,
+                      resistanceLabel:s.resistanceLabel,
+                      leftResistanceLabel:s.leftResistanceLabel,
+                      rightResistanceLabel:s.rightResistanceLabel,
                     ),
                   )
                   .toList(),
@@ -149,6 +148,7 @@ class WorkoutRepository {
           .map(
             (e) => WorkoutExercise(
               exerciseId: e.exerciseId,
+              plannedExerciseId:e.plannedExerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
               muscleGroupSnapshot: e.muscleGroupSnapshot,
               secondaryMusclesSnapshot:e.secondaryMusclesSnapshot,
@@ -190,6 +190,9 @@ class WorkoutRepository {
                       rightReps: s.rightReps,
                       rightRir: s.rightRir,
                       sideRestSeconds: s.sideRestSeconds,
+                      resistanceLabel:s.resistanceLabel,
+                      leftResistanceLabel:s.leftResistanceLabel,
+                      rightResistanceLabel:s.rightResistanceLabel,
                     ),
                   )
                   .toList(),

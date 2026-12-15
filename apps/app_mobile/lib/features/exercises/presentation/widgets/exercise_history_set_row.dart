@@ -26,7 +26,8 @@ class ExerciseHistorySetRow extends StatelessWidget {
     final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
     final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
     final rir=side==WorkoutSide.left?set.leftRir:set.rightRir;
-    return '${weight==null?'Sin carga registrada':FitnessFormatter.formatWeight(weight,weightUnit)} × ${reps==null?'Sin reps':reps} · RIR ${rir??'Sin registrar'}';
+    final label=side==WorkoutSide.left?set.leftResistanceLabel:set.rightResistanceLabel;
+    return '${label!=null?'Ajuste $label':weight==null?'Sin carga registrada':FitnessFormatter.formatWeight(weight,weightUnit)} × ${reps==null?'Sin reps':reps} · RIR ${rir??'Sin registrar'}';
   }
   @override
   Widget build(BuildContext context) {
@@ -46,7 +47,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
       ]));
     }
     final value =
-        '${FitnessFormatter.formatWeight(set.weight, weightUnit)} × ${set.reps}';
+        '${set.resistanceLabel==null?FitnessFormatter.formatWeight(set.weight, weightUnit):'Ajuste ${set.resistanceLabel}'} × ${set.reps}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxs),

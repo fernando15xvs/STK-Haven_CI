@@ -26,7 +26,8 @@ class FitnessFormatter {
     if(!set.completedForSide(side) ||
         !(side==WorkoutSide.left?set.hasLeftSideData:set.hasRightSideData))return null;
     final rir=set.rirForSide(side);
-    return '${side.shortLabel}: ${formatWeight(set.weightForSide(side),unit)} × ${set.repsForSide(side)}${rir==null?'':' · RIR $rir'}';
+    final label=side==WorkoutSide.left?set.leftResistanceLabel:set.rightResistanceLabel;
+    return '${side.shortLabel}: ${label==null?formatWeight(set.weightForSide(side),unit):'Ajuste $label'} × ${set.repsForSide(side)}${rir==null?'':' · RIR $rir'}';
   }
 
   static String formatRecordedSet(WorkoutSet set,WeightUnit unit) {
@@ -34,7 +35,7 @@ class FitnessFormatter {
       if(formatRecordedSide(set,side,unit) case final String label)label];
     if(sides.isNotEmpty)return sides.join(' · ');
     final rir=set.performanceRir;
-    return '${formatWeight(set.performanceWeight,unit)} × ${set.performanceReps}${rir==null?'':' · RIR $rir'}';
+    return '${set.resistanceLabel==null?formatWeight(set.performanceWeight,unit):'Ajuste ${set.resistanceLabel}'} × ${set.performanceReps}${rir==null?'':' · RIR $rir'}';
   }
 
   /// Same fixed decimal convention for dated body measurements on mobile.

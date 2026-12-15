@@ -163,7 +163,7 @@ class _WorkoutDetailPageState extends State<_WorkoutDetailPage> {
             Text('${AppDateText.full(session.finishedAt)} · ${AppDateText.clock(session.finishedAt.toLocal().hour*60+session.finishedAt.toLocal().minute)}',style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
             SizedBox(height:ui.itemGap),
             PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(snapshot.isComplete?'Sesión finalizada':'Registro de entrenamiento',style:AppTypography.labelMedium),
+              Text(snapshot.adaptedFinalized&&snapshot.completedWorkingSets<snapshot.plannedWorkingSets?'Sesión adaptada finalizada':snapshot.isComplete?'Sesión finalizada':'Registro de entrenamiento',style:AppTypography.labelMedium),
               SizedBox(height:ui.itemGap),
               AppSummaryMetrics(metrics:[
                 AppSummaryMetric(icon:Icons.schedule,label:'Duración registrada',value:duration),

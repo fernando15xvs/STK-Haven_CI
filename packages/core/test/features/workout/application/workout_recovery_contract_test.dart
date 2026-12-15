@@ -145,6 +145,32 @@ void main() {
     },
   );
 
+  test('nonmass and original movement survive draft and history serialization',()async{
+    final original=_session(complete:true);
+    final base=Exercise(id:'bench-press',name:'Press banca',muscleGroup:'Pecho');
+    final machine=EquipmentIdentity.nonMass(EquipmentIdentity.create(base,'Habitual','A'),levels:true);
+    final exercise=original.exercises.single.copyWith(exerciseId:machine.id,plannedExerciseId:'planned',
+      exerciseNameSnapshot:machine.name,unilateral:true,sets:const [
+        WorkoutSet(weight:0,reps:7,completed:true,leftCompleted:true,rightCompleted:true,
+          leftWeight:0,rightWeight:0,leftReps:8,rightReps:7,leftResistanceLabel:'4',rightResistanceLabel:'3'),
+        WorkoutSet(weight:0,reps:0,completed:false,recordedOutcome:'skipped'),
+      ]);
+    final session=WorkoutSession(id:original.id,routineId:original.routineId,
+      routineNameSnapshot:original.routineNameSnapshot,gymNameSnapshot:'Habitual',
+      startedAt:original.startedAt,finishedAt:original.finishedAt,durationSeconds:original.durationSeconds,exercises:[exercise]);
+    await ActiveWorkoutRepository(activeWorkoutBox).saveDraft(session);
+    final draft=ActiveWorkoutRepository(activeWorkoutBox).getDraft()!;
+    expect(draft.exercises.single.plannedExerciseId,'planned');
+    expect(draft.exercises.single.sets.first.leftResistanceLabel,'4');
+    await WorkoutRepository(historyBox).saveWorkoutSession(draft);
+    final restored=WorkoutRepository(historyBox).getAllSessions().single;
+    expect(restored.exercises.single.plannedExerciseId,'planned');
+    expect(restored.exercises.single.sets.first.rightResistanceLabel,'3');
+    expect(restored.exercises.single.sets.first.performedVolume,0);
+    expect(restored.exercises.single.sets.last.recordedOutcome,'skipped');
+    expect(restored.gymNameSnapshot,'Habitual');
+  });
+
   test('gym profiles persist independently of session-only visits',()async{
     final container=ProviderContainer();
     addTearDown(container.dispose);

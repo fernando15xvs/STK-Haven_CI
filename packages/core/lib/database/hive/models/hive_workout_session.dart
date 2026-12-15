@@ -39,6 +39,12 @@ class HiveWorkoutSet {
   /// Optional appended field; old Hive records have no field 16.
   @HiveField(16)
   String? recordedOutcome;
+  @HiveField(17)
+  String? resistanceLabel;
+  @HiveField(18)
+  String? leftResistanceLabel;
+  @HiveField(19)
+  String? rightResistanceLabel;
 
   HiveWorkoutSet({
     required this.weight,
@@ -58,6 +64,7 @@ class HiveWorkoutSet {
     this.rightRir,
     this.sideRestSeconds = 60,
     this.recordedOutcome,
+    this.resistanceLabel,this.leftResistanceLabel,this.rightResistanceLabel,
   });
 }
 
@@ -87,6 +94,8 @@ class HiveWorkoutExercise {
   List<String>? secondaryMusclesSnapshot;
   @HiveField(11)
   bool? sameWeightForBothSides;
+  @HiveField(12)
+  String? plannedExerciseId;
 
   HiveWorkoutExercise({
     required this.exerciseId,
@@ -101,6 +110,7 @@ class HiveWorkoutExercise {
     this.preferredUnilateralStartSide = 'automatic',
     this.secondaryMusclesSnapshot,
     this.sameWeightForBothSides,
+    this.plannedExerciseId,
   });
 }
 

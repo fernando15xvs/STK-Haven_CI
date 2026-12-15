@@ -1,3 +1,4 @@
+import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/domain/models/workout_session.dart';
 
 class WorkoutExerciseSummary {
@@ -34,6 +35,7 @@ class WorkoutSummarySnapshot {
   final int completedExercises;
   final double? averageRir;
   final int rirLoggedSets;
+  final bool adaptedFinalized;
 
   const WorkoutSummarySnapshot({
     required this.exercises,
@@ -42,6 +44,7 @@ class WorkoutSummarySnapshot {
     required this.completedExercises,
     required this.averageRir,
     required this.rirLoggedSets,
+    this.adaptedFinalized=false,
   });
 
   factory WorkoutSummarySnapshot.fromSession(WorkoutSession session) {
@@ -86,6 +89,7 @@ class WorkoutSummarySnapshot {
       completedExercises: completedExerciseCount,
       averageRir: rirCount == 0 ? null : rirTotal / rirCount,
       rirLoggedSets: rirCount,
+      adaptedFinalized: EquipmentComparisonPolicy.contextual(session)&&EquipmentComparisonPolicy.isAdaptedComplete(session),
     );
   }
 
@@ -101,5 +105,5 @@ class WorkoutSummarySnapshot {
   int get completionPercent => (completionRatio * 100).round();
 
   bool get isComplete =>
-      plannedWorkingSets > 0 && completedWorkingSets == plannedWorkingSets;
+      adaptedFinalized || (plannedWorkingSets > 0 && completedWorkingSets == plannedWorkingSets);
 }

@@ -17,7 +17,7 @@ class WorkoutRestPolicy {
     // entire workout, regardless of completed/next-set rest preference.
     if (exercise.usesUnilateralTracking(completed) &&
         completed.completed &&
-        !exercises.any((entry) => entry.sets.any((set) => !set.completed))) {
+        !exercises.any((entry) => entry.sets.any((set) => !set.completed&&set.recordedOutcome!='skipped'))) {
       return const SupersetRestDecision(
         shouldStartRest: false,
         restSeconds: 0,
@@ -43,7 +43,7 @@ class WorkoutRestPolicy {
         setIndex;
     for (var offset = 1; offset < slots.length; offset++) {
       final next = slots[(cursor + offset) % slots.length];
-      if (!next.completed) {
+      if (!next.completed&&next.recordedOutcome!='skipped') {
         return SupersetRestDecision(
           shouldStartRest: next.restSeconds > 0,
           restSeconds: next.restSeconds,

@@ -20,7 +20,7 @@ class ExerciseMemoryActions {
 
       // Never overwrite work that the user has already completed in the
       // current session, including a partially completed unilateral set.
-      if (target.completed || target.leftCompleted || target.rightCompleted) {
+      if (target.completed || target.leftCompleted || target.rightCompleted || target.recordedOutcome!=null) {
         nextSets.add(target);
         continue;
       }
@@ -84,7 +84,7 @@ class ExerciseMemoryActions {
     if (setIndex <= 0 || setIndex >= current.sets.length) return current;
 
     final target = current.sets[setIndex];
-    if (target.completed || target.leftCompleted || target.rightCompleted) {
+    if (target.completed || target.leftCompleted || target.rightCompleted || target.recordedOutcome!=null) {
       return current;
     }
 

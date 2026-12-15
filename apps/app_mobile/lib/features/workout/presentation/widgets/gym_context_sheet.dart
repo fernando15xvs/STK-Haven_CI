@@ -54,37 +54,76 @@ class GymContextSheet{
     if(pick.$1=='none')return const GymLaunchChoice(null);
     final name=pick.$1=='visit'?await _name(context,title:'Visita temporal'):pick.$2;
     if(name==null||!context.mounted)return null;
-    final baseIds=routine.exercises.map((e)=>EquipmentIdentity.baseId(e.exerciseId)).toSet();
-    final chosen=profiles.confirmedPreferences(name,catalog)..removeWhere((id,_)=>!baseIds.contains(id));
+    final defaults=profiles.confirmedPreferences(name,catalog);
+    final selected=<int,String>{};
+    final replacements=<int,String>{};
+    final omitted=<int>{};
+    final slots=routine.exercises.asMap();
+    final baseCounts=<String,int>{};
+    for(final re in routine.exercises){
+      final id=EquipmentIdentity.baseId(re.exerciseId);
+      baseCounts[id]=(baseCounts[id]??0)+1;
+    }
+    for(final e in slots.entries){
+      final id=EquipmentIdentity.baseId(e.value.exerciseId);
+      selected[e.key]=defaults[id]??'';
+    }
     var remember=false;
     final result=await BottomActionSheet.open<GymLaunchChoice>(context:context,builder:(ctx)=>
-      StatefulBuilder(builder:(ctx,change)=>AppSheetFrame(title:'Equipamiento de esta sesión',
+      StatefulBuilder(builder:(ctx,change)=>AppSheetFrame(title:'Adaptar sesión',
         onClose:()=>Navigator.pop(ctx),content:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(name,style:AppTypography.headlineSmall),
-            const Text('Confirma que las máquinas seleccionadas están disponibles. Las preferencias guardadas son solo una propuesta. Sin identificar no recupera cargas anteriores.'),
-            for(final id in baseIds)
+            const Text('Confirma las máquinas disponibles. Puedes sustituir u omitir un movimiento sin modificar la rutina. Las alternativas por músculo no implican equivalencia mecánica.'),
+            for(final entry in slots.entries)
               Builder(builder:(context){
-                final definition=catalog.where((e)=>e.id==id).firstOrNull;
-                final options=EquipmentIdentity.variantsFor(id,catalog)
+                final slot=entry.key;
+                final base=EquipmentIdentity.baseId(entry.value.exerciseId);
+                final original=catalog.where((e)=>e.id==base).firstOrNull;
+                final movement=replacements[slot]??base;
+                final definition=catalog.where((e)=>e.id==movement).firstOrNull;
+                final options=EquipmentIdentity.variantsFor(movement,catalog)
                     .where((e)=>EquipmentIdentity.belongsToGym(e,name)).toList();
-                return Padding(padding:const EdgeInsets.only(top:12),child:InputDecorator(
-                  decoration:InputDecoration(labelText:definition?.name??'Ejercicio'),
-                  child:DropdownButtonHideUnderline(child:DropdownButton<String>(
-                    isExpanded:true,value:chosen[id]??'',items:[
-                      const DropdownMenuItem(value:'',child:Text('Sin identificar')),
-                      for(final e in options)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis)),
-                    ],onChanged:(v)=>change((){
-                      if(v==null||v.isEmpty){chosen.remove(id);}else{chosen[id]=v;}
-                    })))));
+                final alternatives=catalog.where((e)=>!EquipmentIdentity.isVariant(e.id)&&e.id!=base&&
+                  original!=null&&e.muscleGroup.trim().toLowerCase()==original.muscleGroup.trim().toLowerCase()).toList()
+                  ..sort((a,b)=>a.name.compareTo(b.name));
+                return Padding(padding:const EdgeInsets.only(top:12),child:Column(
+                  crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    Text('${slot+1}. ${original?.name??'Ejercicio'}',style:AppTypography.labelLarge),
+                    if(omitted.contains(slot))const Text('Omitido en esta sesión')
+                    else ...[
+                      if(replacements.containsKey(slot))Text('Alternativa: ${definition?.name??'Ejercicio'}'),
+                      DropdownButtonFormField<String>(key:ValueKey('gym_slot_${slot}_$movement'),value:options.any((e)=>e.id==selected[slot])?selected[slot]:'',
+                        isExpanded:true,decoration:const InputDecoration(labelText:'Equipamiento'),
+                        items:[const DropdownMenuItem(value:'',child:Text('Sin identificar')),
+                          for(final e in options)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
+                        onChanged:(v)=>change(()=>selected[slot]=v??'')),
+                    ],
+                    Wrap(spacing:8,children:[
+                      if(!omitted.contains(slot)&&alternatives.isNotEmpty)TextButton(onPressed:()async{
+                        final id=await showDialog<String>(context:ctx,builder:(dialog)=>SimpleDialog(
+                          title:const Text('Alternativas por grupo muscular'),
+                          children:[for(final e in alternatives)SimpleDialogOption(onPressed:()=>Navigator.pop(dialog,e.id),child:Text(e.name))]));
+                        if(id!=null&&ctx.mounted)change((){replacements[slot]=id;selected[slot]='';});
+                      },child:const Text('Sustituir')),
+                      TextButton(onPressed:()=>change((){
+                        if(omitted.contains(slot)||replacements.containsKey(slot)){
+                          omitted.remove(slot);replacements.remove(slot);selected[slot]=defaults[base]??'';
+                        }else{omitted.add(slot);selected[slot]='';}
+                      }),child:Text(omitted.contains(slot)||replacements.containsKey(slot)?'Restaurar original':'Omitir')),
+                    ]),
+                  ]));
               }),
             if(profiles.match(name)!=null)CheckboxListTile(contentPadding:EdgeInsets.zero,value:remember,
-              title:const Text('Recordar estas máquinas en este gimnasio'),
-              subtitle:const Text('Solo para los ejercicios de esta rutina.'),onChanged:(v)=>change(()=>remember=v??false)),
+              title:const Text('Recordar máquinas de movimientos originales'),
+              subtitle:const Text('No guarda sustituciones, omisiones ni movimientos repetidos.'),onChanged:(v)=>change(()=>remember=v??false)),
           ]),footer:AdaptiveActionRow(children:[
             OutlinedButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-            FilledButton(onPressed:()=>Navigator.pop(ctx,GymLaunchChoice(GymSessionSelection(gymName:name,
-              equipmentByBaseId:Map.unmodifiable(chosen)),rememberedChoices:remember?{for(final id in baseIds)id:chosen[id]??''}:null)),child:const Text('Continuar')),
+            FilledButton(onPressed:slots.entries.any((e)=>!omitted.contains(e.key)&&e.value.phase==RoutineExercisePhase.main)?()=>Navigator.pop(ctx,GymLaunchChoice(GymSessionSelection(gymName:name,
+              equipmentBySlot:Map.unmodifiable(selected),replacementBySlot:Map.unmodifiable(replacements),omittedSlots:Set.unmodifiable(omitted)),
+              rememberedChoices:remember?{for(final e in slots.entries)
+                if(!omitted.contains(e.key)&&!replacements.containsKey(e.key)&&baseCounts[EquipmentIdentity.baseId(e.value.exerciseId)]==1)
+                  EquipmentIdentity.baseId(e.value.exerciseId):selected[e.key]??''}:null)):null,child:const Text('Continuar')),
           ]))));
     return result;
   }
@@ -144,16 +183,48 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
 
 /// Display-unit preference is not a mechanical conversion or historical edit.
 class MachineSettingsSheet{
+  static Future<MachineSpec?> _classify(BuildContext context,MachineSpec original)async{
+    var kind=original.kind,mode=original.measurement;
+    var pattern=original.pattern,model=original.model,notes=original.notes;
+    return showDialog<MachineSpec>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+      scrollable:true,title:const Text('Características de la máquina'),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        DropdownButtonFormField<ResistanceKind>(value:kind,isExpanded:true,decoration:const InputDecoration(labelText:'Tipo de resistencia'),
+          items:[for(final item in ResistanceKind.values)DropdownMenuItem(value:item,child:Text(item.label))],
+          onChanged:(v)=>change(()=>kind=v??original.kind)),
+        DropdownButtonFormField<MachineMeasurement>(value:mode,isExpanded:true,decoration:const InputDecoration(labelText:'Medición real'),
+          items:[for(final item in MachineMeasurement.values)DropdownMenuItem(value:item,child:Text(item.label))],
+          onChanged:(v)=>change(()=>mode=v??original.measurement)),
+        TextFormField(initialValue:pattern,maxLength:100,decoration:const InputDecoration(labelText:'Patrón de movimiento (opcional)'),onChanged:(v)=>pattern=v),
+        TextFormField(initialValue:model,maxLength:120,decoration:const InputDecoration(labelText:'Marca y modelo (opcional)'),onChanged:(v)=>model=v),
+        TextFormField(initialValue:notes,maxLength:500,maxLines:3,decoration:const InputDecoration(labelText:'Ajustes y observaciones'),onChanged:(v)=>notes=v),
+        const Text('Cambiar la modalidad crea una identidad de registro separada. No convierte datos anteriores.'),
+      ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,MachineSpec(kind:kind,measurement:mode,pattern:pattern,model:model,notes:notes)),
+          child:const Text('Guardar'))])));
+  }
   static Future<void> show(BuildContext context,String id,String name)async{
     if(!GymProfiles.namedMachine(id))return;
     await BottomActionSheet.open<void>(context:context,builder:(ctx)=>Consumer(builder:(ctx,ref,_){
       final profiles=ref.watch(gymProfilesProvider);
       final profileUnit=ref.watch(settingsProvider.select((s)=>s.weightUnit));
-      final selected=profiles.machineUnits[id];
+      final canonical=EquipmentIdentity.machineId(id);
+      final selected=profiles.machineUnits[canonical];
+      final spec=profiles.specFor(id);
       return AppSheetFrame(title:'Configuración de máquina',onClose:()=>Navigator.pop(ctx),
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(name,style:AppTypography.headlineSmall),
-          const Text('Selecciona la unidad real indicada por esta máquina. Cambiar la unidad solo modifica la entrada y visualización, no el historial.'),
+          ListTile(contentPadding:EdgeInsets.zero,title:const Text('Características de la máquina'),
+            subtitle:Text('${spec.kind.label} · ${spec.measurement.label}${spec.pattern.isEmpty?'':' · ${spec.pattern}'}'),trailing:const Icon(Icons.chevron_right),
+            onTap:()async{
+              final edited=await _classify(ctx,spec);
+              if(edited==null||!ctx.mounted)return;
+              try{await ref.read(gymProfilesProvider.notifier).setMachineSpec(canonical,edited);}
+              catch(_){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('No se pudo guardar la configuración.')));}
+            }),
+          const Text('La modalidad de registro se aplica al seleccionar de nuevo la máquina. Nunca modifica series ya registradas.'),
+          if(spec.measurement==MachineMeasurement.mass)...[
+          const Text('Selecciona la unidad real indicada por esta máquina.'),
           DropdownButtonFormField<String>(key:ValueKey(selected?.name??'profile'),value:selected?.name??'profile',
             decoration:const InputDecoration(labelText:'Unidad de entrada'),
             items:[DropdownMenuItem(value:'profile',child:Text('Perfil (${profileUnit.label})')),
@@ -165,8 +236,8 @@ class MachineSettingsSheet{
               catch(_){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('No se pudo guardar la unidad.')));}
             }),
           const SizedBox(height:8),
-          ExerciseIncrementControl(exerciseId:id),
-          const Text('Si el equipo solo indica niveles o no conoces su unidad, no los registres como kg o lb.'),
+          ExerciseIncrementControl(exerciseId:canonical),
+          ]else const Text('Los niveles o ajustes se anotarán como texto, no como masa. No generan comparaciones de carga ni récords de fuerza.'),
         ]));
     }));
   }
@@ -191,7 +262,7 @@ class GymEquipmentPage extends ConsumerWidget{
         if(machines.isEmpty)const Padding(padding:EdgeInsets.only(top:16),child:Text('Todavía no hay máquinas identificadas. Puedes registrarlas desde un ejercicio en una sesión.')),
         for(final machine in machines)
           ListTile(contentPadding:EdgeInsets.zero,title:Text(machine.name),
-            subtitle:Text('${profiles.unitFor(machine.id,fallback).label.toUpperCase()}${profiles.machineUnits.containsKey(machine.id)?' · Unidad de máquina':' · Unidad del perfil'}${preferred.containsValue(machine.id)?' · Preferida':''}'),
+            subtitle:Text('${profiles.specFor(machine.id).measurement==MachineMeasurement.mass?profiles.unitFor(machine.id,fallback).label.toUpperCase():profiles.specFor(machine.id).measurement.label} · ${profiles.specFor(machine.id).kind.label}${preferred.containsValue(machine.id)?' · Preferida':''}'),
             trailing:const Icon(Icons.chevron_right),
             onTap:()=>MachineSettingsSheet.show(context,machine.id,machine.name)),
       ]));

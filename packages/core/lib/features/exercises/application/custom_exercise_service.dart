@@ -126,13 +126,26 @@ class EquipmentIdentity {
   static const prefix='equipment_v1:';
   static const unknownPrefix='equipment_unknown_v1:';
   static bool isUnidentified(String id)=>id.startsWith(unknownPrefix);
-  static bool isVariant(String id)=>id.startsWith(prefix)||isUnidentified(id);
+  static const levelsPrefix='equipment_levels_v1:';
+  static const settingsPrefix='equipment_settings_v1:';
+  static bool isNonMass(String id)=>id.startsWith(levelsPrefix)||id.startsWith(settingsPrefix);
+  static bool isVariant(String id)=>id.startsWith(prefix)||isUnidentified(id)||isNonMass(id);
+  static String machineId(String id)=>isNonMass(id)
+    ?prefix+id.substring((id.startsWith(levelsPrefix)?levelsPrefix:settingsPrefix).length):id;
+  static Exercise nonMass(Exercise machine,{required bool levels}){
+    if(!machine.id.startsWith(prefix))return machine;
+    return Exercise(id:(levels?levelsPrefix:settingsPrefix)+machine.id.substring(prefix.length),
+      name:'${machine.name} · ${levels?'Niveles':'Ajustes'}',muscleGroup:machine.muscleGroup,
+      secondaryMuscles:machine.secondaryMuscles,equipment:machine.equipment,
+      instructions:machine.instructions,media:machine.media);
+  }
   static String _clean(String value)=>value.trim().replaceAll(RegExp(r'\s+'),' ');
   static String _encode(String value)=>base64Url.encode(utf8.encode(value));
   static String _decode(String value)=>utf8.decode(base64Url.decode(value));
   static String baseId(String id){
     if(!isVariant(id))return id;
-    final parts=id.substring((isUnidentified(id)?unknownPrefix:prefix).length).split(':');
+    final canonical=machineId(id);
+    final parts=canonical.substring((isUnidentified(canonical)?unknownPrefix:prefix).length).split(':');
     if(parts.length!=2)throw ArgumentError('Identidad de equipamiento inválida.');
     return _decode(parts.first);
   }
@@ -185,7 +198,7 @@ class EquipmentIdentity {
   static List<Exercise> variantsFor(String exerciseId,Iterable<Exercise> exercises){
     final base=baseId(exerciseId);
     return exercises.where((e){
-      if(!isVariant(e.id)||isUnidentified(e.id))return false;
+      if(!isVariant(e.id)||isUnidentified(e.id)||isNonMass(e.id))return false;
       try{return baseId(e.id)==base;}catch(_){return false;}
     }).toList()
       ..sort((a,b)=>a.name.compareTo(b.name));

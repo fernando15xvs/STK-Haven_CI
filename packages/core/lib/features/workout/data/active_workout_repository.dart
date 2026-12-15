@@ -72,6 +72,7 @@ class ActiveWorkoutRepository {
               (exercise) => {
                 'instanceId': exercise.instanceId,
                 'exerciseId': exercise.exerciseId,
+                if(exercise.plannedExerciseId!=null)'plannedExerciseId':exercise.plannedExerciseId,
                 'exerciseNameSnapshot': exercise.exerciseNameSnapshot,
                 'muscleGroupSnapshot': exercise.muscleGroupSnapshot,
                 'secondaryMusclesSnapshot':exercise.secondaryMusclesSnapshot,
@@ -103,6 +104,9 @@ class ActiveWorkoutRepository {
                         'rightReps': set.rightReps,
                         'rightRir': set.rightRir,
                         'sideRestSeconds': set.sideRestSeconds,
+                        if(set.resistanceLabel!=null)'resistanceLabel':set.resistanceLabel,
+                        if(set.leftResistanceLabel!=null)'leftResistanceLabel':set.leftResistanceLabel,
+                        if(set.rightResistanceLabel!=null)'rightResistanceLabel':set.rightResistanceLabel,
                       },
                     )
                     .toList(),
@@ -139,6 +143,9 @@ class ActiveWorkoutRepository {
               rightReps: set['rightReps'] as int?,
               rightRir: set['rightRir'] as int?,
               sideRestSeconds: set['sideRestSeconds'] as int? ?? 60,
+              resistanceLabel:set['resistanceLabel'] as String?,
+              leftResistanceLabel:set['leftResistanceLabel'] as String?,
+              rightResistanceLabel:set['rightResistanceLabel'] as String?,
             );
           })
           .toList();
@@ -148,6 +155,7 @@ class ActiveWorkoutRepository {
             ? exercise['instanceId'] as String
             : const Uuid().v4(),
         exerciseId: exercise['exerciseId'] as String,
+        plannedExerciseId:exercise['plannedExerciseId'] as String?,
         exerciseNameSnapshot:
             exercise['exerciseNameSnapshot'] as String? ?? '',
         muscleGroupSnapshot:

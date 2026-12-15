@@ -69,6 +69,9 @@ class WorkoutSet {
   /// Descanso entre un lado y el otro. Es independiente de [restSeconds], que
   /// continúa representando el descanso posterior a completar toda la serie.
   final int sideRestSeconds;
+  /// Non-mass machine label, never converted into kg or used in mass metrics.
+  final String? resistanceLabel,leftResistanceLabel,rightResistanceLabel;
+  bool get hasResistanceLabel=>resistanceLabel!=null||leftResistanceLabel!=null||rightResistanceLabel!=null;
 
   const WorkoutSet({
     required this.weight,
@@ -88,6 +91,7 @@ class WorkoutSet {
     this.rightReps,
     this.rightRir,
     this.sideRestSeconds = 60,
+    this.resistanceLabel,this.leftResistanceLabel,this.rightResistanceLabel,
   }) : setType = warmup ? WorkoutSetType.warmup : setType;
 
   /// Compatibilidad con los cálculos existentes: calentamiento y aproximación
@@ -125,6 +129,7 @@ class WorkoutSet {
   /// ambos lados por separado. Para unilateral detallado representa el lado
   /// limitante; para registros normales/antiguos conserva los campos clásicos.
   double get performanceWeight {
+    if(hasResistanceLabel)return 0;
     if (!hasDetailedSideData) return weight;
     final values = <double>[
       if (leftCompleted) weightForSide(WorkoutSide.left),
@@ -167,6 +172,7 @@ class WorkoutSet {
   /// dashboard volume because old unilateral sessions stored only one shared
   /// value per set.
   double get combinedSideVolume {
+    if(hasResistanceLabel)return 0;
     if (!hasDetailedSideData) return weight * reps;
     var total = 0.0;
     if (leftCompleted) {
@@ -182,6 +188,7 @@ class WorkoutSet {
   /// Detailed unilateral work is averaged across completed sides so enabling
   /// Unilateral Pro does not create an artificial ~2x jump versus legacy data.
   double get performedVolume {
+    if(hasResistanceLabel)return 0;
     if (!hasDetailedSideData) return weight * reps;
     var sideCount = 0;
     if (leftCompleted) sideCount++;
@@ -191,6 +198,7 @@ class WorkoutSet {
   }
 
   double get maxPerformedWeight {
+    if(hasResistanceLabel)return 0;
     if (!hasDetailedSideData) return weight;
     final left = leftCompleted ? weightForSide(WorkoutSide.left) : 0.0;
     final right = rightCompleted ? weightForSide(WorkoutSide.right) : 0.0;
@@ -215,6 +223,7 @@ class WorkoutSet {
     int? rightReps,
     int? rightRir,
     int? sideRestSeconds,
+    String? resistanceLabel,String? leftResistanceLabel,String? rightResistanceLabel,
     bool clearRir = false,
     bool clearLeftRir = false,
     bool clearRightRir = false,
@@ -247,6 +256,9 @@ class WorkoutSet {
           ? null
           : (rightRir ?? this.rightRir),
       sideRestSeconds: sideRestSeconds ?? this.sideRestSeconds,
+      resistanceLabel:resistanceLabel??this.resistanceLabel,
+      leftResistanceLabel:clearLeftPerformance?null:leftResistanceLabel??this.leftResistanceLabel,
+      rightResistanceLabel:clearRightPerformance?null:rightResistanceLabel??this.rightResistanceLabel,
     );
   }
 }
@@ -255,6 +267,7 @@ class WorkoutExercise {
   /// Unique occurrence within a workout, independent of the catalog ID.
   final String instanceId;
   final String exerciseId;
+  final String? plannedExerciseId;
   final String exerciseNameSnapshot;
   final String muscleGroupSnapshot;
   /// Null denotes a legacy record without captured secondary classification.
@@ -274,6 +287,7 @@ class WorkoutExercise {
   const WorkoutExercise({
     this.instanceId = '',
     required this.exerciseId,
+    this.plannedExerciseId,
     required this.exerciseNameSnapshot,
     required this.muscleGroupSnapshot,
     this.secondaryMusclesSnapshot,
@@ -302,6 +316,7 @@ class WorkoutExercise {
   WorkoutExercise copyWith({
     String? instanceId,
     String? exerciseId,
+    String? plannedExerciseId,
     String? exerciseNameSnapshot,
     String? muscleGroupSnapshot,
     List<String>? secondaryMusclesSnapshot,
@@ -318,6 +333,7 @@ class WorkoutExercise {
     return WorkoutExercise(
       instanceId: instanceId ?? this.instanceId,
       exerciseId: exerciseId ?? this.exerciseId,
+      plannedExerciseId:plannedExerciseId??this.plannedExerciseId,
       exerciseNameSnapshot:
           exerciseNameSnapshot ?? this.exerciseNameSnapshot,
       muscleGroupSnapshot: muscleGroupSnapshot ?? this.muscleGroupSnapshot,
