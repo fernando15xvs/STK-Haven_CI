@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:hive/hive.dart';
+import 'package:core/features/programs/application/program_adaptation_policy.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 
 class TrainingProgramRepository {
   TrainingProgramRepository(this._box, {Box? metadataBox})
@@ -70,18 +73,62 @@ class TrainingProgramRepository {
     await _writeShadow();
   }
 
-  Future<void> save(TrainingProgram program) => _enqueue(() => _saveUnlocked(program));
+  void _requireNoTentativeLaunch() {
+    if (WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey)) {
+      throw StateError('Hay un inicio de entrenamiento pendiente.');
+    }
+  }
+
+  Future<void> save(TrainingProgram program) => _enqueue(() {
+    _requireNoTentativeLaunch();
+    return _saveUnlocked(program);
+  });
 
   /// Read and modify the authoritative shadow under the same write lease.
-  Future<TrainingProgram?> update(String id, TrainingProgram Function(TrainingProgram) change) =>
+  Future<TrainingProgram?> update(String id, TrainingProgram Function(TrainingProgram) change, {
+    Future<void> Function(TrainingProgram before, TrainingProgram after)? beforePersist,
+  }) => _enqueue(() async {
+    if (beforePersist == null) _requireNoTentativeLaunch();
+    final existing = getById(id);
+    if (existing == null) return null;
+    final next = change(existing);
+    if (next.id != id) throw StateError('Programa incorrecto.');
+    if (!identical(next, existing)) {
+      if (beforePersist != null) await beforePersist(existing, next);
+      await _saveUnlocked(next);
+    }
+    return next;
+  });
+
+  /// Restore a tentative calendar only if nobody changed it since the
+  /// reservation. Otherwise fail closed rather than overwrite newer edits.
+  Future<void> rollbackWorkoutLaunch(TrainingProgram before, TrainingProgram after) =>
       _enqueue(() async {
-        final existing = getById(id);
-        if (existing == null) return null;
-        final next = change(existing);
-        if (next.id != id) throw StateError('Programa incorrecto.');
-        if (!identical(next, existing)) await _saveUnlocked(next);
-        return next;
+    final current = getById(before.id);
+    if (current == null) throw StateError('El programa reservado no existe.');
+    final encoded = jsonEncode(current.toJson());
+    if (encoded == jsonEncode(before.toJson())) return;
+    if (encoded != jsonEncode(after.toJson())) {
+      throw StateError('La planificación cambió durante el inicio.');
+    }
+    await _saveUnlocked(before);
+    await _metadataBox.flush();
+  });
+
+  /// Release exactly one uncompleted reservation, including an expired slot.
+  /// Startup recovery and the live provider use the same durable operation.
+  Future<void> releaseWorkoutBinding(String workoutId) async {
+    for (final program in getAll()) {
+      await update(program.id, (latest) {
+        final bindings = latest.adaptation?.bindings;
+        if (bindings == null || !bindings.containsKey(workoutId)) return latest;
+        return ProgramAdaptationPolicy.releaseOrphanedBindings(
+          latest, bindings.keys.where((id) => id != workoutId).toSet());
       });
+    }
+    await _metadataBox.flush();
+  }
 
   /// Change existing attribution timestamps without reallocating occurrences.
   Future<void> correctWorkoutCompletionTime(String workoutId,DateTime finish) => _enqueue(() async {
@@ -102,12 +149,14 @@ class TrainingProgramRepository {
   });
 
   Future<void> delete(String id) => _enqueue(() async {
+    _requireNoTentativeLaunch();
     await _synchronizeBoxFromShadow();
     await _box.delete(id);
     await _writeShadow();
   });
 
   Future<void> activate(String id, {DateTime? startedAt}) => _enqueue(() async {
+    _requireNoTentativeLaunch();
     await _synchronizeBoxFromShadow();
     final all = _programsFromBox();
     TrainingProgram? target;
@@ -145,6 +194,7 @@ class TrainingProgramRepository {
     required TrainingProgram Function(TrainingProgram) start,
     required void Function() guard,
   }) => _enqueue(() async {
+    _requireNoTentativeLaunch();
     guard();
     final active = getActive();
     if (active?.id != expectedActiveId) {
@@ -179,6 +229,7 @@ class TrainingProgramRepository {
   });
 
   Future<void> clear() => _enqueue(() async {
+    _requireNoTentativeLaunch();
     await _box.clear();
     await _metadataBox.delete(backupMetadataKey);
   });
@@ -223,6 +274,7 @@ class TrainingProgramRepository {
       if (value is Map) payload.add(Map<String, dynamic>.from(value));
     }
     await _metadataBox.put(backupMetadataKey, payload);
+    await _metadataBox.flush();
   }
 
   static TrainingProgramRepository fromHive() {

@@ -337,6 +337,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
   }
 
   Future<void> _confirmDiscard(BuildContext context) async {
+    final sessionId = ref.read(activeWorkoutProvider).session?.id;
+    if (sessionId == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -361,7 +363,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted ||
+        ref.read(activeWorkoutProvider).session?.id != sessionId) return;
 
     try {
       await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
@@ -379,6 +382,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
 
     final session = ref.read(activeWorkoutProvider).session;
     if (session == null) return;
+    final retrying = ref.read(activeWorkoutProvider.notifier).hasPendingFinalization;
     final incompleteExercises = session.exercises.where((exercise) {
       final effective = exercise.sets
           .where((set) => set.setType == WorkoutSetType.working)
@@ -386,7 +390,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
       return effective.isNotEmpty && effective.any((set) => EquipmentComparisonPolicy.contextual(session)?!EquipmentComparisonPolicy.resolved(set):!set.completed);
     }).length;
 
-    if (incompleteExercises > 0) {
+    if (!retrying && incompleteExercises > 0) {
       final continueFinish = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -409,14 +413,15 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
           ],
         ),
       );
-      if (continueFinish != true) return;
+      if (continueFinish != true || !context.mounted ||
+          !identical(ref.read(activeWorkoutProvider).session, session)) return;
     }
 
     int? actualDurationMinutes;
     final lastActivity =
         ref.read(activeWorkoutRepositoryProvider).lastActivityAt ??
         session.startedAt;
-    if (UnfinishedWorkoutReminderPolicy.requiresFinishReview(session.startedAt,lastActivity,DateTime.now())) {
+    if (!retrying && UnfinishedWorkoutReminderPolicy.requiresFinishReview(session.startedAt,lastActivity,DateTime.now())) {
       final controller = TextEditingController();
       final minutes = await showDialog<int>(
         context: context,
@@ -474,12 +479,17 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
       actualDurationMinutes = minutes;
     }
 
+    if (!context.mounted || !identical(ref.read(activeWorkoutProvider).session, session)) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isFinishing = true);
     // Paint the loading state and finish the native keyboard transition before
     // starting persistence/history analysis on the UI isolate.
     await WidgetsBinding.instance.endOfFrame;
     if (!context.mounted) return;
+    if (!identical(ref.read(activeWorkoutProvider).session, session)) {
+      setState(() => _isFinishing = false);
+      return;
+    }
     final result = await ref
         .read(activeWorkoutProvider.notifier)
         .finishWorkout(actualDurationMinutes: actualDurationMinutes);
@@ -772,6 +782,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
   }
 
   void _showEmptyWorkoutDialog(BuildContext context, WidgetRef ref) {
+    final sessionId = ref.read(activeWorkoutProvider).session?.id;
+    if (sessionId == null) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -795,6 +807,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
+              if (!context.mounted || ref.read(activeWorkoutProvider).session?.id != sessionId) return;
               try {
                 await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
               } catch (_) {

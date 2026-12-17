@@ -2,7 +2,9 @@ import 'package:core/features/workout/application/equipment_comparison_policy.da
 import 'workout_entry_values.dart';
 import 'unfinished_workout_reminder_policy.dart';
 import 'dart:async';
-import 'package:core/features/recovery/application/recovery_session_snapshot.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
+import 'package:core/features/workout/data/workout_operation_journal.dart';
+import 'package:core/features/workout/data/workout_repository.dart';
 
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
@@ -124,8 +126,27 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   Timer? _restTimer;
   WorkoutSession? _undoSession;
   bool _transitionInProgress = false;
+  bool _legacyFinalization = false;
 
-  void _requireCanStart() {
+  bool get _canEdit => !_transitionInProgress && !_legacyFinalization &&
+      !WorkoutOperationGuard.launchInProgress &&
+      !WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey) &&
+      !WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.finishKey) &&
+      !WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.discardKey);
+
+  bool get hasPendingFinalization => _legacyFinalization ||
+      WorkoutOperationJournal.pendingFinish != null;
+
+  void _requireCanStart({String? sessionId}) {
+    WorkoutOperationGuard.requireStorageAvailable();
+    WorkoutTimingJournal.requireIdle();
+    if (WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.discardKey) ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.finishKey) ||
+        ((WorkoutOperationGuard.launchInProgress ||
+            WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey)) &&
+            (sessionId == null || WorkoutOperationJournal.launchId != sessionId))) {
+      throw StateError('Hay una operación de entrenamiento pendiente.');
+    }
     if (_transitionInProgress || state.isActive) {
       throw StateError('Ya existe un entrenamiento en curso.');
     }
@@ -135,14 +156,21 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   ActiveWorkoutState build() {
     _native = ref.read(workoutNativeServicesProvider);
     ref.onDispose(_cancelTimers);
-    final draft = ref.read(activeWorkoutRepositoryProvider).getDraft();
+    final persisted = ref.read(activeWorkoutRepositoryProvider).getDraft();
+    final pending = WorkoutOperationJournal.pendingFinish;
+    final historyMatch = persisted != null && Hive.isBoxOpen(HiveBoxes.history)
+        ? ref.read(workoutRepositoryProvider).getSession(persisted.id) : null;
+    _legacyFinalization = pending == null && historyMatch != null &&
+        EquipmentComparisonPolicy.isAdaptedComplete(historyMatch);
+    final draft = pending != null && pending.id == persisted?.id
+        ? pending : (_legacyFinalization ? historyMatch : persisted);
     if (draft != null) {
       final elapsed = DateTime.now().difference(draft.startedAt).inSeconds;
 
       int remainingRest = 0;
       bool resting = false;
       var restored = draft;
-      if (draft.currentRestEndsAt != null) {
+      if (_canEdit && draft.currentRestEndsAt != null) {
         remainingRest = draft.currentRestEndsAt!
             .difference(DateTime.now())
             .inSeconds;
@@ -152,7 +180,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             if (!ref.mounted ||
                 state.session?.id != draft.id ||
                 state.session?.currentRestEndsAt != draft.currentRestEndsAt ||
-                _transitionInProgress) return;
+                !_canEdit) return;
             _startRestTimer(remainingRest, draft.currentRestEndsAt!);
           });
         } else {
@@ -210,7 +238,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     DateTime? startedAt,
     GymSessionSelection? gymContext,
   }) {
-    _requireCanStart();
+    _requireCanStart(sessionId: sessionId);
     if (ref.read(activeWorkoutRepositoryProvider).hasDraft) {
       throw StateError('Ya existe un entrenamiento guardado.');
     }
@@ -233,7 +261,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     DateTime? startedAt,
     GymSessionSelection? gymContext,
   }) async {
-    _requireCanStart();
+    _requireCanStart(sessionId: sessionId);
     _transitionInProgress = true;
     try {
       final session = _prepareWorkout(routine, allExercises,
@@ -424,6 +452,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   bool undoLastAction() {
+    if (!_canEdit) return false;
     final previous = _undoSession;
     if (previous == null) return false;
 
@@ -454,6 +483,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// into another exercise after a reorder or replace.
   WorkoutSet? entrySet(int exerciseIndex,int setIndex,{required String instanceId,
       required bool unilateral}) {
+    if (!_canEdit) return null;
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return null;
     final exercise=session.exercises[exerciseIndex];
@@ -465,6 +495,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   bool recordBilateralEntry(int exerciseIndex,int setIndex,{
     required String instanceId,required WorkoutEntryValues entry,
   }) {
+    if (!_canEdit) return false;
     final current=entrySet(exerciseIndex,setIndex,instanceId:instanceId,unilateral:false);
     if(current==null||current.completed||!entry.canComplete)return false;
     updateSet(exerciseIndex,setIndex,entry.applyTo(current,completed:true));
@@ -474,6 +505,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Explicit non-mass entry. Labels stay text and are never interpreted as kg.
   bool recordResistance(int exerciseIndex,int setIndex,{required String instanceId,
       required String label,required int reps,WorkoutSide? side}){
+    if (!_canEdit) return false;
     final session=state.session;
     final clean=label.trim();
     if(session==null||clean.isEmpty||clean.length>40||reps<=0||reps>10000||
@@ -502,6 +534,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void updateSet(int exerciseIndex, int setIndex, WorkoutSet updatedSet) {
+    if (!_canEdit) return;
     if (state.session == null||exerciseIndex<0||exerciseIndex>=state.session!.exercises.length) return;
     final e=state.session!.exercises[exerciseIndex];
     if(EquipmentIdentity.isNonMass(e.exerciseId)&&(updatedSet.weight!=0||(updatedSet.leftWeight??0)!=0||(updatedSet.rightWeight??0)!=0))return;
@@ -555,6 +588,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     int exerciseIndex,
     WorkoutExercise previousAligned,
   ) {
+    if (!_canEdit) return false;
     if (state.session == null ||
         exerciseIndex < 0 ||
         exerciseIndex >= state.session!.exercises.length) {
@@ -579,6 +613,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   bool copyPreviousSet(int exerciseIndex, int setIndex) {
+    if (!_canEdit) return false;
     if (state.session == null ||
         exerciseIndex < 0 ||
         exerciseIndex >= state.session!.exercises.length) {
@@ -606,6 +641,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   void editUnilateralSide(int exerciseIndex,int setIndex,WorkoutSide side,{
     required double weight,required int reps,required int? rir,
   }) {
+    if (!_canEdit) return;
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return;
     final exercise=session.exercises[exerciseIndex];
@@ -629,6 +665,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     WorkoutEntryValues? entry,
     String? instanceId,
   }) {
+    if (!_canEdit) return false;
     if (state.session == null) return false;
     if(exerciseIndex<0||exerciseIndex>=state.session!.exercises.length)return false;
     final exercise = state.session!.exercises[exerciseIndex];
@@ -682,8 +719,11 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void updateSideRestSeconds(int exerciseIndex, int setIndex, int seconds) {
-    if (state.session == null || seconds < 0) return;
+    if (!_canEdit) return;
+    if (state.session == null || seconds < 0 || exerciseIndex < 0 ||
+        exerciseIndex >= state.session!.exercises.length) return;
     final exercise = state.session!.exercises[exerciseIndex];
+    if (setIndex < 0 || setIndex >= exercise.sets.length) return;
     final set = exercise.sets[setIndex];
     updateSet(exerciseIndex, setIndex, set.copyWith(sideRestSeconds: seconds));
   }
@@ -691,6 +731,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Explicit user action. Never overwrite recorded work, completed sides,
   /// preparation sets or outcome markers. One undo/draft mutation.
   bool applyReferenceLoad(int exerciseIndex,String instanceId,double kg){
+    if (!_canEdit) return false;
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length||!kg.isFinite||kg<=0)return false;
     final current=session.exercises[exerciseIndex];
@@ -713,6 +754,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Apply explicit per-side reference without changing recorded work or reps/RIR.
   /// Shared-weight mode accepts a common value only (side == null).
   bool applyUnilateralReferenceLoad(int exerciseIndex, String instanceId, double kg, {WorkoutSide? side}) {
+    if (!_canEdit) return false;
     final session = state.session;
     if (session == null || exerciseIndex < 0 || exerciseIndex >= session.exercises.length || !kg.isFinite || kg <= 0) return false;
     final current = session.exercises[exerciseIndex];
@@ -757,6 +799,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     PreferredWorkoutSide? preferredStartSide,
     bool? sameWeightForBothSides,
   }) {
+    if (!_canEdit) return;
     if (state.session == null) return;
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
@@ -827,6 +870,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   bool omitExercise(int exerciseIndex,String instanceId){
+    if (!_canEdit) return false;
     final session=state.session;
     if(session==null||!EquipmentComparisonPolicy.contextual(session)||
         exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
@@ -843,6 +887,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void updateExerciseNotes(int exerciseIndex, String notes) {
+    if (!_canEdit) return;
     if (state.session == null) return;
     if (exerciseIndex < 0 || exerciseIndex >= state.session!.exercises.length) {
       return;
@@ -861,6 +906,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
   /// Change only this occurrence, never the routine or the recorded history.
   bool changeEquipment(int index,Exercise target){
+    if (!_canEdit) return false;
     final session=state.session;
     if(session==null||index<0||index>=session.exercises.length)return false;
     final current=session.exercises[index];
@@ -882,6 +928,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// attributing completed sets from the old movement to the replacement.
   /// The set structure/rests are preserved, while performance values reset.
   bool replaceExercise(int exerciseIndex, Exercise replacement) {
+    if (!_canEdit) return false;
     if (state.session == null) return false;
     if (exerciseIndex < 0 || exerciseIndex >= state.session!.exercises.length) {
       return false;
@@ -932,6 +979,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// agrupado, primero se libera su grupo anterior para evitar grupos huérfanos
   /// o de más de dos elementos.
   bool createSuperset(int firstIndex, int secondIndex) {
+    if (!_canEdit) return false;
     if (state.session == null || firstIndex == secondIndex) return false;
     final source = state.session!.exercises;
     if (firstIndex < 0 || firstIndex >= source.length) return false;
@@ -970,6 +1018,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   bool removeSuperset(int exerciseIndex) {
+    if (!_canEdit) return false;
     if (state.session == null) return false;
     final source = state.session!.exercises;
     if (exerciseIndex < 0 || exerciseIndex >= source.length) return false;
@@ -1005,10 +1054,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     int exerciseIndex, {
     WorkoutSetType setType = WorkoutSetType.working,
   }) {
+    if (!_canEdit) return;
     if (state.session == null) return;
 
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
+    if (exerciseIndex < 0 || exerciseIndex >= exercises.length) return;
     final exercise = exercises[exerciseIndex];
     final sets = List<WorkoutSet>.from(exercise.sets);
     WorkoutSet? sameType;
@@ -1044,6 +1095,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void removeSet(int exerciseIndex, int setIndex) {
+    if (!_canEdit) return;
     if (state.session == null) return;
 
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
@@ -1070,6 +1122,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void addExercise(Exercise exercise) {
+    if (!_canEdit) return;
     if (state.session == null) return;
     final contextual=_contextualExercise(exercise);
 
@@ -1102,9 +1155,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void reorderExercises(int oldIndex, int newIndex) {
+    if (!_canEdit) return;
     if (state.session == null) return;
-    _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
+    if (oldIndex < 0 || oldIndex >= exercises.length ||
+        newIndex < 0 || newIndex > exercises.length) return;
+    _captureUndo();
     if (oldIndex < newIndex) newIndex -= 1;
     final item = exercises.removeAt(oldIndex);
     exercises.insert(newIndex, item);
@@ -1117,6 +1173,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Adds seconds to this active rest only. Routine and per-set durations
   /// never change, even after the workout is resumed.
   bool addRestSeconds(int seconds) {
+    if (!_canEdit) return false;
     final session = state.session;
     if (session == null || !state.isResting) return false;
     final end = RestTimerAdjustment.extend(
@@ -1138,6 +1195,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   void skipRest() {
+    if (!_canEdit) return;
     if (state.session == null) return;
     _captureUndo();
     _restTimer?.cancel();
@@ -1153,7 +1211,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   Future<FinishWorkoutResult?> finishWorkout({
     int? actualDurationMinutes,
   }) async {
-    if (_transitionInProgress) return null;
+    if (_transitionInProgress || WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationJournal.discardId != null) return null;
     _transitionInProgress = true;
     try {
       return await _finishWorkout(actualDurationMinutes: actualDurationMinutes);
@@ -1167,13 +1226,19 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }) async {
     if (state.session == null) return null;
 
+    final stored = Hive.isBoxOpen(HiveBoxes.history)
+        ? ref.read(workoutRepositoryProvider).getSession(state.session!.id) : null;
+    final pending = WorkoutOperationJournal.pendingFinish ??
+        (stored != null && EquipmentComparisonPolicy.isAdaptedComplete(stored)
+            ? stored : null);
+    if (pending != null && pending.id != state.session!.id) return null;
     final now = DateTime.now();
-    final recordedFinish = actualDurationMinutes == null ? now :
-      UnfinishedWorkoutReminderPolicy.reviewedFinishAt(state.session!.startedAt,now,actualDurationMinutes);
+    final recordedFinish = pending?.finishedAt ?? (actualDurationMinutes == null ? now :
+      UnfinishedWorkoutReminderPolicy.reviewedFinishAt(state.session!.startedAt,now,actualDurationMinutes));
     if(recordedFinish==null)return null;
-    final duration=recordedFinish.difference(state.session!.startedAt).inSeconds;
+    final duration=pending?.durationSeconds ?? recordedFinish.difference(state.session!.startedAt).inSeconds;
 
-    final finalSession = WorkoutSession(
+    final finalSession = pending ?? WorkoutSession(
       id: state.session!.id,
       routineId: state.session!.routineId,
       routineNameSnapshot: state.session!.routineNameSnapshot,
@@ -1207,6 +1272,24 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final sessionIsComplete = EquipmentComparisonPolicy.isAdaptedComplete(finalSession);
 
     try {
+      final drafts = ref.read(activeWorkoutRepositoryProvider);
+      await drafts.waitForWrites();
+      final persisted = drafts.getDraft();
+      if (persisted == null && WorkoutOperationJournal.pendingFinish?.id == finalSession.id &&
+          sessionIsComplete && stored != null &&
+          EquipmentComparisonPolicy.isAdaptedComplete(stored)) {
+        await drafts.flush();
+        await WorkoutOperationJournal.endFinish(finalSession.id);
+        _undoSession = null;
+        _legacyFinalization = false;
+        state = const ActiveWorkoutState();
+        unawaited(_cancelUnfinishedReminder());
+        ref.invalidate(nextProgramSessionProvider);
+        return WorkoutFinished(await ref.read(workoutAnalysisServiceProvider).analyze(stored));
+      }
+      if (persisted?.id != finalSession.id) throw StateError('El borrador cambió.');
+      await drafts.flush();
+      await WorkoutOperationJournal.beginFinish(finalSession);
       final unlockedBefore=sessionIsComplete?ref.read(gamificationProvider).unlockedNewestFirst.map((a)=>a.id).toSet():null;
       // The same session id is reused when an incomplete workout is resumed,
       // so the final save replaces the partial snapshot instead of duplicating
@@ -1229,23 +1312,30 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       final analysisResult = await ref
           .read(workoutAnalysisServiceProvider)
           .analyze(finalSession);
+      // Do not remove the retry marker before the existing derived stores
+      // have durably persisted their writes.
+      if (Hive.isBoxOpen(HiveBoxes.gamification)) {
+        await Hive.box<dynamic>(HiveBoxes.gamification).flush();
+      }
 
       if (sessionIsComplete) {
         await ref.read(trainingProgramListProvider.notifier).reconcileActive();
-        if (!await ref.read(activeWorkoutRepositoryProvider).clearDraftFor(finalSession.id)) {
+        if (!await drafts.clearDraftFor(finalSession.id)) {
           throw StateError('El borrador cambió durante el guardado.');
         }
-        _undoSession = null;
+      } else {
+        if (!await drafts.updateDraft(finalSession)) {
+          throw StateError('El borrador cambió durante el guardado.');
+        }
+      }
+      await drafts.flush();
+      await WorkoutOperationJournal.endFinish(finalSession.id);
+      _undoSession = null;
+      _legacyFinalization = false;
+      if (sessionIsComplete) {
         state = const ActiveWorkoutState();
         unawaited(_cancelUnfinishedReminder());
       } else {
-        // Keep an incomplete workout resumable even after the user leaves the
-        // summary screen. Home/Routines will keep showing the active-workout
-        // banner until the remaining effective sets are completed or discarded.
-        if (!await ref.read(activeWorkoutRepositoryProvider).updateDraft(finalSession)) {
-          throw StateError('El borrador cambió durante el guardado.');
-        }
-        _undoSession = null;
         state = ActiveWorkoutState(
           session: finalSession,
           globalTimerSeconds: duration,
@@ -1257,8 +1347,13 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       return WorkoutFinished(unlockedBefore==null?analysisResult:analysisResult.withRecognitions(ref.read(gamificationProvider).unlockedNewestFirst.where((a)=>!unlockedBefore.contains(a.id)).toList()));
     } catch (_) {
       // Keep the draft and recover the timer on failed saving/analysis.
+      final frozen = WorkoutOperationJournal.pendingFinish;
+      if (frozen != null && ref.mounted) {
+        state = ActiveWorkoutState(session: frozen, globalTimerSeconds: frozen.durationSeconds);
+      }
       final end = restEndBeforeFinish;
-      if (state.session != null && end != null && end.isAfter(DateTime.now())) {
+      if (frozen == null &&
+          state.session != null && end != null && end.isAfter(DateTime.now())) {
         final remaining =
             (end.difference(DateTime.now()).inMilliseconds + 999) ~/ 1000;
         _startRestTimer(remaining, end);
@@ -1292,7 +1387,23 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   Future<void> _resumeSavedWorkout(WorkoutSession savedSession) async {
+    WorkoutOperationGuard.requireStorageAvailable();
+    WorkoutOperationGuard.requireNoPendingWorkout();
     final existing = state.session;
+    final latest = Hive.isBoxOpen(HiveBoxes.history)
+        ? ref.read(workoutRepositoryProvider).getSession(savedSession.id) : null;
+    if (existing != null) {
+      // Resume the recorded clock only if the live draft is still exactly
+      // the partial snapshot. Newer edits/rest/notes must be kept as-is.
+      if (latest == null || EquipmentComparisonPolicy.isAdaptedComplete(latest) ||
+          !ActiveWorkoutRepository.matchesSavedSnapshot(existing, latest)) return;
+      savedSession = existing;
+    } else {
+      if (latest == null || EquipmentComparisonPolicy.isAdaptedComplete(latest)) {
+        throw StateError('El entrenamiento ya no está disponible para reanudar.');
+      }
+      savedSession = latest;
+    }
     final now = DateTime.now();
     final resumedStartedAt = now.subtract(
       Duration(seconds: savedSession.durationSeconds),
@@ -1319,6 +1430,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     } else if (!await repository.updateDraft(resumed)) {
       throw StateError('El borrador cambió durante la reanudación.');
     }
+    await repository.flush();
     if (!ref.mounted) return;
     _cancelTimers();
     _undoSession = null;
@@ -1330,7 +1442,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   Future<void> cancelWorkout() async {
-    if (_transitionInProgress) {
+    if (_transitionInProgress || WorkoutOperationGuard.launchInProgress) {
       throw StateError('Hay otra operación de entrenamiento en curso.');
     }
     _transitionInProgress = true;
@@ -1349,25 +1461,21 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if (repository.getDraft()?.id != discardedSessionId) {
       throw StateError('El borrador cambió antes de descartarlo.');
     }
-    // Keep the actual recorded sets in the draft until cleanup has succeeded.
-    // Multi-box crash recovery is a separate journaled transition; this
-    // ordering prevents an ordinary cleanup exception from losing the draft.
-    // A partially finalized workout also has a local history snapshot.
-    // Discard must remove *only* that incomplete snapshot, not other sessions.
-    if (Hive.isBoxOpen(HiveBoxes.history)) {
-      final deleted = await ref
-          .read(workoutRepositoryProvider)
-          .deleteIncompleteWorkoutSession(discardedSessionId);
-      if (deleted) ref.read(workoutHistoryProvider.notifier).refresh();
+    final history = Hive.isBoxOpen(HiveBoxes.history)
+        ? ref.read(workoutRepositoryProvider) : null;
+    final recorded = history?.getSession(discardedSessionId);
+    if (recorded != null && EquipmentComparisonPolicy.isAdaptedComplete(recorded)) {
+      throw StateError('El entrenamiento ya está guardado. Finaliza la operación.');
     }
+    await repository.flush();
+    await WorkoutOperationJournal.beginDiscard(discardedSessionId);
+    await WorkoutOperationJournal.replayDiscard(repository, history: history);
+    if (history != null) ref.read(workoutHistoryProvider.notifier).refresh();
     if (Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
         Hive.isBoxOpen(HiveBoxes.metadata)) {
-      await ref.read(trainingProgramListProvider.notifier).releaseWorkoutBinding(discardedSessionId);
+      ref.read(trainingProgramListProvider.notifier).refresh();
     }
-    await RecoverySessionSnapshot.discard(discardedSessionId);
-    if (!await repository.clearDraftFor(discardedSessionId)) {
-      throw StateError('El borrador cambió antes de descartarlo.');
-    }
+    ref.invalidate(nextProgramSessionProvider);
     _cancelTimers();
     _undoSession = null;
     state = const ActiveWorkoutState();
@@ -1381,7 +1489,14 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       endsAt, workoutSessionId: state.session?.id,
     ));
 
+    final sessionId = state.session?.id;
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!ref.mounted || state.session?.id != sessionId ||
+          state.session?.currentRestEndsAt != endsAt) {
+        timer.cancel();
+        return;
+      }
+      if (!_canEdit) return;
       final remaining = endsAt.difference(DateTime.now()).inSeconds;
       if (remaining > 0) {
         state = state.copyWith(restTimerSeconds: remaining);

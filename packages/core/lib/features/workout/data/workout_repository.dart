@@ -8,6 +8,7 @@ import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:core/features/workout/application/workout_history_date_policy.dart';
 import 'package:core/features/workout/application/todays_workout_status.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
+import 'workout_operation_guard.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -21,11 +22,17 @@ class WorkoutRepository {
   Future<void> saveWorkoutSession(WorkoutSession session) async {
     WorkoutTimingJournal.requireIdle();
     await _box.put(session.id, _toHive(session));
+    await _box.flush();
   }
 
   /// Only change the note on the latest stored session.
   Future<bool> updateSessionNote(String id, String note) async {
     WorkoutTimingJournal.requireIdle();
+    WorkoutOperationGuard.requireStorageAvailable();
+    if (WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.finishKey) ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.discardKey)) {
+      return false;
+    }
     final stored = _box.get(id);
     if (stored == null) return false;
     await _box.put(id, HiveWorkoutSession(

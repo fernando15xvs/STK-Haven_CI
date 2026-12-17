@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
+import 'package:core/features/workout/data/workout_operation_journal.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_page.dart';
@@ -271,47 +272,45 @@ class WorkoutLauncher {
     }
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);
-    final String? sessionId;
-    try {
-      sessionId = adapted || independent || occurrenceId != null
-          ? await programNotifier.bindWorkoutStart(routine.id, occurrenceId: occurrenceId, independent: independent,
-              advanceFrom:advanceFrom,restOriginal:restOriginal,
-              expectedProgramId:advanceFrom==null?null:currentProgram?.id,
-              expectedDay:advanceFrom==null?null:TrainingDayDecision.localDay(now))
-          : null;
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No se pudo reservar la sesión. Inténtalo de nuevo.')));
-      }
-      return;
-    }
-    if (!context.mounted) {
-      if (sessionId != null) {
-        await programNotifier.releaseWorkoutBinding(sessionId);
-      }
-      return;
-    }
-    final workoutId = sessionId ?? RecoverySessionSnapshot.newSessionId();
+    final workoutId = RecoverySessionSnapshot.newSessionId();
     final startedAt = DateTime.now();
+    final drafts = ref.read(activeWorkoutRepositoryProvider);
+    var ownsLaunch = false;
+    var settled = false;
     try {
-      await RecoverySessionSnapshot.capture(workoutId, startedAt, advice, sleep, recovery,
-        adapted: recoveryAdapted);
-      if (!context.mounted) {
-        await RecoverySessionSnapshot.discard(workoutId);
-        if (sessionId != null) await programNotifier.releaseWorkoutBinding(sessionId);
-        return;
+      await WorkoutOperationJournal.beginLaunch(workoutId);
+      ownsLaunch = true;
+      if (adapted || independent || occurrenceId != null) {
+        await programNotifier.bindWorkoutStart(routine.id,
+          occurrenceId: occurrenceId, independent: independent,
+          advanceFrom: advanceFrom, restOriginal: restOriginal,
+          expectedProgramId: advanceFrom == null ? null : currentProgram?.id,
+          expectedDay: advanceFrom == null ? null : TrainingDayDecision.localDay(now),
+          sessionId: workoutId);
       }
-      await notifier.startWorkoutPersisted(selectedRoutine, exercises, sessionId: workoutId,
-        startedAt: startedAt,gymContext:gymContext);
+      if (!context.mounted) return;
+      await RecoverySessionSnapshot.capture(workoutId, startedAt, advice, sleep,
+        recovery, adapted: recoveryAdapted);
+      if (!context.mounted) return;
+      await notifier.startWorkoutPersisted(selectedRoutine, exercises,
+        sessionId: workoutId, startedAt: startedAt, gymContext: gymContext);
     } catch (_) {
-      await RecoverySessionSnapshot.discard(workoutId);
-      if (sessionId != null) await programNotifier.releaseWorkoutBinding(sessionId);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('No se pudo iniciar la sesión con su contexto. Inténtalo de nuevo.')));
       return;
+    } finally {
+      if (ownsLaunch) {
+        try {
+          await WorkoutOperationJournal.recoverLaunch(drafts);
+          settled = true;
+          if (context.mounted) programNotifier.refresh();
+        } catch (_) {
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Hay un inicio pendiente de recuperación. Reinicia STK Haven.')));
+        }
+      }
     }
-    if (context.mounted) {
+    if (settled && context.mounted) {
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),

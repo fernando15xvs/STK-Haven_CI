@@ -18,6 +18,8 @@ import 'package:core/features/routines/application/providers/routine_provider.da
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/application/todays_workout_status.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
+import 'package:core/features/workout/data/workout_operation_journal.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -391,14 +393,16 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// Apply an exception to the reconciled active plan and persist it before
   /// reporting success. UI selects the command, Core owns the transition.
   Future<TrainingProgram> adaptActive(TrainingProgram Function(
-      TrainingProgram, List<Routine>, DateTime) command) async {
+      TrainingProgram, List<Routine>, DateTime) command, {
+      Future<void> Function(TrainingProgram before, TrainingProgram after)? beforePersist,
+      }) async {
     final active = _repository.getActive();
     if (active == null) throw StateError('No hay programa activo.');
     final updated = await _repository.update(active.id, (latest) {
       if (!latest.isActive) throw StateError('El programa activo cambió.');
       final current = ProgramRotationCoordinator.reconcile(latest, ref.read(workoutHistoryProvider));
       return command(current, ref.read(routineListProvider), DateTime.now());
-    });
+    }, beforePersist: beforePersist);
     if (updated == null) throw StateError('El programa ya no existe.');
     refresh();
     return updated;
@@ -408,13 +412,13 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// their existing inference until an explicit adaptation is requested.
   Future<String?> bindWorkoutStart(String routineId, {String? occurrenceId,
       bool independent = false, DateTime? advanceFrom, bool restOriginal = true,
-      String? expectedProgramId, DateTime? expectedDay}) async {
+      String? expectedProgramId, DateTime? expectedDay, String? sessionId}) async {
     final active = _repository.getActive();
     if (active == null) {
       if(expectedProgramId!=null||occurrenceId!=null)throw StateError('El programa activo cambió.');
       return null;
     }
-    final id = const Uuid().v4();
+    final id = sessionId ?? const Uuid().v4();
     await adaptActive((p, routines, now) {
       if (!independent && TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null) {
         throw StateError('Ya entrenaste hoy. La próxima sesión queda pendiente.');
@@ -427,7 +431,8 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
       }
       return ProgramAdaptationPolicy.bind(prepared, routines, id, routineId, now,
         slotId: occurrenceId, independent: independent);
-    });
+    }, beforePersist: sessionId == null ? null :
+        (before, after) => WorkoutOperationJournal.recordLaunchReservation(id, before, after));
     return id;
   }
 
@@ -458,29 +463,27 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     });
 
   Future<void> releaseWorkoutBinding(String workoutId) async {
-    for (final program in _repository.getAll()) {
-      await _repository.update(program.id, (latest) {
-        final state = latest.adaptation;
-        if (state == null || !state.bindings.containsKey(workoutId) ||
-            latest.completions.any((c) => c.workoutSessionId == workoutId)) return latest;
-        final bindings = Map<String,String>.from(state.bindings)..remove(workoutId);
-        return latest.copyWith(adaptation: state.copyWith(bindings: bindings));
-      });
-    }
+    await _repository.releaseWorkoutBinding(workoutId);
     refresh();
   }
 
   /// Called only after the launcher has checked there is no active workout, or
   /// on explicit user repair. A persisted draft/history protects valid IDs.
   Future<void> recoverAbandonedReservations() async {
-    if (!Hive.isBoxOpen(HiveBoxes.activeWorkout)) return;
+    if (!Hive.isBoxOpen(HiveBoxes.activeWorkout) ||
+        WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationGuard.hasPendingWorkout) return;
     final repository = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
     await repository.waitForWrites();
-    final draft = repository.getDraft();
-    final live = {if (draft != null) draft.id, ...ref.read(workoutHistoryProvider).map((s) => s.id)};
     for (final program in _repository.getAll()) {
-      await _repository.update(program.id, (latest) =>
-        ProgramAdaptationPolicy.releaseOrphanedBindings(latest, live));
+      await _repository.update(program.id, (latest) {
+        if (WorkoutOperationGuard.launchInProgress ||
+            WorkoutOperationGuard.hasPendingWorkout) return latest;
+        final draft = repository.getDraft();
+        final live = {if (draft != null) draft.id,
+          ...ref.read(workoutRepositoryProvider).getAllSessions().map((s) => s.id)};
+        return ProgramAdaptationPolicy.releaseOrphanedBindings(latest, live);
+      });
     }
     refresh();
   }

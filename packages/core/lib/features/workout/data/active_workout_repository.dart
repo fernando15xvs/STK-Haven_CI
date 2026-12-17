@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:hive/hive.dart';
+import 'workout_operation_guard.dart';
 import 'package:uuid/uuid.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -31,7 +33,7 @@ class ActiveWorkoutRepository {
     final activity = preserveLastActivity
         ? (lastActivityAt ?? session.startedAt)
         : DateTime.now();
-    final payload = _encode(session)
+    final payload = encodeSnapshot(session)
       ..['lastActivityAt'] = activity.toIso8601String();
     return _box.put(_key, payload);
   }
@@ -43,6 +45,8 @@ class ActiveWorkoutRepository {
 
   /// Never overwrite an existing (including unreadable) draft on launch.
   Future<void> createDraft(WorkoutSession session) => _enqueue(() async {
+    WorkoutOperationGuard.requireStorageAvailable();
+    WorkoutOperationGuard.requireDraftCreation(session.id);
     if (_box.containsKey(_key)) {
       throw StateError('Ya existe un entrenamiento en curso.');
     }
@@ -63,6 +67,8 @@ class ActiveWorkoutRepository {
     await _box.delete(_key);
     return true;
   });
+
+  Future<void> flush() => _box.flush();
 
   Future<void> waitForWrites() => _queues[_box] ?? Future<void>.value();
 
@@ -92,17 +98,20 @@ class ActiveWorkoutRepository {
   WorkoutSession? getDraft() {
     final raw = _box.get(_key);
     if (raw == null) return null;
-    return _decode(raw as Map);
+    return decodeSnapshot(raw as Map);
   }
 
   bool get hasDraft => _box.containsKey(_key);
 
-  Map<String, dynamic> _encode(WorkoutSession session) => {
+  static Map<String, dynamic> encodeSnapshot(WorkoutSession session) => {
         'id': session.id,
         'routineId': session.routineId,
         'routineNameSnapshot': session.routineNameSnapshot,
         if(session.gymNameSnapshot!=null)'gymNameSnapshot':session.gymNameSnapshot,
         'startedAt': session.startedAt.toIso8601String(),
+        'finishedAt': session.finishedAt.toIso8601String(),
+        'durationSeconds': session.durationSeconds,
+        'notes': session.notes,
         'currentRestEndsAt': session.currentRestEndsAt?.toIso8601String(),
         'exercises': session.exercises
             .map(
@@ -152,7 +161,21 @@ class ActiveWorkoutRepository {
             .toList(),
       };
 
-  WorkoutSession _decode(Map raw) {
+  /// History does not serialize the local row identity. Compare everything
+  /// else, including recorded values, notes and timing, without rebuilding
+  /// the current draft from history.
+  static bool matchesSavedSnapshot(WorkoutSession draft, WorkoutSession saved) {
+    Map<String, dynamic> comparable(WorkoutSession session) {
+      final payload = encodeSnapshot(session);
+      for (final exercise in payload['exercises'] as List) {
+        (exercise as Map).remove('instanceId');
+      }
+      return payload;
+    }
+    return jsonEncode(comparable(draft)) == jsonEncode(comparable(saved));
+  }
+
+  static WorkoutSession decodeSnapshot(Map raw) {
     final exercises = (raw['exercises'] as List).map((exercise) {
       final sets = (exercise['sets'] as List)
           .map((set) {
@@ -223,9 +246,11 @@ class ActiveWorkoutRepository {
       routineNameSnapshot: raw['routineNameSnapshot'] as String? ?? '',
       gymNameSnapshot:raw['gymNameSnapshot'] as String?,
       startedAt: DateTime.parse(raw['startedAt'] as String),
-      finishedAt: DateTime.now(),
+      finishedAt: DateTime.tryParse(raw['finishedAt'] as String? ?? '') ??
+          DateTime.now(),
       exercises: exercises,
-      durationSeconds: 0,
+      durationSeconds: raw['durationSeconds'] as int? ?? 0,
+      notes: raw['notes'] as String? ?? '',
       currentRestEndsAt: raw['currentRestEndsAt'] != null
           ? DateTime.parse(raw['currentRestEndsAt'] as String)
           : null,

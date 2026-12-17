@@ -5,6 +5,7 @@ import 'package:core/database/hive/hive_adapters.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/database/hive/models/hive_routine.dart';
 import 'package:core/database/hive/models/hive_workout_session.dart';
+import 'package:core/database/hive/models/hive_personal_record.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
@@ -19,6 +20,9 @@ import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/features/workout/data/workout_repository.dart';
+import 'package:core/features/workout/data/workout_operation_journal.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
+import 'package:core/core/services/backup_service.dart';
 import 'package:core/features/workout/application/workout_set_record_status.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:test/test.dart';
@@ -39,6 +43,7 @@ void main() {
     await Hive.openBox<dynamic>(HiveBoxes.metadata);
     await Hive.openBox<dynamic>(HiveBoxes.trainingPrograms);
     await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
+    await Hive.openBox<HivePersonalRecord>(HiveBoxes.personalRecords);
     activeWorkoutBox = await Hive.openBox<dynamic>(HiveBoxes.activeWorkout);
     historyBox = await Hive.openBox<HiveWorkoutSession>(
       HiveBoxes.history,
@@ -55,6 +60,7 @@ void main() {
     await Hive.box<dynamic>(HiveBoxes.metadata).clear();
     await Hive.box<dynamic>(HiveBoxes.trainingPrograms).clear();
     await Hive.box<dynamic>(HiveBoxes.restoreJournal).clear();
+    await Hive.box<HivePersonalRecord>(HiveBoxes.personalRecords).clear();
   });
 
   tearDownAll(() async {
@@ -91,6 +97,139 @@ void main() {
       ]);
     },
   );
+
+  test('draft keeps session notes and recorded timing, including after reopen', () async {
+    final original = _session(complete: false);
+    final session = WorkoutSession(id: original.id, routineId: original.routineId,
+      routineNameSnapshot: original.routineNameSnapshot, startedAt: original.startedAt,
+      finishedAt: original.finishedAt, durationSeconds: original.durationSeconds,
+      notes: 'Registro de la sesión', exercises: original.exercises);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(session);
+    final restored = drafts.getDraft()!;
+    expect(restored.notes, session.notes);
+    expect(restored.finishedAt, session.finishedAt);
+    expect(restored.durationSeconds, session.durationSeconds);
+  });
+
+  test('same-ID summary never overwrites newer recorded sets', () async {
+    final historical = _session(complete: false);
+    await WorkoutRepository(historyBox).saveWorkoutSession(historical);
+    await ActiveWorkoutRepository(activeWorkoutBox).createDraft(_session(complete: true));
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    await notifier.resumeSavedWorkout(historical);
+    final current = container.read(activeWorkoutProvider).session!;
+    expect(current.exercises.single.sets.every((s) => s.completed), isTrue);
+    expect(ActiveWorkoutRepository(activeWorkoutBox).getDraft()!
+        .exercises.single.sets.every((s) => s.completed), isTrue);
+  });
+
+  test('resume reads current history and rejects deleted or completed sessions', () async {
+    final historical = _session(complete: false);
+    final history = WorkoutRepository(historyBox);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    await expectLater(notifier.resumeSavedWorkout(historical), throwsStateError);
+    await history.saveWorkoutSession(_session(complete: true));
+    await expectLater(notifier.resumeSavedWorkout(historical), throwsStateError);
+    expect(ActiveWorkoutRepository(activeWorkoutBox).hasDraft, isFalse);
+  });
+
+  test('confirmed discard is replayed by ID and cannot remove another session', () async {
+    final historical = _session(complete: false);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final history = WorkoutRepository(historyBox);
+    await drafts.createDraft(historical);
+    await history.saveWorkoutSession(historical);
+    final records = Hive.box<HivePersonalRecord>(HiveBoxes.personalRecords);
+    for (final id in [historical.id, 'unrelated']) {
+      await records.put(id, HivePersonalRecord(id: id, workoutSessionId: id,
+        exerciseId: 'bench-press', exerciseNameSnapshot: 'Press banca',
+        type: HivePRType.maxWeight, previousValue: 40, newValue: 50,
+        achievedAt: historical.finishedAt));
+    }
+    await WorkoutOperationJournal.beginDiscard(historical.id);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isTrue);
+    expect(BackupService().createBackup, throwsStateError);
+    await WorkoutOperationJournal.recoverOnStartup();
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(drafts.hasDraft, isFalse);
+    expect(history.getSession(historical.id), isNull);
+    expect(records.keys, orderedEquals(['unrelated']));
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('frozen finish blocks edits and preserves exact recorded timing', () async {
+    final session = _session(complete: false);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(session);
+    await WorkoutOperationJournal.beginFinish(session);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    notifier.updateExerciseNotes(0, 'No debe sobrescribirse');
+    expect(notifier.hasPendingFinalization, isTrue);
+    expect(container.read(activeWorkoutProvider).session!.exercises.single.notes, isEmpty);
+    expect(WorkoutOperationJournal.pendingFinish!.finishedAt, session.finishedAt);
+    await expectLater(notifier.cancelWorkout(), throwsStateError);
+    expect(drafts.hasDraft, isTrue);
+  });
+
+  test('tentative program update is restored when launch never creates its draft', () async {
+    final repo = TrainingProgramRepository.fromHive();
+    final original = TrainingProgram(id: 'launch-plan', name: 'Plan anterior',
+      routineIds: const ['upper-a'], createdAt: DateTime(2026, 9, 1),
+      startedAt: DateTime(2026, 9, 1), durationWeeks: 8);
+    final next = TrainingProgram(id: original.id, name: 'Cambio tentativo',
+      routineIds: original.routineIds, createdAt: original.createdAt,
+      startedAt: original.startedAt, durationWeeks: 8);
+    await repo.save(original);
+    await WorkoutOperationJournal.beginLaunch('launch-id');
+    await repo.update(original.id, (_) => next,
+      beforePersist: (before, after) =>
+          WorkoutOperationJournal.recordLaunchReservation('launch-id', before, after));
+    expect(repo.getById(original.id)!.name, next.name);
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(repo.getById(original.id)!.name, original.name);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('recovery retains an already-created launch draft and removes the intent', () async {
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final original = _session(complete: false);
+    await WorkoutOperationJournal.beginLaunch(original.id);
+    await drafts.createDraft(original);
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(drafts.getDraft()!.id, original.id);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('completed history survives process interruption after final draft clear', () async {
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final session = _session(complete: true);
+    await drafts.createDraft(session);
+    await WorkoutOperationJournal.beginFinish(session);
+    await WorkoutRepository(historyBox).saveWorkoutSession(session);
+    await drafts.clearDraftFor(session.id);
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(drafts.hasDraft, isFalse);
+    expect(WorkoutRepository(historyBox).getSession(session.id), isNotNull);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('restore and legacy merge reject an active draft without altering it', () async {
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final session = _session(complete: false);
+    await drafts.createDraft(session);
+    final backup = BackupService();
+    await expectLater(backup.restoreBackup(<String, dynamic>{}), throwsStateError);
+    await expectLater(backup.mergeLegacyRecords(), throwsStateError);
+    expect(drafts.getDraft()!.id, session.id);
+    expect(BackupService.isRestoreInProgress, isFalse);
+  });
 
   test('identity-checked draft transitions share a queue across wrappers', () async {
     final first = ActiveWorkoutRepository(activeWorkoutBox);
@@ -381,6 +520,7 @@ void main() {
     final saved = drafts.getDraft()!;
     expect(saved.id, original.id);
     expect(saved.exercises.single.sets.map((set) => set.completed), [true, false]);
+    expect(WorkoutOperationJournal.discardId, original.id);
   });
 
   test('discard removes only its own incomplete history snapshot', () async {

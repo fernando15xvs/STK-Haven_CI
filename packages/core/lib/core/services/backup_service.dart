@@ -1,5 +1,7 @@
 import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:core/features/workout/data/workout_repository.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:convert';
 import 'package:core/features/habits/application/habit_integrity_policy.dart';
 
@@ -50,10 +52,12 @@ class BackupService {
 
   // All BackupService instances (local + cloud) share one writer and one
   // recovery lock. The on-disk journal below protects against process death.
-  static bool _restoreInProgress = false;
+  static bool get _restoreInProgress => WorkoutOperationGuard.restoreInProgress;
+  static set _restoreInProgress(bool value) => WorkoutOperationGuard.restoreInProgress = value;
   static bool get isRestoreInProgress => _restoreInProgress;
 
   String createBackup() {
+    WorkoutOperationGuard.requireNoPendingWorkout();
     ProgramDraftJournal.requireIdle();
     WorkoutTimingJournal.requireIdle();
     final metaBox = Hive.box(HiveBoxes.metadata);
@@ -120,11 +124,23 @@ class BackupService {
     }
   }
 
+  static Future<void> _requireNoActiveDraft() async {
+    WorkoutOperationGuard.requireNoPendingWorkout();
+    if (!Hive.isBoxOpen(HiveBoxes.activeWorkout)) return;
+    final drafts = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
+    await drafts.waitForWrites();
+    WorkoutOperationGuard.requireNoPendingWorkout();
+    if (drafts.hasDraft) {
+      throw StateError('Finaliza el entrenamiento en curso antes de restaurar datos.');
+    }
+  }
+
   Future<BackupLegacyMergeResult> _mergeLegacyRecordsLocked({
     required List<HiveExercise> exercises,
     required List<HiveRoutine> routines,
     required List<HiveWorkoutSession> workouts,
   }) async {
+    await _requireNoActiveDraft();
     final existing = validateBackup(createBackup());
     if (!existing.isValid || existing.parsedData == null) {
       throw StateError('Los datos locales no permiten una migración segura.');
@@ -275,6 +291,7 @@ class BackupService {
     // Preflight must run before even opening a journal or touching a box.
     // A malformed imported file cannot trigger a destructive write.
     _mapDataToHiveObjects(data, schemaVersion);
+    await _requireNoActiveDraft();
     final journal = await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
     if (journal.containsKey(pendingRestoreJournalKey)) {
       throw StateError(

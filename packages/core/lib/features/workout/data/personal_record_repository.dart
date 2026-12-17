@@ -30,6 +30,15 @@ class PersonalRecordRepository {
     for (final pr in prs) {
       await _box.put(pr.id, _toHive(pr));
     }
+    await _box.flush();
+  }
+
+  /// A confirmed discard removes only events owned by the deleted session.
+  Future<void> removeForWorkout(String workoutId) async {
+    final keys = _box.keys.where((key) =>
+        _box.get(key)?.workoutSessionId == workoutId).toList();
+    await _box.deleteAll(keys);
+    await _box.flush();
   }
 
   /// Keep the earned event and recorded value; only synchronize its date.
