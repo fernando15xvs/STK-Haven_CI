@@ -474,7 +474,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// on explicit user repair. A persisted draft/history protects valid IDs.
   Future<void> recoverAbandonedReservations() async {
     if (!Hive.isBoxOpen(HiveBoxes.activeWorkout)) return;
-    final draft = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout)).getDraft();
+    final repository = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
+    await repository.waitForWrites();
+    final draft = repository.getDraft();
     final live = {if (draft != null) draft.id, ...ref.read(workoutHistoryProvider).map((s) => s.id)};
     for (final program in _repository.getAll()) {
       await _repository.update(program.id, (latest) =>

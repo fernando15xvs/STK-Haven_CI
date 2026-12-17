@@ -47,8 +47,9 @@ class WorkoutLauncher {
   }) async {
     final activeState = ref.read(activeWorkoutProvider);
     final notifier = ref.read(activeWorkoutProvider.notifier);
-    final exercises = ref.read(exerciseListProvider);
-
+    // Until replacement is a durable Core transaction, do not offer a
+    // destructive shortcut here. The current session owns explicit discard.
+    // A cancelled or failed preparation must never delete an earlier draft.
     // Guard: another workout is already active
     if (activeState.isActive) {
       final choice = await showDialog<String>(
@@ -63,7 +64,9 @@ class WorkoutLauncher {
             ),
           ),
           content: Text(
-            '${activeState.routineDisplayName} ya está en progreso.\n\n¿Qué deseas hacer?',
+            '${activeState.routineDisplayName} ya está en progreso.\n\n'
+            'Continúa con tu sesión. Si quieres iniciar otra, puedes finalizarla '
+            'o descartarla explícitamente desde el entrenamiento actual.',
             style: TextStyle(color: AppColors.of(context).textSecondary),
           ),
           actions: [
@@ -72,30 +75,23 @@ class WorkoutLauncher {
               child: const Text('Seguir con el actual'),
             ),
             TextButton(
-              onPressed: () => Navigator.of(context).pop('discard_start'),
-              child: Text(
-                'Descartar e iniciar nuevo',
-                style: TextStyle(color: AppColors.of(context).warning),
-              ),
+              onPressed: () => Navigator.of(context).pop('back'),
+              child: const Text('Volver'),
             ),
           ],
         ),
       );
-      if (choice == 'continue' || choice == null) {
-        if (context.mounted && choice == 'continue') {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),
-          );
-        }
-        return;
+      if (context.mounted && choice == 'continue') {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),
+        );
       }
-      if (choice == 'discard_start') {
-        await notifier.cancelWorkout();
-      }
+      return;
     }
 
     if (!context.mounted) return;
+    final exercises = ref.read(exerciseListProvider);
     if (ref.read(activeTrainingProgramProvider) != null) {
       try {
         await ref.read(trainingProgramListProvider.notifier).recoverAbandonedReservations();
@@ -265,6 +261,14 @@ class WorkoutLauncher {
         if(!context.mounted)return;
       }
     }
+    // The preparation dialogs may outlive the original state. Recheck
+    // before reserving an occurrence; Core also guards the actual draft write.
+    if (!context.mounted) return;
+    if (ref.read(activeWorkoutProvider).isActive) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Ya hay un entrenamiento en curso. Continúalo antes de iniciar otro.')));
+      return;
+    }
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);
     final String? sessionId;
@@ -298,7 +302,7 @@ class WorkoutLauncher {
         if (sessionId != null) await programNotifier.releaseWorkoutBinding(sessionId);
         return;
       }
-      notifier.startWorkout(selectedRoutine, exercises, sessionId: workoutId,
+      await notifier.startWorkoutPersisted(selectedRoutine, exercises, sessionId: workoutId,
         startedAt: startedAt,gymContext:gymContext);
     } catch (_) {
       await RecoverySessionSnapshot.discard(workoutId);

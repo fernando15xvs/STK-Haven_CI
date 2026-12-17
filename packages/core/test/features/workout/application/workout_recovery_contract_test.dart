@@ -16,6 +16,7 @@ import 'package:core/features/programs/application/program_rotation_coordinator.
 import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
+import 'package:core/features/workout/application/workout_history_provider.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/features/workout/data/workout_repository.dart';
 import 'package:core/features/workout/application/workout_set_record_status.dart';
@@ -90,6 +91,103 @@ void main() {
       ]);
     },
   );
+
+  test('identity-checked draft transitions share a queue across wrappers', () async {
+    final first = ActiveWorkoutRepository(activeWorkoutBox);
+    final second = ActiveWorkoutRepository(activeWorkoutBox);
+    final original = _session(complete: false);
+    final replacement = WorkoutSession(
+      id: 'new-session',
+      routineNameSnapshot: 'Nueva',
+      startedAt: original.startedAt,
+      finishedAt: original.finishedAt,
+      durationSeconds: 0,
+      exercises: const [],
+    );
+    await first.createDraft(original);
+    await expectLater(second.createDraft(replacement), throwsStateError);
+    expect(first.getDraft()!.id, original.id);
+    final save = first.updateDraft(_session(complete: true));
+    final clear = second.clearDraftFor(original.id);
+    final stale = first.updateDraft(original);
+    expect(await save, isTrue);
+    expect(await clear, isTrue);
+    expect(await stale, isFalse);
+    expect(first.getDraft(), isNull);
+    await second.createDraft(replacement);
+    expect(await first.updateDraft(original), isFalse);
+    expect(await first.clearDraftFor(original.id), isFalse);
+    expect(second.getDraft()!.id, replacement.id);
+  });
+
+  test('durable launch rejects a second session and stale resume', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    final routine = Routine(
+      id: 'test-routine',
+      name: 'Rutina',
+      scheduledDays: const [],
+      exercises: const [],
+      createdAt: DateTime(2026, 9, 20),
+    );
+    await notifier.startWorkoutPersisted(routine, const [],
+      sessionId: 'durable-start', prefillFromExerciseMemory: false);
+    final stored = ActiveWorkoutRepository(activeWorkoutBox).getDraft();
+    expect(stored!.id, 'durable-start');
+    expect(container.read(activeWorkoutProvider).session!.id, stored.id);
+    await expectLater(notifier.startWorkoutPersisted(routine, const [],
+      sessionId: 'second-start', prefillFromExerciseMemory: false), throwsStateError);
+    await expectLater(notifier.resumeSavedWorkout(_session(complete: false)), throwsStateError);
+    expect(ActiveWorkoutRepository(activeWorkoutBox).getDraft()!.id, stored.id);
+    expect(container.read(activeWorkoutProvider).session!.id, stored.id);
+  });
+
+  test('failed initial draft write does not publish a phantom session', () async {
+    final container = ProviderContainer(overrides: [
+      activeWorkoutRepositoryProvider.overrideWithValue(
+        _FailingCreateRepository(activeWorkoutBox)),
+    ]);
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    final routine = Routine(
+      id: 'test-routine',
+      name: 'Rutina',
+      scheduledDays: const [],
+      exercises: const [],
+      createdAt: DateTime(2026, 9, 20),
+    );
+    await expectLater(notifier.startWorkoutPersisted(routine, const [],
+      prefillFromExerciseMemory: false), throwsStateError);
+    expect(container.read(activeWorkoutProvider).isActive, isFalse);
+    expect(ActiveWorkoutRepository(activeWorkoutBox).hasDraft, isFalse);
+  });
+
+  test('expired restored rest is cleared in state and the matching draft', () async {
+    final original = _session(complete: false);
+    final expired = WorkoutSession(
+      id: original.id,
+      routineId: original.routineId,
+      routineNameSnapshot: original.routineNameSnapshot,
+      startedAt: original.startedAt,
+      finishedAt: original.finishedAt,
+      durationSeconds: original.durationSeconds,
+      exercises: original.exercises,
+      currentRestEndsAt: DateTime(2000, 1, 1),
+    );
+    final repository = ActiveWorkoutRepository(activeWorkoutBox);
+    await repository.createDraft(expired);
+    final activity = repository.lastActivityAt;
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final restored = container.read(activeWorkoutProvider);
+    expect(restored.isResting, isFalse);
+    expect(restored.restTimerSeconds, 0);
+    expect(restored.session!.currentRestEndsAt, isNull);
+    await repository.waitForWrites();
+    expect(repository.getDraft()!.currentRestEndsAt, isNull);
+    expect(repository.lastActivityAt, activity);
+  });
 
   test(
     'completing a resumed session replaces history and advances once',
@@ -268,6 +366,23 @@ void main() {
     expect(journal.containsKey(WorkoutTimingJournal.key),isFalse);
   });
 
+  test('discard cleanup failure preserves the actual draft and recorded sets', () async {
+    final original = _session(complete: false);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(original);
+    final container = ProviderContainer(overrides: [
+      workoutRepositoryProvider.overrideWithValue(
+        _FailingDiscardHistoryRepository(historyBox)),
+    ]);
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    await expectLater(notifier.cancelWorkout(), throwsStateError);
+    expect(container.read(activeWorkoutProvider).session!.id, original.id);
+    final saved = drafts.getDraft()!;
+    expect(saved.id, original.id);
+    expect(saved.exercises.single.sets.map((set) => set.completed), [true, false]);
+  });
+
   test('discard removes only its own incomplete history snapshot', () async {
     final partial = _session(complete: false);
     final completed = WorkoutSession(
@@ -406,4 +521,22 @@ WorkoutSession _session({required bool complete}) {
       ),
     ],
   );
+}
+
+class _FailingCreateRepository extends ActiveWorkoutRepository {
+  _FailingCreateRepository(Box<dynamic> box) : super(box);
+
+  @override
+  Future<void> createDraft(WorkoutSession session) async {
+    throw StateError('Simulated write failure');
+  }
+}
+
+class _FailingDiscardHistoryRepository extends WorkoutRepository {
+  _FailingDiscardHistoryRepository(Box<HiveWorkoutSession> box) : super(box);
+
+  @override
+  Future<bool> deleteIncompleteWorkoutSession(String id) async {
+    throw StateError('Simulated cleanup failure');
+  }
 }

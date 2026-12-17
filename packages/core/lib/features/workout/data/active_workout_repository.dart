@@ -16,18 +16,55 @@ class ActiveWorkoutRepository {
   ActiveWorkoutRepository(this._box);
 
   static const String _key = 'draft';
-  Future<void> _operationQueue = Future<void>.value();
+  // Several providers/recovery services may construct a repository for the
+  // same Hive box. Ordering belongs to the box, not to one wrapper instance.
+  static final _queues = Expando<Future<void>>('active workout writes');
 
-  Future<void> saveDraft(WorkoutSession session, {bool preserveLastActivity = false}) {
-    return _enqueue(() {
-      final activity = preserveLastActivity
-          ? (lastActivityAt ?? session.startedAt)
-          : DateTime.now();
-      final payload = _encode(session)
-        ..['lastActivityAt'] = activity.toIso8601String();
-      return _box.put(_key, payload);
-    });
+  String? get _storedId {
+    final raw = _box.get(_key);
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    return id is String ? id : null;
   }
+
+  Future<void> _writeDraft(WorkoutSession session, bool preserveLastActivity) {
+    final activity = preserveLastActivity
+        ? (lastActivityAt ?? session.startedAt)
+        : DateTime.now();
+    final payload = _encode(session)
+      ..['lastActivityAt'] = activity.toIso8601String();
+    return _box.put(_key, payload);
+  }
+
+  /// Unconditional snapshot import/legacy compatibility. Live workout
+  /// transitions must use the identity-checked methods below.
+  Future<void> saveDraft(WorkoutSession session, {bool preserveLastActivity = false}) =>
+      _enqueue(() => _writeDraft(session, preserveLastActivity));
+
+  /// Never overwrite an existing (including unreadable) draft on launch.
+  Future<void> createDraft(WorkoutSession session) => _enqueue(() async {
+    if (_box.containsKey(_key)) {
+      throw StateError('Ya existe un entrenamiento en curso.');
+    }
+    await _writeDraft(session, false);
+  });
+
+  /// A delayed save from an old session must not recreate a discarded draft
+  /// or overwrite a newer session. Check identity inside the write queue.
+  Future<bool> updateDraft(WorkoutSession session, {bool preserveLastActivity = false}) =>
+      _enqueue(() async {
+        if (_storedId != session.id) return false;
+        await _writeDraft(session, preserveLastActivity);
+        return true;
+      });
+
+  Future<bool> clearDraftFor(String sessionId) => _enqueue(() async {
+    if (_storedId != sessionId) return false;
+    await _box.delete(_key);
+    return true;
+  });
+
+  Future<void> waitForWrites() => _queues[_box] ?? Future<void>.value();
 
   /// An older active draft has no lastActivityAt: use its start date.
   DateTime? get lastActivityAt {
@@ -43,11 +80,11 @@ class ActiveWorkoutRepository {
     return _enqueue(() => _box.delete(_key));
   }
 
-  Future<void> _enqueue(Future<void> Function() operation) {
-    final current = _operationQueue.then((_) => operation());
-    _operationQueue = current.then<void>(
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final current = waitForWrites().then((_) => operation());
+    _queues[_box] = current.then<void>(
       (_) {},
-      onError: (Object _, StackTrace _) {},
+      onError: (Object _, StackTrace __) {},
     );
     return current;
   }

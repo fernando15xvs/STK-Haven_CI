@@ -150,9 +150,15 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                           const SizedBox(height: AppSpacing.md),
                           FilledButton.icon(
                             onPressed: () async {
-                              await ref
-                                  .read(activeWorkoutProvider.notifier)
-                                  .resumeSavedWorkout(session);
+                              try {
+                                await ref
+                                    .read(activeWorkoutProvider.notifier)
+                                    .resumeSavedWorkout(session);
+                              } catch (_) {
+                                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('No se pudo reanudar. Comprueba si hay otro entrenamiento en curso.')));
+                                return;
+                              }
                               if (!context.mounted) return;
                               Navigator.of(context).pushReplacement(
                                 MaterialPageRoute(

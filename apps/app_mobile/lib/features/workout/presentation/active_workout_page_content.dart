@@ -363,7 +363,13 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
     );
     if (confirmed != true || !context.mounted) return;
 
-    await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
+    try {
+      await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo descartar la sesión. Revisa el entrenamiento actual.')));
+      return;
+    }
     if (context.mounted) Navigator.of(context).pop();
   }
 
@@ -789,7 +795,13 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
+              try {
+                await ref.read(activeWorkoutProvider.notifier).cancelWorkout();
+              } catch (_) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('No se pudo descartar la sesión. Revisa el entrenamiento actual.')));
+                return;
+              }
               if (context.mounted) Navigator.pop(context);
             },
             child: Text(

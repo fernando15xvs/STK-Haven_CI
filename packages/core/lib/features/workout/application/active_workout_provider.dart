@@ -123,6 +123,13 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   late WorkoutNativeServices _native;
   Timer? _restTimer;
   WorkoutSession? _undoSession;
+  bool _transitionInProgress = false;
+
+  void _requireCanStart() {
+    if (_transitionInProgress || state.isActive) {
+      throw StateError('Ya existe un entrenamiento en curso.');
+    }
+  }
 
   @override
   ActiveWorkoutState build() {
@@ -134,19 +141,25 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
       int remainingRest = 0;
       bool resting = false;
+      var restored = draft;
       if (draft.currentRestEndsAt != null) {
         remainingRest = draft.currentRestEndsAt!
             .difference(DateTime.now())
             .inSeconds;
         if (remainingRest > 0) {
           resting = true;
-          Future.microtask(
-            () => _startRestTimer(remainingRest, draft.currentRestEndsAt!),
-          );
+          Future.microtask(() {
+            if (!ref.mounted ||
+                state.session?.id != draft.id ||
+                state.session?.currentRestEndsAt != draft.currentRestEndsAt ||
+                _transitionInProgress) return;
+            _startRestTimer(remainingRest, draft.currentRestEndsAt!);
+          });
         } else {
           // Timer may have finished while the process was asleep or dead.
           // Remove stale OS/UI state immediately at session restoration.
-          _clearRestInDraft(draft);
+          restored = _clearRestInDraft(draft);
+          remainingRest = 0;
           unawaited(_native.cancelRestTimerNotification());
         }
       }
@@ -156,8 +169,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         unawaited(_rescheduleUnfinishedReminder(draft));
       }
       return ActiveWorkoutState(
-        session: draft,
-        globalTimerSeconds: elapsed,
+        session: restored,
+        globalTimerSeconds: elapsed < 0 ? 0 : elapsed,
         restTimerSeconds: remainingRest,
         isResting: resting,
       );
@@ -168,7 +181,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     return const ActiveWorkoutState();
   }
 
-  void _clearRestInDraft(WorkoutSession draft) {
+  WorkoutSession _clearRestInDraft(WorkoutSession draft) {
     final updated = WorkoutSession(
       id: draft.id,
       routineId: draft.routineId,
@@ -183,11 +196,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     );
     ref
         .read(activeWorkoutRepositoryProvider)
-        .saveDraft(updated, preserveLastActivity: true);
+        .updateDraft(updated, preserveLastActivity: true);
+    return updated;
   }
 
-  /// Starts a routine while preserving routine-specific set structure/rest.
-  /// Exercise Memory prefill is optional and only copies performance values.
+  /// Legacy synchronous entry point (Web). Keep its route contract, but
+  /// reject a second start and use the same draft identity guard.
   void startWorkout(
     Routine routine,
     List<Exercise> allExercises, {
@@ -196,8 +210,55 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     DateTime? startedAt,
     GymSessionSelection? gymContext,
   }) {
+    _requireCanStart();
+    if (ref.read(activeWorkoutRepositoryProvider).hasDraft) {
+      throw StateError('Ya existe un entrenamiento guardado.');
+    }
+    final session = _prepareWorkout(routine, allExercises,
+        prefillFromExerciseMemory: prefillFromExerciseMemory,
+        sessionId: sessionId, startedAt: startedAt, gymContext: gymContext);
     _cancelTimers();
     _undoSession = null;
+    state = ActiveWorkoutState(session: session);
+    _persistDraft(create: true);
+  }
+
+  /// Mobile awaits the actual initial disk write before publishing a session
+  /// or reporting launch success. Failure leaves the previous state untouched.
+  Future<void> startWorkoutPersisted(
+    Routine routine,
+    List<Exercise> allExercises, {
+    bool? prefillFromExerciseMemory,
+    String? sessionId,
+    DateTime? startedAt,
+    GymSessionSelection? gymContext,
+  }) async {
+    _requireCanStart();
+    _transitionInProgress = true;
+    try {
+      final session = _prepareWorkout(routine, allExercises,
+          prefillFromExerciseMemory: prefillFromExerciseMemory,
+          sessionId: sessionId, startedAt: startedAt, gymContext: gymContext);
+      await ref.read(activeWorkoutRepositoryProvider).createDraft(session);
+      if (!ref.mounted) return;
+      _undoSession = null;
+      state = ActiveWorkoutState(session: session);
+      unawaited(_rescheduleUnfinishedReminder(session));
+    } finally {
+      _transitionInProgress = false;
+    }
+  }
+
+  /// Prepare the session without touching timers, active state or storage.
+  /// Exercise Memory prefill only copies performance values.
+  WorkoutSession _prepareWorkout(
+    Routine routine,
+    List<Exercise> allExercises, {
+    bool? prefillFromExerciseMemory,
+    String? sessionId,
+    DateTime? startedAt,
+    GymSessionSelection? gymContext,
+  }) {
     final settings = ref.read(settingsProvider);
     final defaultSideRest = settings.unilateralSideRestSeconds;
 
@@ -348,8 +409,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       }
     }
 
-    state = ActiveWorkoutState(session: session);
-    _persistDraft();
+    return session;
   }
 
   WorkoutExercise _withSets(WorkoutExercise exercise, List<WorkoutSet> sets) {
@@ -1093,6 +1153,18 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   Future<FinishWorkoutResult?> finishWorkout({
     int? actualDurationMinutes,
   }) async {
+    if (_transitionInProgress) return null;
+    _transitionInProgress = true;
+    try {
+      return await _finishWorkout(actualDurationMinutes: actualDurationMinutes);
+    } finally {
+      _transitionInProgress = false;
+    }
+  }
+
+  Future<FinishWorkoutResult?> _finishWorkout({
+    int? actualDurationMinutes,
+  }) async {
     if (state.session == null) return null;
 
     final now = DateTime.now();
@@ -1160,7 +1232,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
       if (sessionIsComplete) {
         await ref.read(trainingProgramListProvider.notifier).reconcileActive();
-        await ref.read(activeWorkoutRepositoryProvider).clearDraft();
+        if (!await ref.read(activeWorkoutRepositoryProvider).clearDraftFor(finalSession.id)) {
+          throw StateError('El borrador cambió durante el guardado.');
+        }
         _undoSession = null;
         state = const ActiveWorkoutState();
         unawaited(_cancelUnfinishedReminder());
@@ -1168,7 +1242,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         // Keep an incomplete workout resumable even after the user leaves the
         // summary screen. Home/Routines will keep showing the active-workout
         // banner until the remaining effective sets are completed or discarded.
-        await ref.read(activeWorkoutRepositoryProvider).saveDraft(finalSession);
+        if (!await ref.read(activeWorkoutRepositoryProvider).updateDraft(finalSession)) {
+          throw StateError('El borrador cambió durante el guardado.');
+        }
         _undoSession = null;
         state = ActiveWorkoutState(
           session: finalSession,
@@ -1203,8 +1279,20 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   Future<void> resumeSavedWorkout(WorkoutSession savedSession) async {
-    _cancelTimers();
-    _undoSession = null;
+    if (_transitionInProgress ||
+        (state.session != null && state.session!.id != savedSession.id)) {
+      throw StateError('Hay otro entrenamiento en curso.');
+    }
+    _transitionInProgress = true;
+    try {
+      await _resumeSavedWorkout(savedSession);
+    } finally {
+      _transitionInProgress = false;
+    }
+  }
+
+  Future<void> _resumeSavedWorkout(WorkoutSession savedSession) async {
+    final existing = state.session;
     final now = DateTime.now();
     final resumedStartedAt = now.subtract(
       Duration(seconds: savedSession.durationSeconds),
@@ -1225,7 +1313,15 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       ],
       notes: savedSession.notes,
     );
-    await ref.read(activeWorkoutRepositoryProvider).saveDraft(resumed);
+    final repository = ref.read(activeWorkoutRepositoryProvider);
+    if (existing == null) {
+      await repository.createDraft(resumed);
+    } else if (!await repository.updateDraft(resumed)) {
+      throw StateError('El borrador cambió durante la reanudación.');
+    }
+    if (!ref.mounted) return;
+    _cancelTimers();
+    _undoSession = null;
     state = ActiveWorkoutState(
       session: resumed,
       globalTimerSeconds: resumed.durationSeconds,
@@ -1234,25 +1330,46 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   Future<void> cancelWorkout() async {
+    if (_transitionInProgress) {
+      throw StateError('Hay otra operación de entrenamiento en curso.');
+    }
+    _transitionInProgress = true;
+    try {
+      await _cancelWorkout();
+    } finally {
+      _transitionInProgress = false;
+    }
+  }
+
+  Future<void> _cancelWorkout() async {
     final discardedSessionId = state.session?.id;
-    _cancelTimers();
-    _undoSession = null;
-    await ref.read(activeWorkoutRepositoryProvider).clearDraft();
+    if (discardedSessionId == null) return;
+    final repository = ref.read(activeWorkoutRepositoryProvider);
+    await repository.waitForWrites();
+    if (repository.getDraft()?.id != discardedSessionId) {
+      throw StateError('El borrador cambió antes de descartarlo.');
+    }
+    // Keep the actual recorded sets in the draft until cleanup has succeeded.
+    // Multi-box crash recovery is a separate journaled transition; this
+    // ordering prevents an ordinary cleanup exception from losing the draft.
     // A partially finalized workout also has a local history snapshot.
     // Discard must remove *only* that incomplete snapshot, not other sessions.
-    if (discardedSessionId != null && Hive.isBoxOpen(HiveBoxes.history)) {
+    if (Hive.isBoxOpen(HiveBoxes.history)) {
       final deleted = await ref
           .read(workoutRepositoryProvider)
           .deleteIncompleteWorkoutSession(discardedSessionId);
       if (deleted) ref.read(workoutHistoryProvider.notifier).refresh();
     }
-    if (discardedSessionId != null && Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
+    if (Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
         Hive.isBoxOpen(HiveBoxes.metadata)) {
       await ref.read(trainingProgramListProvider.notifier).releaseWorkoutBinding(discardedSessionId);
     }
-    if (discardedSessionId != null) {
-      await RecoverySessionSnapshot.discard(discardedSessionId);
+    await RecoverySessionSnapshot.discard(discardedSessionId);
+    if (!await repository.clearDraftFor(discardedSessionId)) {
+      throw StateError('El borrador cambió antes de descartarlo.');
     }
+    _cancelTimers();
+    _undoSession = null;
     state = const ActiveWorkoutState();
     unawaited(_cancelUnfinishedReminder());
   }
@@ -1343,10 +1460,15 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     }
   }
 
-  Future<void> _persistDraft() async {
+  Future<void> _persistDraft({bool create = false}) async {
     final session = state.session;
     if (session == null) return;
-    await ref.read(activeWorkoutRepositoryProvider).saveDraft(session);
+    final repository = ref.read(activeWorkoutRepositoryProvider);
+    if (create) {
+      await repository.createDraft(session);
+    } else if (!await repository.updateDraft(session)) {
+      return; // A stale UI/timer write must not resurrect a previous session.
+    }
     // The provider may have been disposed while Hive was writing (e.g. when
     // leaving a test, switching accounts, or rebuilding the app root).
     if (ref.mounted && state.session?.id == session.id) {
