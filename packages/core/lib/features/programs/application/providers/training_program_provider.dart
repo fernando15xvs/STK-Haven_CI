@@ -393,9 +393,15 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
   /// Apply an exception to the reconciled active plan and persist it before
   /// reporting success. UI selects the command, Core owns the transition.
   Future<TrainingProgram> adaptActive(TrainingProgram Function(
+      TrainingProgram, List<Routine>, DateTime) command) =>
+      _adaptActive(command);
+
+  // Launch journaling is an internal persistence concern. Keep the public
+  // planning command contract unchanged for its existing consumers.
+  Future<TrainingProgram> _adaptActive(TrainingProgram Function(
       TrainingProgram, List<Routine>, DateTime) command, {
       Future<void> Function(TrainingProgram before, TrainingProgram after)? beforePersist,
-      }) async {
+  }) async {
     final active = _repository.getActive();
     if (active == null) throw StateError('No hay programa activo.');
     final updated = await _repository.update(active.id, (latest) {
@@ -419,7 +425,7 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
       return null;
     }
     final id = sessionId ?? const Uuid().v4();
-    await adaptActive((p, routines, now) {
+    TrainingProgram bind(TrainingProgram p, List<Routine> routines, DateTime now) {
       if (!independent && TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null) {
         throw StateError('Ya entrenaste hoy. La próxima sesión queda pendiente.');
       }
@@ -431,8 +437,13 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
       }
       return ProgramAdaptationPolicy.bind(prepared, routines, id, routineId, now,
         slotId: occurrenceId, independent: independent);
-    }, beforePersist: sessionId == null ? null :
-        (before, after) => WorkoutOperationJournal.recordLaunchReservation(id, before, after));
+    }
+    if (sessionId == null) {
+      await adaptActive(bind);
+    } else {
+      await _adaptActive(bind, beforePersist: (before, after) =>
+          WorkoutOperationJournal.recordLaunchReservation(id, before, after));
+    }
     return id;
   }
 
