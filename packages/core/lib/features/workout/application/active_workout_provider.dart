@@ -277,6 +277,82 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     }
   }
 
+  /// A replacement is available only for a live, editable draft. A frozen
+  /// finalization/discard must first finish its own recovery.
+  bool get canPrepareReplacement => state.isActive && _canEdit;
+
+  Future<void> beginWorkoutReplacement(String newId, WorkoutSession expected) async {
+    if (!canPrepareReplacement || !identical(state.session, expected)) {
+      throw StateError('El entrenamiento cambió. Confirma de nuevo.');
+    }
+    await WorkoutOperationJournal.beginReplacement(newId, expected);
+  }
+
+  /// Prepare a new session and atomically replace the confirmed draft. No old
+  /// timer, history, reservation or recovery context is cleared in advance.
+  Future<void> replaceWorkoutPersisted(
+    Routine routine, List<Exercise> allExercises, {
+    required WorkoutSession expected,
+    required String sessionId,
+    required DateTime startedAt,
+    GymSessionSelection? gymContext,
+    bool? prefillFromExerciseMemory,
+  }) async {
+    WorkoutOperationGuard.requireReplacement(expected.id, sessionId);
+    if (_transitionInProgress || _legacyFinalization ||
+        !identical(state.session, expected)) {
+      throw StateError('El entrenamiento cambió. Confirma de nuevo.');
+    }
+    _transitionInProgress = true;
+    try {
+      final replacement = _prepareWorkout(routine, allExercises,
+          prefillFromExerciseMemory: prefillFromExerciseMemory,
+          sessionId: sessionId, startedAt: startedAt, gymContext: gymContext);
+      await WorkoutOperationJournal.prepareReplacementCommit(expected.id, sessionId);
+      await ref.read(activeWorkoutRepositoryProvider).replaceDraft(expected, replacement);
+      if (!ref.mounted) return;
+      _publishReplacement(replacement);
+    } finally {
+      _transitionInProgress = false;
+    }
+  }
+
+  void _publishReplacement(WorkoutSession replacement) {
+    _cancelTimers();
+    _undoSession = null;
+    _legacyFinalization = false;
+    state = ActiveWorkoutState(session: replacement);
+    unawaited(_rescheduleUnfinishedReminder(replacement));
+  }
+
+  /// Resolve a confirmed launch even after an ambiguous write exception.
+  /// The disk identity is authoritative; do not leave UI pointing at an
+  /// old session after the new draft has been committed.
+  Future<void> settleWorkoutLaunch(String sessionId) async {
+    final drafts = ref.read(activeWorkoutRepositoryProvider);
+    if (WorkoutOperationJournal.launchId != sessionId) {
+      throw StateError('El inicio reservado cambió.');
+    }
+    try {
+      await WorkoutOperationJournal.recoverLaunch(drafts);
+    } finally {
+      if (ref.mounted) {
+        final current = drafts.getDraft();
+        if (current != null && current.id == sessionId && state.session?.id != sessionId) {
+          _publishReplacement(current);
+        }
+        if (Hive.isBoxOpen(HiveBoxes.history)) {
+          ref.read(workoutHistoryProvider.notifier).refresh();
+        }
+        if (Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
+            Hive.isBoxOpen(HiveBoxes.metadata)) {
+          ref.read(trainingProgramListProvider.notifier).refresh();
+        }
+        ref.invalidate(nextProgramSessionProvider);
+      }
+    }
+  }
+
   /// Prepare the session without touching timers, active state or storage.
   /// Exercise Memory prefill only copies performance values.
   WorkoutSession _prepareWorkout(
@@ -1212,6 +1288,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     int? actualDurationMinutes,
   }) async {
     if (_transitionInProgress || WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey) ||
         WorkoutOperationJournal.discardId != null) return null;
     _transitionInProgress = true;
     try {
@@ -1442,7 +1519,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   }
 
   Future<void> cancelWorkout() async {
-    if (_transitionInProgress || WorkoutOperationGuard.launchInProgress) {
+    if (_transitionInProgress || WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey)) {
       throw StateError('Hay otra operación de entrenamiento en curso.');
     }
     _transitionInProgress = true;

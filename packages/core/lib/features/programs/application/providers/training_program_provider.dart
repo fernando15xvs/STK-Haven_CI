@@ -4,6 +4,7 @@ import 'package:core/core/services/backup_service.dart';
 import 'package:core/domain/models/active_program_state.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/routine.dart';
+import 'package:core/domain/models/workout_session.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
@@ -430,7 +431,11 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
         throw StateError('Ya entrenaste hoy. La próxima sesión queda pendiente.');
       }
       if(expectedProgramId!=null && p.id!=expectedProgramId || expectedDay!=null && ProgramAdaptationPolicy.day(now)!=expectedDay)throw StateError('La planificación cambió.');
-      var prepared = ProgramAdaptationPolicy.prepare(p, routines, now);
+      final replaces = sessionId != null && WorkoutOperationJournal.launchId == id
+          ? WorkoutOperationJournal.replacedSessionId : null;
+      final candidate = replaces == null ? p
+          : ProgramAdaptationPolicy.releaseWorkoutBinding(p, replaces);
+      var prepared = ProgramAdaptationPolicy.prepare(candidate, routines, now);
       if(advanceFrom!=null){
         if(independent||occurrenceId==null)throw StateError('Sesión no válida.');
         prepared=ProgramAdaptationPolicy.advance(prepared,routines,occurrenceId,now,advanceFrom,restOriginal:restOriginal);
@@ -553,11 +558,26 @@ final trainingDayClockProvider = Provider<DateTime>((ref) => DateTime.now());
 final nextProgramSessionProvider = Provider<NextProgramSession?>((ref) {
   final active = ref.watch(activeTrainingProgramProvider);
   if (active == null || active.routineIds.isEmpty) return null;
+  return _projectNextProgramSession(active, ref.watch(workoutHistoryProvider),
+    ref.watch(routineListProvider), ref.watch(trainingDayClockProvider).toLocal());
+});
 
-  final history = ref.watch(workoutHistoryProvider);
-  final reconciled = ProgramRotationCoordinator.reconcile(active, history);
-  final routines = ref.watch(routineListProvider);
-  final now = ref.watch(trainingDayClockProvider).toLocal();
+/// Read-only view for a replacement dialog; the persisted program continues
+/// owning the old reservation until the confirmed transaction begins.
+final replacementProgramSessionProvider = Provider.family<NextProgramSession?, String>((ref, oldId) {
+  final active = ref.watch(activeTrainingProgramProvider);
+  if (active == null || active.routineIds.isEmpty) return null;
+  return _projectNextProgramSession(active, ref.watch(workoutHistoryProvider),
+    ref.watch(routineListProvider), ref.watch(trainingDayClockProvider).toLocal(),
+    releasingWorkoutId: oldId);
+});
+
+NextProgramSession? _projectNextProgramSession(TrainingProgram active,
+    List<WorkoutSession> history, List<Routine> routines, DateTime now,
+    {String? releasingWorkoutId}) {
+  final current = ProgramRotationCoordinator.reconcile(active, history);
+  final reconciled = releasingWorkoutId == null ? current
+      : ProgramAdaptationPolicy.releaseWorkoutBinding(current, releasingWorkoutId);
   final prepared = ProgramAdaptationPolicy.prepare(reconciled, routines, now);
   final plan = ProgramWeekPlan.calculate(program: prepared, routines: routines, now: now);
   final nextRoutineId = plan.nextSuggestion?.routineId;
@@ -592,4 +612,4 @@ final nextProgramSessionProvider = Provider<NextProgramSession?>((ref) {
     occurrenceId: plan.nextSuggestion?.occurrenceId,
     targetSessionsPerWeek: plan.target,
   );
-});
+}

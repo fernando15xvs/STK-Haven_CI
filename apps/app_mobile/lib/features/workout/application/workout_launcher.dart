@@ -48,11 +48,9 @@ class WorkoutLauncher {
   }) async {
     final activeState = ref.read(activeWorkoutProvider);
     final notifier = ref.read(activeWorkoutProvider.notifier);
-    // Until replacement is a durable Core transaction, do not offer a
-    // destructive shortcut here. The current session owns explicit discard.
-    // A cancelled or failed preparation must never delete an earlier draft.
-    // Guard: another workout is already active
-    if (activeState.isActive) {
+    final replacementId = activeState.session?.id;
+    if (replacementId != null) {
+      final canPrepareReplacement = notifier.canPrepareReplacement;
       final choice = await showDialog<String>(
         context: context,
         builder: (_) => AlertDialog(
@@ -66,8 +64,9 @@ class WorkoutLauncher {
           ),
           content: Text(
             '${activeState.routineDisplayName} ya está en progreso.\n\n'
-            'Continúa con tu sesión. Si quieres iniciar otra, puedes finalizarla '
-            'o descartarla explícitamente desde el entrenamiento actual.',
+            '${canPrepareReplacement
+              ? "Puedes revisar otra sesión sin perder la actual. Solo se descartará si confirmas el cambio al final."
+              : "Termina la operación pendiente en la sesión actual antes de cambiar."}',
             style: TextStyle(color: AppColors.of(context).textSecondary),
           ),
           actions: [
@@ -79,6 +78,11 @@ class WorkoutLauncher {
               onPressed: () => Navigator.of(context).pop('back'),
               child: const Text('Volver'),
             ),
+            if (canPrepareReplacement)
+              TextButton(
+                onPressed: () => Navigator.of(context).pop('prepare'),
+                child: const Text('Preparar otra sesión'),
+              ),
           ],
         ),
       );
@@ -87,13 +91,14 @@ class WorkoutLauncher {
           context,
           MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),
         );
+        return;
       }
-      return;
+      if (!context.mounted || choice != 'prepare') return;
     }
 
     if (!context.mounted) return;
     final exercises = ref.read(exerciseListProvider);
-    if (ref.read(activeTrainingProgramProvider) != null) {
+    if (replacementId == null && ref.read(activeTrainingProgramProvider) != null) {
       try {
         await ref.read(trainingProgramListProvider.notifier).recoverAbandonedReservations();
       } catch (_) {
@@ -103,7 +108,9 @@ class WorkoutLauncher {
       }
     }
     if (!context.mounted) return;
-    final programSession = ref.read(nextProgramSessionProvider);
+    final programSession = replacementId == null
+        ? ref.read(nextProgramSessionProvider)
+        : ref.read(replacementProgramSessionProvider(replacementId));
     final currentProgram = ref.read(activeTrainingProgramProvider);
     final now = DateTime.now();
     final completedToday = TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider), now) != null;
@@ -161,8 +168,9 @@ class WorkoutLauncher {
               onPressed: () => Navigator.pop(dialogContext, 'cancel'),
               child: const Text('Cancelar'),
             ),
-            TextButton(onPressed: () => Navigator.pop(dialogContext, 'adapt'),
-              child: const Text('Adaptar planificación')),
+            if (replacementId == null)
+              TextButton(onPressed: () => Navigator.pop(dialogContext, 'adapt'),
+                child: const Text('Adaptar planificación')),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, 'independent'),
               child: const Text('Entrenamiento independiente'),
@@ -184,6 +192,13 @@ class WorkoutLauncher {
         return;
       }
       independent = true;
+    }
+
+    // Keep the exact previewed occurrence for a planned replacement, even
+    // if the routine appears more than once in the weekly sequence.
+    if (replacementId != null && !independent && occurrenceId == null &&
+        programSession?.routine.id == routine.id) {
+      occurrenceId = programSession?.occurrenceId;
     }
 
     // Review before reserving a program occurrence. No template mutation.
@@ -252,69 +267,124 @@ class WorkoutLauncher {
     }
     final profiles=ref.read(gymProfilesProvider);
     GymSessionSelection? gymContext;
+    Map<String, String>? gymPreferences;
     if(chooseGym||profiles.names.isNotEmpty){
       final choice=await GymContextSheet.choose(context,profiles,selectedRoutine,exercises);
       if(choice==null||!context.mounted)return;
       gymContext=choice.selection;
-      if(gymContext!=null&&choice.rememberedChoices!=null){
-        try{await ref.read(gymProfilesProvider.notifier).remember(gymContext.gymName,choice.rememberedChoices!,exercises);}
-        catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudieron guardar las preferencias de equipamiento.')));return;}
-        if(!context.mounted)return;
-      }
+      gymPreferences = choice.rememberedChoices;
     }
-    // The preparation dialogs may outlive the original state. Recheck
-    // before reserving an occurrence; Core also guards the actual draft write.
+    // No destructive write occurs while the calendar, recovery or gym
+    // dialogs are open. The last confirmation refers to the exact draft.
     if (!context.mounted) return;
-    if (ref.read(activeWorkoutProvider).isActive) {
+    final expected = ref.read(activeWorkoutProvider).session;
+    if (expected?.id != replacementId ||
+        ref.read(activeTrainingProgramProvider)?.id != currentProgram?.id) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Ya hay un entrenamiento en curso. Continúalo antes de iniciar otro.')));
+        content: Text('La sesión o la planificación cambió. Revisa antes de continuar.')));
       return;
     }
+    if (expected != null) {
+      if (!notifier.canPrepareReplacement) return;
+      final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('¿Cambiar de sesión?'),
+        content: Text(
+          'Se descartarán los registros pendientes de “${expected.routineNameSnapshot}” '
+          'al guardar correctamente “${selectedRoutine.name}”. '
+          'Si cancelas o falla antes de guardar la nueva, se conservará la sesión anterior. '
+          'Esta acción no se puede deshacer una vez guardado el cambio.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar cambio')),
+        ],
+      ));
+      if (confirmed != true || !context.mounted) return;
+      if (!identical(ref.read(activeWorkoutProvider).session, expected) ||
+          ref.read(activeTrainingProgramProvider)?.id != currentProgram?.id) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('La sesión o la planificación cambió. Confirma de nuevo.')));
+        return;
+      }
+    }
+
+    if (gymContext != null && gymPreferences != null) {
+      try {
+        await ref.read(gymProfilesProvider.notifier).remember(
+          gymContext.gymName, gymPreferences, exercises);
+      } catch (_) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No se pudieron guardar las preferencias de equipamiento.')));
+        return;
+      }
+      if (!context.mounted) return;
+      if (!identical(ref.read(activeWorkoutProvider).session, expected) ||
+          ref.read(activeTrainingProgramProvider)?.id != currentProgram?.id) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('La sesión o la planificación cambió. Confirma de nuevo.')));
+        return;
+      }
+    }
+
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);
     final workoutId = RecoverySessionSnapshot.newSessionId();
     final startedAt = DateTime.now();
-    final drafts = ref.read(activeWorkoutRepositoryProvider);
     var ownsLaunch = false;
     var settled = false;
+    var needsRecovery = false;
     try {
-      await WorkoutOperationJournal.beginLaunch(workoutId);
+      if (expected == null) {
+        await WorkoutOperationJournal.beginLaunch(workoutId);
+      } else {
+        await notifier.beginWorkoutReplacement(workoutId, expected);
+      }
       ownsLaunch = true;
       if (adapted || independent || occurrenceId != null) {
         await programNotifier.bindWorkoutStart(routine.id,
           occurrenceId: occurrenceId, independent: independent,
           advanceFrom: advanceFrom, restOriginal: restOriginal,
-          expectedProgramId: advanceFrom == null ? null : currentProgram?.id,
-          expectedDay: advanceFrom == null ? null : TrainingDayDecision.localDay(now),
+          expectedProgramId: advanceFrom != null || expected != null ? currentProgram?.id : null,
+          expectedDay: advanceFrom != null || expected != null ? TrainingDayDecision.localDay(now) : null,
           sessionId: workoutId);
       }
       if (!context.mounted) return;
       await RecoverySessionSnapshot.capture(workoutId, startedAt, advice, sleep,
         recovery, adapted: recoveryAdapted);
       if (!context.mounted) return;
-      await notifier.startWorkoutPersisted(selectedRoutine, exercises,
-        sessionId: workoutId, startedAt: startedAt, gymContext: gymContext);
+      if (expected == null) {
+        await notifier.startWorkoutPersisted(selectedRoutine, exercises,
+          sessionId: workoutId, startedAt: startedAt, gymContext: gymContext);
+      } else {
+        await notifier.replaceWorkoutPersisted(selectedRoutine, exercises,
+          expected: expected, sessionId: workoutId, startedAt: startedAt,
+          gymContext: gymContext);
+      }
     } catch (_) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No se pudo iniciar la sesión con su contexto. Inténtalo de nuevo.')));
-      return;
+      // Settle the journal before telling the user which draft survived.
     } finally {
-      if (ownsLaunch) {
+      if (ownsLaunch || WorkoutOperationJournal.launchId == workoutId) {
         try {
-          await WorkoutOperationJournal.recoverLaunch(drafts);
+          await notifier.settleWorkoutLaunch(workoutId);
           settled = true;
-          if (context.mounted) programNotifier.refresh();
         } catch (_) {
-          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Hay un inicio pendiente de recuperación. Reinicia STK Haven.')));
+          needsRecovery = true;
         }
       }
     }
-    if (settled && context.mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),
-      );
+    if (!context.mounted) return;
+    if (needsRecovery) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Hay un inicio pendiente de recuperación. Reinicia STK Haven.')));
+      return;
     }
+    if (!settled || ref.read(activeWorkoutProvider).session?.id != workoutId) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No se pudo iniciar la sesión. No se aplicó el cambio.')));
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),
+    );
   }
 }

@@ -14,6 +14,9 @@ import 'package:core/features/exercises/data/exercise_repository.dart';
 import 'package:core/domain/models/training_program.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
+import 'package:core/features/programs/application/program_adaptation_policy.dart';
+import 'package:core/features/programs/application/providers/training_program_provider.dart';
+import 'package:core/features/routines/application/providers/routine_provider.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
@@ -205,6 +208,197 @@ void main() {
     await WorkoutOperationJournal.recoverOnStartup();
     expect(drafts.getDraft()!.id, original.id);
     expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('replacement preview and rollback leave the original slot and draft intact', () async {
+    final old = _session(complete: false);
+    final now = DateTime.now();
+    final routine = Routine(id: old.routineId!, name: old.routineNameSnapshot,
+      scheduledDays: const [], exercises: const [], createdAt: now);
+    final routineRepo = RoutineRepository(routinesBox);
+    await routineRepo.addRoutine(routine);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final history = WorkoutRepository(historyBox);
+    await drafts.createDraft(old);
+    await history.saveWorkoutSession(old);
+    final programs = TrainingProgramRepository.fromHive();
+    final plan = ProgramAdaptationPolicy.bind(
+      TrainingProgram(id: 'replace-plan', name: 'Plan', routineIds: [routine.id],
+        createdAt: now, startedAt: now, scheduleMode: ProgramScheduleMode.flexible,
+        targetSessionsPerWeek: 1, isActive: true),
+      [routine], old.id, routine.id, now,
+    );
+    await programs.save(plan);
+    final oldSlot = plan.adaptation!.bindings[old.id]!;
+    final container = ProviderContainer(overrides: [
+      routineRepositoryProvider.overrideWithValue(routineRepo),
+    ]);
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    final expected = container.read(activeWorkoutProvider).session!;
+    final preview = container.read(replacementProgramSessionProvider(old.id));
+    expect(preview?.occurrenceId, oldSlot);
+    expect(programs.getActive()!.adaptation!.bindings[old.id], oldSlot);
+
+    await notifier.beginWorkoutReplacement('replacement-rollback', expected);
+    await container.read(trainingProgramListProvider.notifier).bindWorkoutStart(
+      routine.id, occurrenceId: oldSlot, sessionId: 'replacement-rollback');
+    expect(programs.getActive()!.adaptation!.bindings,
+      {'replacement-rollback': oldSlot});
+    // Simulated cancellation before the single-key draft swap.
+    await notifier.settleWorkoutLaunch('replacement-rollback');
+    expect(programs.getActive()!.adaptation!.bindings, {old.id: oldSlot});
+    expect(drafts.getDraft()!.id, old.id);
+    expect(history.getSession(old.id), isNotNull);
+    expect(container.read(activeWorkoutProvider).session!.id, old.id);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('aborted replacement rolls back the tentative calendar advance and rest day', () async {
+    final old = _session(complete: false);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(old);
+    final monday = DateTime(2026, 11, 23);
+    final wed = DateTime(2026, 11, 25, 9);
+    final thursday = DateTime(2026, 11, 26);
+    final base = TrainingProgram(id: 'advance-replacement', name: 'Plan',
+      routineIds: const ['upper-a'], createdAt: monday, startedAt: monday,
+      scheduleMode: ProgramScheduleMode.continuous,
+      trainingWeekdays: const {DateTime.thursday}, targetSessionsPerWeek: 1);
+    final original = ProgramAdaptationPolicy.bind(base, const [], old.id, 'upper-a',
+      wed, independent: true);
+    final repo = TrainingProgramRepository.fromHive();
+    await repo.save(original);
+    final released = ProgramAdaptationPolicy.releaseWorkoutBinding(original, old.id);
+    final slot = ProgramAdaptationPolicy.nextOccurrence(released, const [], wed)!;
+    final advanced = ProgramAdaptationPolicy.advance(released, const [], slot.id,
+      wed, thursday);
+    final reserved = ProgramAdaptationPolicy.bind(advanced, const [], 'new-advance',
+      'upper-a', wed, slotId: slot.id);
+    await WorkoutOperationJournal.beginReplacement('new-advance', drafts.getDraft()!);
+    await repo.update(original.id, (_) => reserved,
+      beforePersist: (before, after) =>
+          WorkoutOperationJournal.recordLaunchReservation('new-advance', before, after));
+    expect(repo.getActive()!.adaptation!.unavailableDays, contains(thursday));
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(repo.getActive()!.toJson(), original.toJson());
+    expect(drafts.getDraft()!.id, old.id);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('confirmed replacement transfers the same slot and cleans only the old identity', () async {
+    final old = _session(complete: false);
+    final now = DateTime.now();
+    final routine = Routine(id: old.routineId!, name: old.routineNameSnapshot,
+      scheduledDays: const [], exercises: const [], createdAt: now);
+    final routineRepo = RoutineRepository(routinesBox);
+    await routineRepo.addRoutine(routine);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final history = WorkoutRepository(historyBox);
+    await drafts.createDraft(old);
+    await history.saveWorkoutSession(old);
+    final programs = TrainingProgramRepository.fromHive();
+    final plan = ProgramAdaptationPolicy.bind(
+      TrainingProgram(id: 'replace-plan', name: 'Plan', routineIds: [routine.id],
+        createdAt: now, startedAt: now, scheduleMode: ProgramScheduleMode.flexible,
+        targetSessionsPerWeek: 1, isActive: true),
+      [routine], old.id, routine.id, now,
+    );
+    await programs.save(plan);
+    final slot = plan.adaptation!.bindings[old.id]!;
+    final container = ProviderContainer(overrides: [
+      routineRepositoryProvider.overrideWithValue(routineRepo),
+    ]);
+    addTearDown(container.dispose);
+    final notifier = container.read(activeWorkoutProvider.notifier);
+    final expected = container.read(activeWorkoutProvider).session!;
+    await notifier.beginWorkoutReplacement('replacement-commit', expected);
+    await container.read(trainingProgramListProvider.notifier).bindWorkoutStart(
+      routine.id, occurrenceId: slot, sessionId: 'replacement-commit');
+    await notifier.replaceWorkoutPersisted(routine, const [], expected: expected,
+      sessionId: 'replacement-commit', startedAt: now, prefillFromExerciseMemory: false);
+    expect(drafts.getDraft()!.id, 'replacement-commit');
+    // History cleanup must not have run before the durable draft swap.
+    expect(history.getSession(old.id), isNotNull);
+    await notifier.settleWorkoutLaunch('replacement-commit');
+    expect(history.getSession(old.id), isNull);
+    expect(drafts.getDraft()!.id, 'replacement-commit');
+    expect(container.read(activeWorkoutProvider).session!.id, 'replacement-commit');
+    expect(programs.getActive()!.adaptation!.bindings, {'replacement-commit': slot});
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('replacement startup recovery preserves new draft and removes only old linked data', () async {
+    final old = _session(complete: false);
+    final next = WorkoutSession(id: 'new-draft', routineNameSnapshot: 'Nueva',
+      startedAt: old.startedAt, finishedAt: old.finishedAt, durationSeconds: 0,
+      exercises: const []);
+    final other = WorkoutSession(id: 'unrelated-history', routineNameSnapshot: 'Otra',
+      startedAt: old.startedAt, finishedAt: old.finishedAt, durationSeconds: 600,
+      exercises: _session(complete: true).exercises);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    final history = WorkoutRepository(historyBox);
+    await drafts.createDraft(old);
+    await history.saveWorkoutSession(old);
+    await history.saveWorkoutSession(other);
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    await metadata.put('recovery_session_v1_${old.id}', {'adapted': true});
+    await metadata.put('recovery_session_v1_${next.id}', {'adapted': false});
+    final records = Hive.box<HivePersonalRecord>(HiveBoxes.personalRecords);
+    for (final id in [old.id, other.id]) {
+      await records.put(id, HivePersonalRecord(id: id, workoutSessionId: id,
+        exerciseId: 'bench-press', exerciseNameSnapshot: 'Press banca',
+        type: HivePRType.maxWeight, previousValue: 40, newValue: 50,
+        achievedAt: old.finishedAt));
+    }
+    await WorkoutOperationJournal.beginReplacement(next.id, drafts.getDraft()!);
+    await drafts.replaceDraft(drafts.getDraft()!, next);
+    await drafts.flush();
+    expect(await drafts.updateDraft(old), isFalse);
+    await WorkoutOperationJournal.recoverOnStartup();
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(drafts.getDraft()!.id, next.id);
+    expect(history.getSession(old.id), isNull);
+    expect(history.getSession(other.id), isNotNull);
+    expect(records.keys, orderedEquals([other.id]));
+    expect(metadata.containsKey('recovery_session_v1_${old.id}'), isFalse);
+    expect(metadata.containsKey('recovery_session_v1_${next.id}'), isTrue);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('stale or completed draft cannot be replaced', () async {
+    final old = _session(complete: false);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(old);
+    final reviewed = drafts.getDraft()!;
+    await drafts.updateDraft(_session(complete: true));
+    await expectLater(WorkoutOperationJournal.beginReplacement('stale', reviewed),
+      throwsStateError);
+    expect(drafts.getDraft()!.exercises.single.sets.every((s) => s.completed), isTrue);
+    await WorkoutRepository(historyBox).saveWorkoutSession(_session(complete: true));
+    await expectLater(WorkoutOperationJournal.beginReplacement('completed', drafts.getDraft()!),
+      throwsStateError);
+    expect(drafts.getDraft()!.id, old.id);
+    expect(WorkoutRepository(historyBox).getSession(old.id), isNotNull);
+    expect(WorkoutOperationGuard.hasPendingWorkout, isFalse);
+  });
+
+  test('atomic swap requires matching intent and rejects changes after confirmation', () async {
+    final old = _session(complete: false);
+    final next = WorkoutSession(id: 'new-draft', routineNameSnapshot: 'Nueva',
+      startedAt: old.startedAt, finishedAt: old.finishedAt, durationSeconds: 0,
+      exercises: const []);
+    final drafts = ActiveWorkoutRepository(activeWorkoutBox);
+    await drafts.createDraft(old);
+    final reviewed = drafts.getDraft()!;
+    await expectLater(drafts.replaceDraft(reviewed, next), throwsStateError);
+    await WorkoutOperationJournal.beginReplacement(next.id, reviewed);
+    // A low-level write arriving after the dialog cannot be lost.
+    await drafts.updateDraft(_session(complete: true));
+    await expectLater(drafts.replaceDraft(reviewed, next), throwsStateError);
+    await WorkoutOperationJournal.recoverOnStartup();
+    expect(drafts.getDraft()!.id, old.id);
+    expect(drafts.getDraft()!.exercises.single.sets.every((s) => s.completed), isTrue);
   });
 
   test('completed history survives process interruption after final draft clear', () async {

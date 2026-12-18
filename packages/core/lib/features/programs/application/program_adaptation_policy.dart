@@ -797,6 +797,15 @@ class ProgramAdaptationPolicy {
     return _syncPendingCursor(program.copyWith(adaptation: state.copyWith(bindings: bindings, occurrences: rows)));
   }
 
+  /// A replacement releases precisely the old draft's reservation, not
+  /// unrelated sessions. A past-week slot follows the normal expiry policy.
+  static TrainingProgram releaseWorkoutBinding(TrainingProgram program, String workoutId) {
+    final bindings = program.adaptation?.bindings;
+    if (bindings == null || !bindings.containsKey(workoutId)) return program;
+    return releaseOrphanedBindings(
+        program, bindings.keys.where((id) => id != workoutId).toSet());
+  }
+
   static TrainingProgram reconcile(TrainingProgram program, Iterable<WorkoutSession> history) {
     final state = program.adaptation!;
     final rows = state.occurrences.toList();

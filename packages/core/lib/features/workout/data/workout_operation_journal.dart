@@ -33,20 +33,61 @@ class WorkoutOperationJournal {
 
   static String? get launchId => _launchRecord?['id'] as String?;
 
-  static Future<void> beginLaunch(String id) async {
+  static String? get replacedSessionId => _launchRecord?['replacesId'] as String?;
+
+  static Future<void> beginLaunch(String id) => _beginLaunch(id);
+
+  static Future<void> beginReplacement(String id, WorkoutSession expected) =>
+      _beginLaunch(id, replacing: expected);
+
+  static WorkoutRepository? _openHistory() => Hive.isBoxOpen(HiveBoxes.history)
+      ? WorkoutRepository(Hive.box<HiveWorkoutSession>(HiveBoxes.history)) : null;
+
+  static void _requireDiscardable(String id, WorkoutRepository? history) {
+    if (history != null && !history.canDiscardIncompleteWorkout(id)) {
+      throw StateError('El entrenamiento ya está guardado o no es descartable.');
+    }
+    if (Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
+        Hive.isBoxOpen(HiveBoxes.metadata) &&
+        TrainingProgramRepository.fromHive().getAll().any((program) =>
+          program.completions.any((completion) => completion.workoutSessionId == id))) {
+      throw StateError('El entrenamiento ya está registrado en la planificación.');
+    }
+  }
+
+  static Future<void> _beginLaunch(String id, {WorkoutSession? replacing}) async {
     WorkoutOperationGuard.requireStorageAvailable();
     WorkoutOperationGuard.requireNoPendingWorkout();
     WorkoutTimingJournal.requireIdle();
     ProgramDraftJournal.requireIdle();
+    if (id.isEmpty || replacing?.id == id) throw StateError('Identidad de sesión inválida.');
     WorkoutOperationGuard.launchInProgress = true;
     try {
       if (Hive.isBoxOpen(HiveBoxes.activeWorkout)) {
         final drafts = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
         await drafts.waitForWrites();
-        if (drafts.hasDraft) throw StateError('Ya hay un entrenamiento en curso.');
+        final current = drafts.getDraft();
+        if (replacing == null) {
+          if (drafts.hasDraft) throw StateError('Ya hay un entrenamiento en curso.');
+        } else {
+          if (current == null || current.id != replacing.id ||
+              !ActiveWorkoutRepository.matchesSavedSnapshot(current, replacing)) {
+            throw StateError('El entrenamiento cambió. Confirma de nuevo.');
+          }
+          _requireDiscardable(replacing.id, _openHistory());
+        }
+        await drafts.flush();
+      } else if (replacing != null) {
+        throw StateError('No se encontró el entrenamiento en curso.');
+      }
+      if (_openHistory()?.getSession(id) != null) {
+        throw StateError('La nueva identidad ya existe en el historial.');
       }
       final box = await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
-      await box.put(WorkoutOperationGuard.launchKey, {'id': id});
+      await box.put(WorkoutOperationGuard.launchKey, {
+        'id': id,
+        if (replacing != null) 'replacesId': replacing.id,
+      });
       await box.flush();
     } catch (_) {
       WorkoutOperationGuard.launchInProgress = false;
@@ -59,9 +100,20 @@ class WorkoutOperationJournal {
     if (launchId != id) throw StateError('El inicio reservado cambió.');
     final box = _openBox!;
     await box.put(WorkoutOperationGuard.launchKey, {
-      'id': id, 'before': before.toJson(), 'after': after.toJson(),
+      ...Map<String, dynamic>.from(_launchRecord!),
+      'before': before.toJson(), 'after': after.toJson(),
     });
     await box.flush();
+  }
+
+  /// Recheck protection immediately before the single-key swap and make
+  /// the new reservation/context durable before writing the replacement.
+  static Future<void> prepareReplacementCommit(String oldId, String newId) async {
+    WorkoutOperationGuard.requireReplacement(oldId, newId);
+    _requireDiscardable(oldId, _openHistory());
+    if (Hive.isBoxOpen(HiveBoxes.metadata)) {
+      await Hive.box<dynamic>(HiveBoxes.metadata).flush();
+    }
   }
 
   /// Commit when the exact new draft exists. Otherwise revert only our
@@ -71,8 +123,24 @@ class WorkoutOperationJournal {
       final record = _launchRecord;
       if (record == null) return;
       final id = record['id'] as String;
+      final replaces = record['replacesId'] as String?;
       await drafts.waitForWrites();
-      if (drafts.getDraft()?.id != id) {
+      final current = drafts.getDraft();
+      // Flush the single-key swap before discarding any old linked records.
+      // A crash can observe the old or the new ID, never a deletion gap.
+      await drafts.flush();
+      if (current?.id == id) {
+        if (replaces != null) {
+          await _removeDiscardedRecords(replaces, _openHistory(),
+              replacementId: id);
+        }
+      } else {
+        if (replaces != null && current?.id != replaces) {
+          throw StateError('El borrador no coincide con el reemplazo pendiente.');
+        }
+        if (replaces == null && current != null) {
+          throw StateError('El borrador no coincide con el inicio pendiente.');
+        }
         final before = record['before'];
         final after = record['after'];
         if (before != null || after != null) {
@@ -165,10 +233,21 @@ class WorkoutOperationJournal {
     if (current != null && current.id != id) {
       throw StateError('El borrador no coincide con el descarte pendiente.');
     }
-    final stored = history?.getSession(id);
-    if (stored != null && EquipmentComparisonPolicy.isAdaptedComplete(stored)) {
-      throw StateError('El entrenamiento ya está completado en el historial.');
+    await _removeDiscardedRecords(id, history);
+    if (current != null && !await drafts.clearDraftFor(id)) {
+      throw StateError('El borrador cambió durante el descarte.');
     }
+    await drafts.flush();
+    final box = _openBox!;
+    await box.delete(WorkoutOperationGuard.discardKey);
+    await box.flush();
+  }
+
+  /// Shared cleanup, deliberately independent of the active draft key.
+  /// The committed replacement must never be cleared by old-ID cleanup.
+  static Future<void> _removeDiscardedRecords(String id, WorkoutRepository? history,
+      {String? replacementId}) async {
+    _requireDiscardable(id, history);
     if (history != null) {
       await history.deleteIncompleteWorkoutSession(id);
       if (history.getSession(id) != null) {
@@ -182,19 +261,17 @@ class WorkoutOperationJournal {
     }
     if (Hive.isBoxOpen(HiveBoxes.trainingPrograms) &&
         Hive.isBoxOpen(HiveBoxes.metadata)) {
-      await TrainingProgramRepository.fromHive().releaseWorkoutBinding(id);
+      final programs = TrainingProgramRepository.fromHive();
+      if (replacementId == null) {
+        await programs.releaseWorkoutBinding(id);
+      } else {
+        await programs.releaseReplacedWorkoutBinding(id, replacementId);
+      }
     }
     await RecoverySessionSnapshot.discard(id);
     if (Hive.isBoxOpen(HiveBoxes.metadata)) {
       await Hive.box<dynamic>(HiveBoxes.metadata).flush();
     }
-    if (current != null && !await drafts.clearDraftFor(id)) {
-      throw StateError('El borrador cambió durante el descarte.');
-    }
-    await drafts.flush();
-    final box = _openBox!;
-    await box.delete(WorkoutOperationGuard.discardKey);
-    await box.flush();
   }
 
   static Future<void> recoverOnStartup() async {

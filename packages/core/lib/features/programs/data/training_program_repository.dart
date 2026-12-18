@@ -4,6 +4,7 @@ import 'package:core/domain/models/training_program.dart';
 import 'package:hive/hive.dart';
 import 'package:core/features/programs/application/program_adaptation_policy.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
 
 class TrainingProgramRepository {
   TrainingProgramRepository(this._box, {Box? metadataBox})
@@ -117,17 +118,33 @@ class TrainingProgramRepository {
   });
 
   /// Release exactly one uncompleted reservation, including an expired slot.
-  /// Startup recovery and the live provider use the same durable operation.
-  Future<void> releaseWorkoutBinding(String workoutId) async {
-    for (final program in getAll()) {
-      await update(program.id, (latest) {
-        final bindings = latest.adaptation?.bindings;
-        if (bindings == null || !bindings.containsKey(workoutId)) return latest;
-        return ProgramAdaptationPolicy.releaseOrphanedBindings(
-          latest, bindings.keys.where((id) => id != workoutId).toSet());
+  Future<void> releaseWorkoutBinding(String workoutId) => _enqueue(() async {
+    _requireNoTentativeLaunch();
+    await _releaseWorkoutBindingUnlocked(workoutId);
+  });
+
+  /// After the atomic draft swap, the matching launch intent authorizes
+  /// cleanup of any old reservation outside the active program as well.
+  Future<void> releaseReplacedWorkoutBinding(String oldId, String newId) =>
+      _enqueue(() async {
+        WorkoutOperationGuard.requireReplacement(oldId, newId);
+        final drafts = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
+        if (drafts.getDraft()?.id != newId) {
+          throw StateError('El borrador de reemplazo aún no está guardado.');
+        }
+        await _releaseWorkoutBindingUnlocked(oldId);
       });
+
+  Future<void> _releaseWorkoutBindingUnlocked(String workoutId) async {
+    final changed = <TrainingProgram>[];
+    for (final program in getAll()) {
+      final next = ProgramAdaptationPolicy.releaseWorkoutBinding(program, workoutId);
+      if (!identical(next, program)) changed.add(next);
     }
-    await _metadataBox.flush();
+    if (changed.isEmpty) return;
+    await _synchronizeBoxFromShadow();
+    await _box.putAll({for (final program in changed) program.id: program.toJson()});
+    await _writeShadow();
   }
 
   /// Change existing attribution timestamps without reallocating occurrences.

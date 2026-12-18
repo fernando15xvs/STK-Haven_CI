@@ -53,6 +53,20 @@ class ActiveWorkoutRepository {
     await _writeDraft(session, false);
   });
 
+  /// The single-key commit point for a confirmed replacement. Never delete
+  /// the previous draft first. Compare the reviewed record inside the queue
+  /// so an old dialog cannot discard more recent edits.
+  Future<void> replaceDraft(WorkoutSession expected, WorkoutSession replacement) =>
+      _enqueue(() async {
+        WorkoutOperationGuard.requireReplacement(expected.id, replacement.id);
+        final current = getDraft();
+        if (current == null || current.id != expected.id ||
+            !matchesSavedSnapshot(current, expected)) {
+          throw StateError('El entrenamiento cambió. Confirma de nuevo.');
+        }
+        await _writeDraft(replacement, false);
+      });
+
   /// A delayed save from an old session must not recreate a discarded draft
   /// or overwrite a newer session. Check identity inside the write queue.
   Future<bool> updateDraft(WorkoutSession session, {bool preserveLastActivity = false}) =>

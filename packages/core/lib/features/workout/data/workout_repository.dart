@@ -21,6 +21,10 @@ class WorkoutRepository {
 
   Future<void> saveWorkoutSession(WorkoutSession session) async {
     WorkoutTimingJournal.requireIdle();
+    if (WorkoutOperationGuard.launchInProgress ||
+        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey)) {
+      throw StateError('Hay un inicio de entrenamiento pendiente.');
+    }
     await _box.put(session.id, _toHive(session));
     await _box.flush();
   }
@@ -29,8 +33,7 @@ class WorkoutRepository {
   Future<bool> updateSessionNote(String id, String note) async {
     WorkoutTimingJournal.requireIdle();
     WorkoutOperationGuard.requireStorageAvailable();
-    if (WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.finishKey) ||
-        WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.discardKey)) {
+    if (WorkoutOperationGuard.hasPendingWorkout || WorkoutOperationGuard.launchInProgress) {
       return false;
     }
     final stored = _box.get(id);
@@ -66,17 +69,23 @@ class WorkoutRepository {
     return _box.values.map(_fromHive).toList();
   }
 
+  /// An absent record is safe; completed or non-working historical records
+  /// are never treated as disposable partial snapshots.
+  bool canDiscardIncompleteWorkout(String id) {
+    final stored = _box.get(id);
+    return stored == null ||
+        (!EquipmentComparisonPolicy.isAdaptedComplete(_fromHive(stored)) &&
+         stored.exercises.expand((e) => e.sets).any((s) =>
+            s.setType == 'working' || (s.setType.isEmpty && !s.warmup)));
+  }
+
   /// Remove a previously saved *partial* snapshot when its active draft is
   /// discarded. Never delete a completed historical workout with the same id.
   Future<bool> deleteIncompleteWorkoutSession(String id) async {
     WorkoutTimingJournal.requireIdle();
-    final stored = _box.get(id);
-    if (stored == null) return false;
-    if (EquipmentComparisonPolicy.isAdaptedComplete(_fromHive(stored)) ||
-        !stored.exercises.expand((e)=>e.sets).any((s)=>s.setType=='working'||(s.setType.isEmpty&&!s.warmup))) {
-      return false;
-    }
+    if (!_box.containsKey(id) || !canDiscardIncompleteWorkout(id)) return false;
     await _box.delete(id);
+    await _box.flush();
     return true;
   }
 

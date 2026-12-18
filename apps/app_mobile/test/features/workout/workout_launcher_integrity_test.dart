@@ -56,6 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Entrenamiento en curso'), findsOneWidget);
     expect(find.text('Descartar e iniciar nuevo'), findsNothing);
+    expect(find.text('Preparar otra sesión'), findsOneWidget);
     await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
     final notifier = container.read(activeWorkoutProvider.notifier) as _ExistingWorkout;

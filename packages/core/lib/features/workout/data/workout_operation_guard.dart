@@ -37,6 +37,19 @@ class WorkoutOperationGuard {
     }
   }
 
+  /// A different draft may be installed only by its confirmed replacement
+  /// intent. Ordinary create/update/delete APIs keep their old semantics.
+  static void requireReplacement(String oldId, String newId) {
+    requireStorageAvailable();
+    requireDraftCreation(newId);
+    final record = Hive.isBoxOpen(HiveBoxes.restoreJournal)
+        ? Hive.box<dynamic>(HiveBoxes.restoreJournal).get(launchKey) : null;
+    if (record is! Map || record['id'] != newId ||
+        record['replacesId'] != oldId || oldId == newId) {
+      throw StateError('No existe un reemplazo confirmado para esta sesión.');
+    }
+  }
+
   static void requireNoPendingWorkout() {
     if (hasPendingWorkout || launchInProgress) {
       throw StateError('Hay una operación de entrenamiento pendiente.');
