@@ -21,11 +21,11 @@ class HabitStudyTimerNotifier extends Notifier<HabitStudyTimerState?> {
   bool _starting=false;
   bool get isStarting=>_starting;
   Future<void> _tail=Future.value();
-  Future<void> _enqueue(Future<void> Function() action) async {
+  Future<void> _enqueue(Future<void> Function(int epoch) action) async {
     final epoch=WorkoutOperationGuard.captureStorageEpoch();
     final next=_tail.then((_){
       WorkoutOperationGuard.requireStorageEpoch(epoch);
-      return action();
+      return action(epoch);
     });
     _tail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
     return next;
@@ -33,15 +33,15 @@ class HabitStudyTimerNotifier extends Notifier<HabitStudyTimerState?> {
   @override
   HabitStudyTimerState? build()=>ref.watch(habitTaskRepositoryProvider).getActiveStudyTimer();
 
-  Future<void> _notify(HabitStudyTimerState timer)async{
-    try{await FocusTimerNotificationService.cancel();
-    final now=DateTime.now();
-    final remaining=timer.remainingSecondsAt(now);
-    if(timer.notifyOnEnd&&timer.isRunning&&remaining>0){
-      await FocusTimerNotificationService.schedule(now.add(Duration(seconds:remaining)));
-    }}catch(_){/* Optional OS alerts must not invalidate a persisted timer. */}
+  Future<void> _notify(HabitStudyTimerState timer) async {
+    await FocusTimerNotificationService.reconcile(() {
+      final now = DateTime.now();
+      final remaining = timer.remainingSecondsAt(now);
+      return timer.notifyOnEnd && timer.isRunning && remaining > 0
+          ? now.add(Duration(seconds: remaining)) : null;
+    });
   }
-  Future<void> start({required String taskId,required int targetMinutes,bool focusMode=false,bool notifyOnEnd=false,int? focusMinutes,int breakMinutes=5,int cycle=1,int totalCycles=1,String? focusTaskId,bool isBreak=false,bool omitReflection=false})=>_enqueue(()async{
+  Future<void> start({required String taskId,required int targetMinutes,bool focusMode=false,bool notifyOnEnd=false,int? focusMinutes,int breakMinutes=5,int cycle=1,int totalCycles=1,String? focusTaskId,bool isBreak=false,bool omitReflection=false})=>_enqueue((epoch)async{
     if(state!=null){if(state!.taskId==taskId)return;throw StateError('Ya hay una sesión activa');}
     if(ref.read(externalStudySessionProvider)!=null)throw StateError('Finaliza la sesión de lectura primero');
     final now=DateTime.now();
@@ -49,28 +49,28 @@ class HabitStudyTimerNotifier extends Notifier<HabitStudyTimerState?> {
       notifyOnEnd:notifyOnEnd,focusMinutes:(focusMinutes??targetMinutes).clamp(0,180).toInt(),breakMinutes:breakMinutes.clamp(1,60).toInt(),cycle:cycle.clamp(1,12).toInt(),totalCycles:totalCycles.clamp(1,12).toInt(),focusTaskId:focusTaskId??taskId,isBreak:isBreak,omitReflection:omitReflection,targetSeconds:targetMinutes.clamp(0,1440).toInt()*60,runningSince:now,updatedAt:now);
     _starting=true;
     try{await ref.read(habitTaskRepositoryProvider).saveActiveStudyTimer(next);
-    state=next;await _notify(next);}finally{_starting=false;}
+    WorkoutOperationGuard.requireStorageEpoch(epoch);state=next;await _notify(next);}finally{_starting=false;}
   });
-  Future<void> pause()=>_enqueue(()async{
+  Future<void> pause()=>_enqueue((epoch)async{
     final current=state;if(current==null||!current.isRunning)return;
     final next=current.pause(DateTime.now());
     await ref.read(habitTaskRepositoryProvider).saveActiveStudyTimer(next);
-    state=next;try{await FocusTimerNotificationService.cancel();}catch(_){}
+    WorkoutOperationGuard.requireStorageEpoch(epoch);state=next;try{await FocusTimerNotificationService.cancel();}catch(_){}
   });
-  Future<void> resume()=>_enqueue(()async{
+  Future<void> resume()=>_enqueue((epoch)async{
     final current=state;if(current==null||current.isRunning)return;
     if(current.focusMode&&current.isCompleteAt(DateTime.now()))return;
     final next=current.resume(DateTime.now());
     await ref.read(habitTaskRepositoryProvider).saveActiveStudyTimer(next);
-    state=next;await _notify(next);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);state=next;await _notify(next);
   });
-  Future<void> skipGuidedSeconds(int seconds)=>_enqueue(()async{
+  Future<void> skipGuidedSeconds(int seconds)=>_enqueue((epoch)async{
     final current=state;if(current==null||current.focusMode||current.targetSeconds<=0)return;
     final next=current.skipGuidedSeconds(seconds,DateTime.now());
-    await ref.read(habitTaskRepositoryProvider).saveActiveStudyTimer(next);state=next;await _notify(next);
+    await ref.read(habitTaskRepositoryProvider).saveActiveStudyTimer(next);WorkoutOperationGuard.requireStorageEpoch(epoch);state=next;await _notify(next);
   });
-  Future<void> clear()=>_enqueue(()async{
+  Future<void> clear()=>_enqueue((epoch)async{
     await ref.read(habitTaskRepositoryProvider).clearActiveStudyTimer();
-    state=null;try{await FocusTimerNotificationService.cancel();}catch(_){}
+    WorkoutOperationGuard.requireStorageEpoch(epoch);state=null;try{await FocusTimerNotificationService.cancel();}catch(_){}
   });
 }

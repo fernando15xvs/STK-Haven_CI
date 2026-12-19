@@ -6,6 +6,9 @@ import '../../support/in_memory_core_preferences.dart';
 import 'dart:async';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/habit_task.dart';
+import 'package:core/features/habits/application/habit_notification_reconciliation.dart';
+import 'package:core/features/habits/application/habit_task_notification_service.dart';
+import 'package:core/features/habits/application/focus_timer_notification_service.dart';
 import 'package:core/domain/models/habit_study_timer.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/features/exercises/data/exercise_repository.dart';
@@ -78,6 +81,66 @@ HiveWorkoutSession originalWorkout(String id) => HiveWorkoutSession(
   ],
 );
 
+class _NativeHabits implements HabitTaskNotificationBackend, HabitNotificationInventory {
+  final active = <String>{};
+  final permissionFlags = <bool>[];
+  final calls = <String>[];
+  Completer<void>? entered;
+  Completer<void>? release;
+  bool failRepair = false;
+
+  @override
+  Future<void> initialize() async {}
+  @override
+  Future<bool> requestPermission() async {
+    calls.add('permission');
+    return true;
+  }
+  @override
+  Future<bool> scheduleNext(HabitTask task, {DateTime? from,
+      bool requestPermissionIfNeeded = true}) async {
+    permissionFlags.add(requestPermissionIfNeeded);
+    if (task.id == 'old' && entered != null) {
+      entered!.complete();
+      await release!.future;
+    }
+    calls.add('schedule:${task.id}');
+    if (failRepair) throw StateError('native schedule failed');
+    active.add(task.id);
+    return true;
+  }
+  @override
+  Future<void> cancel(String taskId) async {
+    calls.add('cancel:$taskId');
+    if (failRepair) throw StateError('native cancel failed');
+    active.remove(taskId);
+  }
+  @override
+  Future<void> cancelOrphans(Set<String> retainedTaskIds) async {
+    if (failRepair) throw StateError('native inventory failed');
+    active.removeWhere((id) => !retainedTaskIds.contains(id));
+  }
+}
+
+class _NativeFocus implements FocusTimerNotificationBackend {
+  DateTime? deadline;
+  int cancellations = 0;
+
+  @override
+  Future<bool> requestPermission() async => true;
+  @override
+  Future<void> cancel() async { cancellations++; deadline = null; }
+  @override
+  Future<void> schedule(DateTime value) async { deadline = value; }
+}
+
+HabitTask _reminderTask(String id, {bool enabled = true}) {
+  final now = DateTime.now();
+  return HabitTask(id: id, title: 'Study $id',
+    createdAt: now, updatedAt: now, recurrence: HabitRecurrenceType.daily,
+    reminderEnabled: enabled);
+}
+
 void main() {
   late Directory tempDir;
   var adaptersRegistered = false;
@@ -94,6 +157,8 @@ void main() {
   });
 
   tearDown(() async {
+    HabitTaskNotificationService.installBackend(null);
+    FocusTimerNotificationService.installBackend(null);
     await Hive.close();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
@@ -760,6 +825,98 @@ void main() {
     await Future.wait([save, edit, rollback, rejected]);
     expect(repository.getEntries().single.note, 'local fixture');
     expect(favorites.isEmpty, isTrue);
+  });
+
+  test('restore repairs native habit and timer alerts after a late old schedule', () async {
+    final habits = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    final old = _reminderTask('old');
+    final kept = _reminderTask('new');
+    final disabled = _reminderTask('disabled', enabled: false);
+    await habits.put('task::old', old.toJson());
+    final native = _NativeHabits()
+      ..entered = Completer<void>()
+      ..release = Completer<void>()
+      ..active.add('orphan');
+    final focus = _NativeFocus()
+      ..deadline = DateTime.now().add(const Duration(minutes: 15));
+    HabitTaskNotificationService.installBackend(native);
+    FocusTimerNotificationService.installBackend(focus);
+    final pending = HabitTaskNotificationService.scheduleNext(old);
+    await native.entered!.future;
+    final committing = Completer<void>();
+    var checks = 0;
+    final restoring = BackupService().restoreBackup({
+      'settings': {},
+      'habitTasksStore': {
+        'task::new': kept.toJson(),
+        'task::disabled': disabled.toJson(),
+      },
+    }, allowCommit: () {
+      if (++checks == 3) committing.complete();
+      return true;
+    });
+    await committing.future;
+    expect(BackupService.isRestoreInProgress, isTrue);
+    native.release!.complete();
+    await pending;
+    await restoring;
+    expect(native.active, {'new'});
+    expect(native.permissionFlags, [true, false]);
+    expect(native.calls, isNot(contains('permission')));
+    expect(native.calls.indexOf('schedule:old'),
+        lessThan(native.calls.indexOf('cancel:old')));
+    expect(focus.deadline, isNull);
+    expect(focus.cancellations, 1);
+    expect(habits.containsKey('task::old'), isFalse);
+    expect(habits.containsKey('task::disabled'), isTrue);
+    expect(Hive.box<dynamic>(HiveBoxes.restoreJournal)
+        .containsKey(BackupService.pendingRestoreJournalKey), isFalse);
+  });
+
+  test('rollback reconciles against the original study timer and task data', () async {
+    final repository = HabitTaskRepository(Hive.box<dynamic>(HiveBoxes.habitTasks));
+    final original = _reminderTask('original');
+    await repository.saveTask(original);
+    final started = DateTime.now();
+    await repository.saveActiveStudyTimer(HabitStudyTimerState(
+      taskId: original.id, sessionId: 'local-study',
+      targetSeconds: 600, runningSince: started, updatedAt: started,
+      notifyOnEnd: true,
+    ));
+    final native = _NativeHabits()..active.add('wrong-dataset');
+    final focus = _NativeFocus();
+    HabitTaskNotificationService.installBackend(native);
+    FocusTimerNotificationService.installBackend(focus);
+    var checks = 0;
+    await expectLater(BackupService().restoreBackup({
+      'settings': {},
+      'habitTasksStore': {'task::new': _reminderTask('new').toJson()},
+    }, allowCommit: () => ++checks < 3), throwsStateError);
+    expect(repository.getTask('original'), isNotNull);
+    expect(repository.getTask('new'), isNull);
+    expect(repository.getActiveStudyTimer()?.sessionId, 'local-study');
+    expect(native.active, {'original'});
+    expect(focus.deadline, isNotNull);
+    expect(focus.deadline!.difference(started.add(const Duration(seconds: 600)))
+        .inSeconds.abs(), lessThanOrEqualTo(1));
+  });
+
+  test('failed native repair does not rollback committed data; resume retries', () async {
+    final repository = HabitTaskRepository(Hive.box<dynamic>(HiveBoxes.habitTasks));
+    final native = _NativeHabits()
+      ..active.add('old')
+      ..failRepair = true;
+    HabitTaskNotificationService.installBackend(native);
+    await BackupService().restoreBackup({
+      'settings': {},
+      'habitTasksStore': {'task::new': _reminderTask('new').toJson()},
+    });
+    expect(repository.getTask('new'), isNotNull);
+    expect(native.active, {'old'});
+    native.failRepair = false;
+    await HabitNotificationReconciliation.reconcile(repository, faithEnabled: false);
+    expect(native.active, {'new'});
+    expect(native.permissionFlags.every((value) => !value), isTrue);
   });
 
   test('B1.8: database startup recovery runs after opening typed boxes', () {

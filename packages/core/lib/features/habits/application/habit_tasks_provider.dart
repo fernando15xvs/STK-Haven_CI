@@ -151,11 +151,13 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> updateTask(HabitTask task) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final now=DateTime.now();
     final previous=_repository.getTask(task.id);
     if(previous?.source==HabitTaskSource.coach)throw StateError('Gestiona esta tarea desde Coach');
     final next=previous==null?task.copyWith(updatedAt:now):task.copyWith(updatedAt:now).preservingScheduleOf(previous,now);
     await _repository.saveTask(next);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     refresh();
     await _reconcileReminder(next);
   }
@@ -214,11 +216,11 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> _completionTail=Future.value();
-  Future<T> _serializeCompletion<T>(Future<T> Function() operation) async {
+  Future<T> _serializeCompletion<T>(Future<T> Function(int epoch) operation) async {
     final epoch=WorkoutOperationGuard.captureStorageEpoch();
     final next=_completionTail.then((_){
       WorkoutOperationGuard.requireStorageEpoch(epoch);
-      return operation();
+      return operation(epoch);
     });
     _completionTail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
     return next;
@@ -240,7 +242,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     String? completionId,
     double? quantity,
     String activityKind='',
-  }) => _serializeCompletion(() async {
+  }) => _serializeCompletion((epoch) async {
     final time=completedAt ?? DateTime.now();
     final task=_repository.getTask(taskId);
     if(task==null || task.archived) throw StateError('Hábito no disponible');
@@ -270,6 +272,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
       status: status,
     );
     await _repository.saveCompletion(completion);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     refresh();
     await _reconcileReminder(task);
     if(Hive.isBoxOpen(HiveBoxes.gamification)){try{await ref.read(gamificationProvider.notifier).reconcileGrowth();}catch(_){}}
@@ -281,15 +284,21 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   Future<void> _reconcileReminder(HabitTask task,{bool? faithEnabled})async{
     if(task.source==HabitTaskSource.coach||!task.reminderEnabled)return;
     try{
+      final epoch = WorkoutOperationGuard.captureStorageEpoch();
       final enabled=faithEnabled??ref.read(userExperienceProfileProvider).value?.faithEnabled??false;
       await HabitTaskNotificationService.cancel(task.id);
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       if(task.archived||(task.faithSpecific&&!enabled))return;
       final from=HabitIntegrityPolicy.nextReminderDate(task,_repository.getCompletions(taskId:task.id),DateTime.now());
       if(from!=null)await HabitTaskNotificationService.scheduleNext(task,from:from,requestPermissionIfNeeded:false);
     }catch(_){/* A persisted activity must not be rolled back by OS notification failure. */}
   }
   Future<void> reconcileAllReminders({bool? faithEnabled})async{
-    for(final task in _repository.getTasks(includeArchived:true)){await _reconcileReminder(task,faithEnabled:faithEnabled);}
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    for(final task in _repository.getTasks(includeArchived:true)){
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      await _reconcileReminder(task,faithEnabled:faithEnabled);
+    }
   }
 
   final Set<String> _homeWrites = {};
@@ -323,6 +332,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
           WorkoutOperationGuard.requireStorageEpoch(epoch);
           await _repository.deleteCompletion(completion.id);
         }
+        WorkoutOperationGuard.requireStorageEpoch(epoch);
         refresh();await _reconcileReminder(task);
       }
     } finally {
@@ -331,10 +341,12 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> undoCompletion(String completionId) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final row=_repository.getCompletions().where((c)=>c.id==completionId).firstOrNull;
     final task=row==null?null:_repository.getTask(row.taskId);
     if(task?.source==HabitTaskSource.coach)return;
     await _repository.deleteCompletion(completionId);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     refresh();if(task!=null)await _reconcileReminder(task);
   }
 

@@ -131,6 +131,27 @@ class MobileHabitTaskNotificationService {
     }
   }
 
+  /// Recover abandoned requests even if the process stopped immediately
+  /// after the database commit. Coach and every other reminder use different IDs.
+  static Future<void> cancelOrphans(Set<String> retainedTaskIds) async {
+    if (kIsWeb) return;
+    await initialize();
+    final retained = <int>{};
+    for (final id in retainedTaskIds) {
+      retained.add(_notificationId(id));
+      for (var slot = 1; slot <= 14; slot++) {
+        retained.add(_notificationId('$id:weekday:$slot'));
+      }
+    }
+    final pending = await _plugin.pendingNotificationRequests();
+    for (final request in pending) {
+      if (request.id >= 300000000 && request.id < 400000000 &&
+          !retained.contains(request.id)) {
+        await _plugin.cancel(id: request.id);
+      }
+    }
+  }
+
   static const _focusNotificationId=41921;
   static Future<void> scheduleFocus(DateTime deadline)async{
     if(kIsWeb)return;
@@ -155,7 +176,7 @@ class MobileHabitTaskNotificationService {
   }
 }
 
-class MobileHabitTaskNotificationBackend implements HabitTaskNotificationBackend {
+class MobileHabitTaskNotificationBackend implements HabitTaskNotificationBackend, HabitNotificationInventory {
   const MobileHabitTaskNotificationBackend();
 
   @override
@@ -179,6 +200,10 @@ class MobileHabitTaskNotificationBackend implements HabitTaskNotificationBackend
   @override
   Future<void> cancel(String taskId) =>
       MobileHabitTaskNotificationService.cancel(taskId);
+
+  @override
+  Future<void> cancelOrphans(Set<String> retainedTaskIds) =>
+      MobileHabitTaskNotificationService.cancelOrphans(retainedTaskIds);
 }
 
 class MobileFocusTimerNotificationBackend implements FocusTimerNotificationBackend {

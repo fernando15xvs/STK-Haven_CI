@@ -7,6 +7,9 @@ import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:convert';
 import 'package:core/features/habits/application/habit_integrity_policy.dart';
+import 'package:core/features/habits/application/habit_notification_reconciliation.dart';
+import 'package:core/features/habits/data/habit_task_repository.dart';
+import 'package:core/features/profile/data/user_experience_profile_repository.dart';
 
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -345,6 +348,7 @@ class BackupService {
     // keys. Recovery is device-only and must restore the exact local store.
     // Keep the raw Hive map separate from the portable backup payload.
     final localHabitTasks = Hive.box<dynamic>(HiveBoxes.habitTasks).toMap();
+    final previousTaskIds = _habitTaskIds(localHabitTasks.keys);
     final check = validateBackup(snapshot);
     if (!check.isValid) {
       throw StateError(
@@ -390,6 +394,32 @@ class BackupService {
       }
       rethrow;
     }
+    // Native effects are outside the rollback block: an OS failure must
+    // not turn an already committed data replacement into a failed restore.
+    await _repairHabitNotifications(previousTaskIds);
+  }
+
+  static Set<String> _habitTaskIds(Iterable<dynamic> keys) => keys
+      .whereType<String>()
+      .where((key) => key.startsWith(HabitTaskRepository.taskPrefix))
+      .map((key) => key.substring(HabitTaskRepository.taskPrefix.length))
+      .where((id) => id.isNotEmpty).toSet();
+
+  Future<void> _repairHabitNotifications(Set<String> previousTaskIds) async {
+    try {
+      final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+      var faithEnabled = false;
+      try {
+        faithEnabled = UserExperienceProfileRepository(metadata)
+            .getStoredProfile()?.faithEnabled ?? false;
+      } catch (_) { /* malformed profile must not prevent orphan cleanup */ }
+      await HabitNotificationReconciliation.reconcile(
+        HabitTaskRepository(Hive.box<dynamic>(HiveBoxes.habitTasks)),
+        faithEnabled: faithEnabled,
+        previousTaskIds: previousTaskIds,
+        committedRestore: true,
+      );
+    } catch (_) { /* Mobile startup/resume retries optional native repair. */ }
   }
 
   /// Called by HiveDatabase.init AFTER all typed boxes and their adapters
@@ -440,6 +470,9 @@ class BackupService {
     // Older journals did not save local-only habit data; remain compatible
     // with them, but use the exact local map for every new journal.
 
+    final previousTaskIds = _habitTaskIds(
+      Hive.box<dynamic>(HiveBoxes.habitTasks).keys,
+    );
     // Recovery is idempotent. A crash during recovery leaves the journal
     // intact, so the next launch can safely retry the same old snapshot.
     await _restoreBackupLocked(
@@ -455,6 +488,7 @@ class BackupService {
     }
     await journal.delete(pendingRestoreJournalKey);
     await journal.flush();
+    await _repairHabitNotifications(previousTaskIds);
   }
 
   Future<void> _restoreBackupLocked(

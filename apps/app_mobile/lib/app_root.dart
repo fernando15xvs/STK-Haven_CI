@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
+import 'package:core/features/habits/application/habit_notification_reconciliation.dart';
 import 'package:core/features/faith/application/bible_init_provider.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
@@ -24,7 +25,12 @@ class _AppRootState extends ConsumerState<AppRoot> with WidgetsBindingObserver {
   @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed)unawaited(_refreshHabitReminders());}
   Future<void> _refreshHabitReminders()async{
     if(!mounted||!Hive.isBoxOpen(HiveBoxes.habitTasks)||ref.read(userExperienceProfileProvider).value==null)return;
-    try{await ref.read(habitTasksProvider.notifier).reconcileAllReminders();}catch(_){}
+    try{
+      await HabitNotificationReconciliation.reconcile(
+        ref.read(habitTaskRepositoryProvider),
+        faithEnabled: ref.read(userExperienceProfileProvider).value?.faithEnabled ?? false,
+      );
+    }catch(_){}
   }
   bool _bibleInitScheduled = false;
 
