@@ -191,6 +191,14 @@ void main() {
       expect(pending.keys, [42910]);
     },
   );
+  test('recurring repair removes only owned slots, retaining preview', () async {
+    for (final id in [1301, 1302, 1310, 1357, 42910]) {
+      pending[id] = {'id': id};
+    }
+    await MobileVerseNotificationService.cancelRecurring();
+    expect(pending.keys.toSet(), {1302, 42910});
+    expect(scheduled, isEmpty);
+  });
   test(
     'personal reminders cannot evict registered verse notifications on iOS',
     () async {

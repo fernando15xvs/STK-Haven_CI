@@ -1,4 +1,9 @@
 import 'package:core/core/services/core_preferences.dart';
+import 'package:core/core/services/daily_verse_settings_service.dart';
+import 'package:core/features/exercises/data/exercise_favorites_repository.dart';
+import 'package:core/features/exercises/application/providers/exercise_favorites_provider.dart';
+import 'package:core/features/exercises/application/providers/exercise_personal_settings_provider.dart';
+import 'package:core/features/sync/application/cloud_sync_provider.dart';
 import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/features/faith/data/reflection_journal_repository.dart';
 import 'package:core/domain/models/verse.dart';
@@ -141,6 +146,29 @@ HabitTask _reminderTask(String id, {bool enabled = true}) {
     reminderEnabled: enabled);
 }
 
+class _NativeDailyVerse implements DailyVerseSettingsBackend,
+    DailyVerseReconciliationBackend {
+  final calls = <String>[];
+  bool active = false;
+  Completer<void>? entered;
+  Completer<void>? release;
+
+  @override
+  Future<bool> configure(bool enable) async {
+    calls.add('configure:$enable');
+    entered?.complete();
+    if (release != null) await release!.future;
+    active = enable;
+    return enable;
+  }
+
+  @override
+  Future<void> reconcile(bool enabled) async {
+    calls.add('repair:$enabled');
+    active = enabled;
+  }
+}
+
 void main() {
   late Directory tempDir;
   var adaptersRegistered = false;
@@ -159,6 +187,7 @@ void main() {
   tearDown(() async {
     HabitTaskNotificationService.installBackend(null);
     FocusTimerNotificationService.installBackend(null);
+    DailyVerseSettingsService.installBackend(null);
     await Hive.close();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
@@ -917,6 +946,136 @@ void main() {
     await HabitNotificationReconciliation.reconcile(repository, faithEnabled: false);
     expect(native.active, {'new'});
     expect(native.permissionFlags.every((value) => !value), isTrue);
+  });
+
+  test('restore drains favorite and location preference writes before rollback', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    final repository = ExerciseFavoritesRepository(metadata);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final gyms = container.read(gymProfilesProvider.notifier);
+    final accepted = [
+      repository.toggleFavorite('one'),
+      ExerciseFavoritesRepository(metadata).toggleFavorite('two'),
+      gyms.add('Local A'),
+      gyms.add('Local B'),
+    ];
+    final service = BackupService();
+    expect(service.createBackup, throwsStateError);
+    var checks = 0;
+    final rollback = expectLater(service.restoreBackup({'settings': {}},
+        allowCommit: () => ++checks < 3), throwsStateError);
+    final denied = expectLater(repository.toggleFavorite('late'), throwsStateError);
+    await Future.wait([...accepted, rollback, denied]);
+    expect(repository.getFavoriteIds(), {'one', 'two'});
+    expect(GymProfiles.fromJson(metadata.get(GymProfiles.key)).names,
+        containsAll(['Local A', 'Local B']));
+    container.read(restoredDataInvalidatorProvider)();
+    expect(container.read(gymProfilesProvider).names, containsAll(['Local A', 'Local B']));
+  });
+
+  test('restored invalidation clears cached favorites, notes and location preferences', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    await ExerciseFavoritesRepository(metadata).saveFavoriteIds({'old'});
+    await ExercisePersonalSettingsRepository(metadata).save('old',
+        const ExercisePersonalSettings(technicalNotes: 'local fixture'));
+    await metadata.put(GymProfiles.key, const GymProfiles(names: ['Old place']).toJson());
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(exerciseFavoriteIdsProvider), {'old'});
+    expect(container.read(exercisePersonalSettingsProvider), contains('old'));
+    expect(container.read(gymProfilesProvider).names, contains('Old place'));
+
+    await BackupService().restoreBackup({'settings': {
+      ExerciseFavoritesRepository.storageKey: ['new'],
+      GymProfiles.key: const GymProfiles(names: ['New place']).toJson(),
+    }});
+    container.read(restoredDataInvalidatorProvider)();
+    expect(container.read(exerciseFavoriteIdsProvider), {'new'});
+    expect(container.read(exercisePersonalSettingsProvider), isEmpty);
+    expect(container.read(gymProfilesProvider).names, ['New place']);
+  });
+
+  test('profile migration does not overwrite a profile admitted first', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    final repo = UserExperienceProfileRepository(metadata);
+    const explicit = UserExperienceProfile(faithPreference: FaithContentPreference.disabled);
+    final saved = repo.saveProfile(explicit);
+    final migrated = UserExperienceProfileRepository(metadata)
+        .getOrMigrate(const SettingsState());
+    await saved;
+    expect((await migrated).faithEnabled, isFalse);
+    expect(repo.getStoredProfile()?.faithEnabled, isFalse);
+  });
+
+  test('late verse configuration cannot survive a committed opt-out restore', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    await SettingsRepository(metadata).saveSettings(
+        const SettingsState(dailyVerseNotifications: true));
+    final native = _NativeDailyVerse()
+      ..entered = Completer<void>()
+      ..release = Completer<void>();
+    DailyVerseSettingsService.installBackend(native);
+    var persisted = false;
+    final pending = expectLater(
+      DailyVerseSettingsService.configure(true, persist: (_) async { persisted = true; }),
+      throwsStateError,
+    );
+    await native.entered!.future;
+    final committing = Completer<void>();
+    var checks = 0;
+    final restore = BackupService().restoreBackup({
+      'settings': {
+        SettingsRepository.storageKey:
+            const SettingsState(dailyVerseNotifications: false).toJson(),
+      },
+    }, allowCommit: () {
+      if (++checks == 3) committing.complete();
+      return true;
+    });
+    await committing.future;
+    native.release!.complete();
+    await Future.wait([pending, restore]);
+    expect(native.calls, ['configure:true', 'repair:false']);
+    expect(native.active, isFalse);
+    expect(persisted, isFalse);
+    expect(SettingsRepository(metadata).getSettings().dailyVerseNotifications, isFalse);
+  });
+
+  test('verse preference write failure repairs native effect without another prompt', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    await SettingsRepository(metadata).saveSettings(
+        const SettingsState(dailyVerseNotifications: false));
+    final native = _NativeDailyVerse();
+    DailyVerseSettingsService.installBackend(native);
+    await expectLater(DailyVerseSettingsService.configure(true, persist: (_) async {
+      throw StateError('simulated storage failure');
+    }), throwsStateError);
+    expect(native.calls, ['configure:true', 'repair:false']);
+    expect(native.active, isFalse);
+  });
+
+  test('verse repair respects original consent on rollback and explicit faith opt-out', () async {
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    await SettingsRepository(metadata).saveSettings(
+        const SettingsState(dailyVerseNotifications: true));
+    final native = _NativeDailyVerse();
+    DailyVerseSettingsService.installBackend(native);
+    var checks = 0;
+    await expectLater(BackupService().restoreBackup({'settings': {}},
+        allowCommit: () => ++checks < 3), throwsStateError);
+    expect(native.calls, ['repair:true']);
+    expect(native.active, isTrue);
+    await UserExperienceProfileRepository(metadata).saveProfile(
+        const UserExperienceProfile(faithPreference: FaithContentPreference.disabled));
+    await DailyVerseSettingsService.reconcileStored();
+    expect(native.calls.last, 'repair:false');
+    expect(native.active, isFalse);
+    await metadata.delete(SettingsRepository.storageKey);
+    await metadata.delete(UserExperienceProfileRepository.storageKey);
+    await DailyVerseSettingsService.reconcileStored();
+    expect(native.calls.last, 'repair:false');
+    expect(native.active, isFalse);
   });
 
   test('B1.8: database startup recovery runs after opening typed boxes', () {

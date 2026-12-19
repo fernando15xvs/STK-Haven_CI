@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -40,18 +41,27 @@ class ExercisePersonalSettingsNotifier
       approachSets: approachSets.clamp(0, 5),
       technicalNotes: technicalNotes.trim(),
     );
-    await ref
-        .read(exercisePersonalSettingsRepositoryProvider)
-        .save(id, settings);
-    state = Map.unmodifiable({...state, id: settings});
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    final repository = ref.read(exercisePersonalSettingsRepositoryProvider);
+    await repository.save(id, settings);
+    _refreshIfCurrent(repository, epoch);
   }
 
   Future<void> remove(String exerciseId) async {
     final id = exerciseId.trim();
     if (id.isEmpty) return;
-    await ref.read(exercisePersonalSettingsRepositoryProvider).remove(id);
-    final next = {...state}..remove(id);
-    state = Map.unmodifiable(next);
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    final repository = ref.read(exercisePersonalSettingsRepositoryProvider);
+    await repository.remove(id);
+    _refreshIfCurrent(repository, epoch);
+  }
+
+  void _refreshIfCurrent(
+      ExercisePersonalSettingsRepository repository, int epoch) {
+    if (!ref.mounted) return;
+    try { WorkoutOperationGuard.requireStorageEpoch(epoch); }
+    on StateError { return; }
+    state = repository.getAll();
   }
 
   void refresh() {

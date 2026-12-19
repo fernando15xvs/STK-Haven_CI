@@ -111,6 +111,23 @@ void main(){
     expect(await DeviceDataOwnership.canPublish('a'), isFalse);
   });
 
+  test('only a settled current restore may refresh providers, not publish', () async {
+    final lease = await DeviceDataOwnership.beginRestore();
+    try {
+      expect(DeviceDataOwnership.canRefreshSettledRestore(lease), isFalse);
+      WorkoutOperationGuard.restoreInProgress = true;
+      expect(DeviceDataOwnership.canRefreshSettledRestore(lease), isFalse);
+      WorkoutOperationGuard.restoreInProgress = false;
+      expect(DeviceDataOwnership.canRefreshSettledRestore(lease), isTrue);
+      expect(await DeviceDataOwnership.canPublish('a'), isFalse);
+      expect(await DeviceDataOwnership.owner(), DeviceDataOwnership.pendingRestore);
+    } finally {
+      WorkoutOperationGuard.restoreInProgress = false;
+      DeviceDataOwnership.releaseRestore(lease);
+    }
+    expect(DeviceDataOwnership.canRefreshSettledRestore(lease), isFalse);
+  });
+
   test('recovery marker persists until password change or signout',()async{
     expect(await AuthRecoveryStore.read(),isNull);
     await AuthRecoveryStore.record('a');

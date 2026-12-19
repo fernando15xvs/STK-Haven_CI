@@ -38,8 +38,11 @@ class UserExperienceProfileNotifier
   }
 
   Future<void> updateProfile(UserExperienceProfile profile) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final previousFaith=state.value?.faithEnabled;
     await _repository.saveProfile(profile);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
+    if (!ref.mounted) return;
     state = AsyncValue.data(profile);
     if(previousFaith!=profile.faithEnabled&&Hive.isBoxOpen(HiveBoxes.habitTasks)){
       final tasks=ref.read(habitTasksProvider);

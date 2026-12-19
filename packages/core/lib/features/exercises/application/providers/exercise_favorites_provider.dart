@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -21,35 +22,23 @@ class ExerciseFavoriteIdsNotifier extends Notifier<Set<String>> {
 
   bool isFavorite(String exerciseId) => state.contains(exerciseId);
 
-  Future<void> toggleFavorite(String exerciseId) async {
-    final normalizedId = exerciseId.trim();
-    if (normalizedId.isEmpty) return;
+  Future<void> toggleFavorite(String exerciseId) =>
+      _mutate((repository) => repository.toggleFavorite(exerciseId));
 
-    final next = {...state};
-    if (!next.add(normalizedId)) {
-      next.remove(normalizedId);
-    }
+  Future<void> setFavorite(String exerciseId, bool favorite) =>
+      _mutate((repository) => repository.setFavorite(exerciseId, favorite));
 
-    await ref
-        .read(exerciseFavoritesRepositoryProvider)
-        .saveFavoriteIds(next);
-    state = Set<String>.unmodifiable(next);
-  }
-
-  Future<void> setFavorite(String exerciseId, bool favorite) async {
-    final normalizedId = exerciseId.trim();
-    if (normalizedId.isEmpty) return;
-
-    final next = {...state};
-    if (favorite) {
-      next.add(normalizedId);
-    } else {
-      next.remove(normalizedId);
-    }
-
-    await ref
-        .read(exerciseFavoritesRepositoryProvider)
-        .saveFavoriteIds(next);
-    state = Set<String>.unmodifiable(next);
+  Future<void> _mutate(
+    Future<void> Function(ExerciseFavoritesRepository) write,
+  ) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    final repository = ref.read(exerciseFavoritesRepositoryProvider);
+    await write(repository);
+    if (!ref.mounted) return;
+    // The write was admitted before restore, but its old UI continuation
+    // must not reinsert a stale state after provider invalidation.
+    try { WorkoutOperationGuard.requireStorageEpoch(epoch); }
+    on StateError { return; }
+    state = Set<String>.unmodifiable(repository.getFavoriteIds());
   }
 }

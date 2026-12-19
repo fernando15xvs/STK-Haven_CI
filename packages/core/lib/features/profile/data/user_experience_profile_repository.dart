@@ -26,12 +26,15 @@ class UserExperienceProfileRepository {
     final stored = getStoredProfile();
     if (stored != null) return stored;
 
-    final profile = _metadataBox.containsKey(SettingsRepository.storageKey)
-        ? UserExperienceProfile.fromLegacySettings(legacySettings)
-        : const UserExperienceProfile();
-
-    await saveProfile(profile);
-    return profile;
+    return LocalRestoreWriteGate.enqueue(_metadataBox, () async {
+      final current = getStoredProfile();
+      if (current != null) return current;
+      final profile = _metadataBox.containsKey(SettingsRepository.storageKey)
+          ? UserExperienceProfile.fromLegacySettings(legacySettings)
+          : const UserExperienceProfile();
+      await _metadataBox.put(storageKey, profile.toJson());
+      return profile;
+    });
   }
 
   Future<void> saveProfile(UserExperienceProfile profile) {

@@ -42,6 +42,24 @@ void main() {
       expect(repository.getFavoriteIds(), {'bench', 'row'});
     });
 
+    test('atomic toggles and sets retain changes from distinct repository wrappers', () async {
+      final first = ExerciseFavoritesRepository(box);
+      final second = ExerciseFavoritesRepository(box);
+      await Future.wait([
+        first.toggleFavorite('alpha'),
+        second.toggleFavorite('beta'),
+        first.setFavorite(' gamma ', true),
+      ]);
+      expect(first.getFavoriteIds(), {'alpha', 'beta', 'gamma'});
+      await Future.wait([
+        first.toggleFavorite('alpha'),
+        second.toggleFavorite('alpha'),
+        second.setFavorite('beta', false),
+      ]);
+      expect(second.getFavoriteIds(), {'alpha', 'gamma'});
+      expect(box.get(ExerciseFavoritesRepository.storageKey), ['alpha', 'gamma']);
+    });
+
     test('stores a deterministic unique favorite id list', () async {
       final repository = ExerciseFavoritesRepository(box);
 

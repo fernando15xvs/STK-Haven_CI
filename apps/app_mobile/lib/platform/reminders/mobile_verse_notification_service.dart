@@ -225,6 +225,14 @@ class MobileVerseNotificationService {
     }
   }
 
+  /// Background repair only owns the recurring family. Do not remove a
+  /// one-off preview the user deliberately requested on this device.
+  static Future<void> cancelRecurring() => _serialize(() async {
+    if (kIsWeb) return;
+    await initialize();
+    await _cancelSlots();
+  });
+
   static Future<void> cancelDailyReminder() => _serialize(() async {
     if (kIsWeb) return;
     await initialize();

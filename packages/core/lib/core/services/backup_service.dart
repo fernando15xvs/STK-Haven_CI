@@ -1,4 +1,5 @@
 import 'package:core/features/identity/application/device_data_ownership.dart';
+import 'package:core/core/services/daily_verse_settings_service.dart';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
@@ -397,6 +398,7 @@ class BackupService {
     // Native effects are outside the rollback block: an OS failure must
     // not turn an already committed data replacement into a failed restore.
     await _repairHabitNotifications(previousTaskIds);
+    await _repairDailyVerseNotifications();
   }
 
   static Set<String> _habitTaskIds(Iterable<dynamic> keys) => keys
@@ -420,6 +422,12 @@ class BackupService {
         committedRestore: true,
       );
     } catch (_) { /* Mobile startup/resume retries optional native repair. */ }
+  }
+
+  Future<void> _repairDailyVerseNotifications() async {
+    try {
+      await DailyVerseSettingsService.reconcileStored(committedRestore: true);
+    } catch (_) { /* Optional platform repair is retried on startup/resume. */ }
   }
 
   /// Called by HiveDatabase.init AFTER all typed boxes and their adapters
@@ -489,6 +497,7 @@ class BackupService {
     await journal.delete(pendingRestoreJournalKey);
     await journal.flush();
     await _repairHabitNotifications(previousTaskIds);
+    await _repairDailyVerseNotifications();
   }
 
   Future<void> _restoreBackupLocked(

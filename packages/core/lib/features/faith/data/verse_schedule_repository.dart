@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/core/services/core_preferences.dart';
 import '../domain/verse_notification_schedule.dart';
 
@@ -15,10 +16,10 @@ class VerseScheduleRepository {
 
   static Future<void> save(VerseNotificationSchedule schedule) async {
     schedule.minutes;
-    final saved = await (await CorePreferences.getInstance()).setString(
-      key,
-      jsonEncode(schedule.toJson()),
-    );
-    if (!saved) throw StateError('No se pudieron guardar los horarios.');
+    final encoded = jsonEncode(schedule.toJson());
+    await LocalRestoreWriteGate.run(() async {
+      final saved = await (await CorePreferences.getInstance()).setString(key, encoded);
+      if (!saved) throw StateError('No se pudieron guardar los horarios.');
+    });
   }
 }

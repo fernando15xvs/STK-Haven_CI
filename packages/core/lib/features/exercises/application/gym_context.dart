@@ -1,3 +1,5 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:hive/hive.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -173,17 +175,26 @@ class GymProfilesNotifier extends Notifier<GymProfiles>{
     if(!Hive.isBoxOpen(HiveBoxes.metadata))return const GymProfiles();
     final box=Hive.box<dynamic>(HiveBoxes.metadata);
     final sub=box.watch(key:GymProfiles.key).listen((_){
-      if(ref.mounted)state=GymProfiles.fromJson(box.get(GymProfiles.key));
+      if (!ref.mounted) return;
+      try { WorkoutOperationGuard.requireStorageAvailable(); }
+      on StateError { return; }
+      state=GymProfiles.fromJson(box.get(GymProfiles.key));
     });
     ref.onDispose(sub.cancel);
     return GymProfiles.fromJson(box.get(GymProfiles.key));
   }
   Future<void> _save(GymProfiles Function(GymProfiles) update)async{
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
     final box=Hive.box<dynamic>(HiveBoxes.metadata);
-    final next=update(GymProfiles.fromJson(box.get(GymProfiles.key)));
-    await box.put(GymProfiles.key,next.toJson());
-    await box.flush();
-    if(ref.mounted)state=GymProfiles.fromJson(box.get(GymProfiles.key));
+    await LocalRestoreWriteGate.enqueue(box, () async {
+      final next=update(GymProfiles.fromJson(box.get(GymProfiles.key)));
+      await box.put(GymProfiles.key,next.toJson());
+      await box.flush();
+    });
+    if (!ref.mounted) return;
+    try { WorkoutOperationGuard.requireStorageEpoch(epoch); }
+    on StateError { return; }
+    state=GymProfiles.fromJson(box.get(GymProfiles.key));
   }
   Future<void> add(String name,{bool habitual=false})=>_save((p)=>p.add(name,habitual:habitual));
   Future<void> prefer(String? name)=>_save((p)=>p.prefer(name));

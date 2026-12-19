@@ -1,4 +1,5 @@
 import 'package:core/database/hive/hive_boxes.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/domain/models/verse.dart';
 import 'package:core/domain/models/hive_favorite_verse.dart';
 import 'package:core/features/faith/data/reflection_journal_repository.dart';
@@ -27,19 +28,27 @@ class ReflectionJournalNotifier extends Notifier<List<ReflectionJournalEntry>> {
   Future<void> saveVerse(Verse verse, String mood, {
     bool onceAcrossDays = false,
   }) async {
-    state = await ref
-        .read(reflectionJournalRepositoryProvider)
-        .saveVerse(verse: verse, mood: mood, onceAcrossDays: onceAcrossDays);
+    await _mutate((repository) => repository.saveVerse(
+        verse: verse, mood: mood, onceAcrossDays: onceAcrossDays));
   }
 
   Future<void> updateNote(String id, String note) async {
-    state = await ref
-        .read(reflectionJournalRepositoryProvider)
-        .updateNote(id, note);
+    await _mutate((repository) => repository.updateNote(id, note));
   }
 
   Future<void> delete(String id) async {
-    state = await ref.read(reflectionJournalRepositoryProvider).delete(id);
+    await _mutate((repository) => repository.delete(id));
+  }
+
+  Future<void> _mutate(Future<List<ReflectionJournalEntry>> Function(
+      ReflectionJournalRepository) write) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    final repository = ref.read(reflectionJournalRepositoryProvider);
+    await write(repository);
+    if (!ref.mounted) return;
+    try { WorkoutOperationGuard.requireStorageEpoch(epoch); }
+    on StateError { return; }
+    state = repository.getEntries();
   }
 }
 

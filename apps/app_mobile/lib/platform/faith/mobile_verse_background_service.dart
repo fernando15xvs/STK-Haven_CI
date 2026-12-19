@@ -16,7 +16,7 @@ void callbackDispatcher() {
       try {
         final prefs = await SharedPreferences.getInstance();
         final isEnabled =
-            prefs.getBool('verse_notifications_enabled') ?? true;
+            prefs.getBool('verse_notifications_enabled') ?? false;
 
         if (!isEnabled) return true;
 

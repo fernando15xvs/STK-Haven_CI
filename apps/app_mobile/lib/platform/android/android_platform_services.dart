@@ -6,10 +6,9 @@ import 'package:core/core/services/personal_motivational_reminder_service.dart';
 import 'package:core/features/profile/data/personal_reminder_repository.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/features/faith/services/verse_background_service.dart';
-import 'package:core/features/faith/services/verse_notification_service.dart';
+import 'package:core/core/services/daily_verse_settings_service.dart';
 import 'package:core/features/profile/data/settings_repository.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 /// Android-only startup services.
@@ -26,31 +25,10 @@ Future<void> initializeAndroidPlatformServices() async {
   final settings = SettingsRepository(
     Hive.box(HiveBoxes.metadata),
   ).getSettings();
-  final prefs = await SharedPreferences.getInstance();
-
-  await prefs.setBool(
-    'verse_notifications_enabled',
-    settings.dailyVerseNotifications,
-  );
-
   try {
-    if (settings.dailyVerseNotifications) {
-      await VerseNotificationService.scheduleDailyReminder();
-      try {
-        await VerseBackgroundService.scheduleDailyVerse(8, 0);
-      } catch (_) {
-        /* Keep native daily reminders active. */
-      }
-    } else {
-      await VerseNotificationService.cancelDailyReminder();
-      try {
-        await VerseBackgroundService.cancelDailyVerse();
-      } catch (_) {
-        /* Best-effort cleanup. */
-      }
-    }
+    await DailyVerseSettingsService.reconcileStored();
   } catch (error) {
-    debugPrint('Verse reminder restoration failed: $error');
+    debugPrint('Daily verse reminder restoration failed: $error');
   }
 
   // Personal messages are private Hive data and must be re-registered after
@@ -61,6 +39,8 @@ Future<void> initializeAndroidPlatformServices() async {
     ).read();
     if (personal.enabled) {
       await PersonalMotivationalReminderService.synchronize(personal);
+    } else {
+      await PersonalMotivationalReminderService.cancel();
     }
   } catch (error) {
     // Reportable in settings; never erase the user's private messages.

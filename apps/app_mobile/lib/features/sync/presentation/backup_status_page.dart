@@ -309,7 +309,9 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
 
     final openingUser=ref.read(appIdentityProvider).userId;
     const importer = LegacyHiveImportService();
+    final refreshSettled = ref.read(restoredDataInvalidatorProvider);
     DeviceDataRestoreLease? ownershipLease;
+    var refreshed = false;
     try {
       final previewEpoch = WorkoutOperationGuard.captureStorageEpoch();
       final scan = await importer.inspect();
@@ -382,6 +384,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
         await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
         await BackupActivityService.markRestored(source: 'archivo antiguo');
         ref.read(restoredDataInvalidatorProvider)();
+        refreshed = true;
       }
       await DeviceDataOwnership.requireReview(lease);
       if (context.mounted) {
@@ -403,7 +406,13 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
         ));
       }
     } finally {
-      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
+      if (ownershipLease != null) {
+        if (!refreshed &&
+            DeviceDataOwnership.canRefreshSettledRestore(ownershipLease)) {
+          try { refreshSettled(); } catch (_) {}
+        }
+        DeviceDataOwnership.releaseRestore(ownershipLease);
+      }
     }
   }
 
@@ -463,7 +472,9 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       return;
     }
 
+    final refreshSettled = ref.read(restoredDataInvalidatorProvider);
     DeviceDataRestoreLease? ownershipLease;
+    var refreshed = false;
     try {
       await ref.read(settingsProvider.notifier).flushPendingWrites();
       WorkoutOperationGuard.requireStorageEpoch(previewEpoch);
@@ -481,6 +492,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       // Record a restore only after Hive/program hydration succeeds.
       await BackupActivityService.markRestored(source: 'local');
       ref.read(restoredDataInvalidatorProvider)();
+      refreshed = true;
       await DeviceDataOwnership.requireReview(lease);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -503,7 +515,13 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
         );
       }
     } finally {
-      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
+      if (ownershipLease != null) {
+        if (!refreshed &&
+            DeviceDataOwnership.canRefreshSettledRestore(ownershipLease)) {
+          try { refreshSettled(); } catch (_) {}
+        }
+        DeviceDataOwnership.releaseRestore(ownershipLease);
+      }
     }
   }
 

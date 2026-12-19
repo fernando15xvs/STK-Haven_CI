@@ -5,10 +5,9 @@ import 'package:gym_tracker/platform/workout/mobile_workout_notification_service
 import 'package:core/core/services/personal_motivational_reminder_service.dart';
 import 'package:core/features/profile/data/personal_reminder_repository.dart';
 import 'package:core/database/hive/hive_boxes.dart';
-import 'package:core/features/faith/services/verse_notification_service.dart';
+import 'package:core/core/services/daily_verse_settings_service.dart';
 import 'package:core/features/profile/data/settings_repository.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 /// iOS-only startup services.
@@ -22,23 +21,10 @@ Future<void> initializeIosPlatformServices() async {
   final settings = SettingsRepository(
     Hive.box(HiveBoxes.metadata),
   ).getSettings();
-  final prefs = await SharedPreferences.getInstance();
-
-  await prefs.setBool(
-    'verse_notifications_enabled',
-    settings.dailyVerseNotifications,
-  );
-
   try {
-    if (settings.dailyVerseNotifications) {
-      await VerseNotificationService.scheduleDailyReminder();
-    } else {
-      await VerseNotificationService.cancelDailyReminder();
-    }
+    await DailyVerseSettingsService.reconcileStored();
   } catch (error) {
-    // A missing Bible reminder must never disable the user's personal
-    // reminder rotation or the workout notifications.
-    debugPrint('Daily verse reminder scheduling failed: $error');
+    debugPrint('Daily verse reminder restoration failed: $error');
   }
 
   // Personal messages are private Hive data and must be re-registered after
@@ -49,6 +35,8 @@ Future<void> initializeIosPlatformServices() async {
     ).read();
     if (personal.enabled) {
       await PersonalMotivationalReminderService.synchronize(personal);
+    } else {
+      await PersonalMotivationalReminderService.cancel();
     }
   } catch (error) {
     debugPrint('Personal reminder restoration failed: $error');

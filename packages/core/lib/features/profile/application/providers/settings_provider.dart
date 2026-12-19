@@ -171,10 +171,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
   Future<void> setDailyVerseNotifications(bool enable) async {
     final epoch = WorkoutOperationGuard.captureStorageEpoch();
-    final effectiveValue = await configureDailyVerseNotifications(enable);
-    WorkoutOperationGuard.requireStorageEpoch(epoch);
-    final newState = state.copyWith(dailyVerseNotifications: effectiveValue);
-    await updateSettings(newState);
+    await configureDailyVerseNotifications(enable, persist: (effectiveValue) async {
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      if (!ref.mounted) throw StateError('La preferencia ya no está activa.');
+      final newState = state.copyWith(dailyVerseNotifications: effectiveValue);
+      await updateSettings(newState);
+    });
   }
 
   void setCloudSyncEnabled(bool enabled) {

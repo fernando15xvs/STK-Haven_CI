@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
@@ -114,11 +115,14 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
     setState(() => _busy = true);
     VerseNotificationSchedule? previous;
     var disabling=false;
+    int? epoch;
     try {
+      epoch = WorkoutOperationGuard.captureStorageEpoch();
       if (!_enabled) {
         // Cancellation must not depend on the validity of a draft schedule.
         await ref.read(settingsProvider.notifier).setDailyVerseNotifications(false);
         disabling=true;
+        WorkoutOperationGuard.requireStorageEpoch(epoch);
         if(!mounted)return;
       }
       _schedule.minutes;
@@ -128,9 +132,12 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
       } catch (_) {
         /* Repair corrupt preferences. */
       }
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       await VerseScheduleRepository.save(_schedule);
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       if (!mounted) return;
       if(!disabling)await ref.read(settingsProvider.notifier).setDailyVerseNotifications(true);
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       if (!mounted) return;
       final effective = ref.read(settingsProvider).dailyVerseNotifications;
       setState((){_enabled=effective;_dirty=false;});
@@ -141,8 +148,9 @@ class _VerseSettingsState extends ConsumerState<VerseNotificationSettingsPage>
       );
       await _diagnose();
     } catch (error) {
-      if (previous != null && !disabling) {
+      if (previous != null && !disabling && epoch != null) {
         try {
+          WorkoutOperationGuard.requireStorageEpoch(epoch);
           await VerseScheduleRepository.save(previous);
         } catch (_) {
           /* Report below. */

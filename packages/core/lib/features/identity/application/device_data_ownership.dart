@@ -126,6 +126,18 @@ abstract final class DeviceDataOwnership {
     }
   }
 
+  /// A replacement or rollback has settled locally and may refresh its
+  /// providers, even if the final account association or UI step failed.
+  /// This is not permission to publish or to mark the restore successful.
+  static bool canRefreshSettledRestore(DeviceDataRestoreLease lease) {
+    try {
+      _requireCompletedRestore(lease);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// After a successful local replacement/import, require explicit review.
   static Future<void> requireReview(DeviceDataRestoreLease lease) =>
       _serialize(() async {

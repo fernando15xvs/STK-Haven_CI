@@ -7,7 +7,7 @@ import 'package:core/domain/models/settings_state.dart';
 import 'package:core/features/faith/application/daily_verse_provider.dart';
 import 'package:core/features/faith/application/bible_init_provider.dart';
 import 'package:core/features/faith/services/verse_widget_sync.dart';
-import 'package:core/features/faith/services/verse_notification_service.dart';
+import 'package:core/core/services/daily_verse_settings_service.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/profile/application/providers/user_experience_profile_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
@@ -52,6 +52,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(workoutTimerProvider);
+      unawaited(_rescheduleVerseReminderBestEffort());
       if (ref.read(faithModuleEnabledProvider)) {
         ref.invalidate(dailyVerseProvider);
       } else {
@@ -76,6 +77,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     });
     ref.listen(faithModuleEnabledProvider, (_, enabled) {
       if (!enabled) unawaited(_clearVerseWidgetBestEffort());
+      unawaited(_rescheduleVerseReminderBestEffort());
     });
     final performanceMode = ref.watch(
       settingsProvider.select((settings) => settings.performanceMode),
@@ -161,7 +163,7 @@ Future<void> _clearVerseWidgetBestEffort() async {
 
 Future<void> _rescheduleVerseReminderBestEffort() async {
   try {
-    await VerseNotificationService.scheduleDailyReminder();
+    await DailyVerseSettingsService.reconcileStored();
   } catch (error) {
     debugPrint('Daily verse notification sync skipped: $error');
   }

@@ -10,6 +10,9 @@ import 'package:supabase/supabase.dart';
 import 'package:core/core/services/backup_activity_service.dart';
 import 'package:core/core/services/backup_service.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
+import 'package:core/features/exercises/application/providers/exercise_favorites_provider.dart';
+import 'package:core/features/exercises/application/providers/exercise_personal_settings_provider.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/features/faith/application/reflection_journal_provider.dart';
 import 'package:core/features/identity/application/app_identity_provider.dart';
 import 'package:core/features/habits/application/habit_study_timer_provider.dart';
@@ -320,6 +323,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       isError: false,
     );
     DeviceDataRestoreLease? ownershipLease;
+    var refreshed = false;
     try {
       final previewEpoch = WorkoutOperationGuard.captureStorageEpoch();
       final row = await _client
@@ -382,6 +386,7 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
       await BackupActivityService.markRestored(source: 'nube');
       _invalidateRestoredState();
+      refreshed = true;
       if(!_sameCloudSession(userId,token))throw StateError('La cuenta cambió.');
       await DeviceDataOwnership.markRestored(userId,
         lease: lease, stillCurrent: () => _sameCloudSession(userId, token),
@@ -404,7 +409,13 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       _fail('No se pudo completar la restauración. Comprueba tus datos locales antes de reintentarlo.');
       return false;
     } finally {
-      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
+      if (ownershipLease != null) {
+        if (!refreshed && ref.mounted &&
+            DeviceDataOwnership.canRefreshSettledRestore(ownershipLease)) {
+          try { _invalidateRestoredState(); } catch (_) {}
+        }
+        DeviceDataOwnership.releaseRestore(ownershipLease);
+      }
     }
   }
 
@@ -430,6 +441,9 @@ final restoredDataInvalidatorProvider = Provider<void Function()>((ref) => () {
   ref.invalidate(studyPlanEnrollmentsProvider);
   ref.invalidate(routineListProvider);
   ref.invalidate(exerciseListProvider);
+  ref.invalidate(exerciseFavoriteIdsProvider);
+  ref.invalidate(exercisePersonalSettingsProvider);
+  ref.invalidate(gymProfilesProvider);
   ref.invalidate(workoutHistoryProvider);
   ref.invalidate(personalRecordRepositoryProvider);
   ref.invalidate(bodyMeasurementProvider);
