@@ -74,7 +74,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: palette.surface,
                 borderRadius: AppRadius.sm_,
-                border: Border.all(color: palette.surfaceBorder),
+                border: Border.all(color: palette.decorativeCardBorder),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

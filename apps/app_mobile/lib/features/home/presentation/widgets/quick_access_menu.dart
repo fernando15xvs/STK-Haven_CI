@@ -83,7 +83,10 @@ class QuickAccessMenu extends StatelessWidget {
               key: const ValueKey('quick_access_scroll'),
               child: SizedBox(
                 width: width,
-                child: Wrap(
+                child: Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  Text('Explorar Haven',style:AppTypography.headlineSmall),
+                  SizedBox(height:ui.itemGap),
+                  Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.start,
                   spacing: gap,
@@ -92,7 +95,8 @@ class QuickAccessMenu extends StatelessWidget {
                     for (final option in children)
                       SizedBox(width: itemWidth, child: option),
                   ],
-                ),
+                  ),
+                ]),
               ),
             );
           }),
@@ -213,7 +217,7 @@ class QuickAccessOption extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: QuickAccessMenu.iconSurface(colors),
                       borderRadius: BorderRadius.circular(ui.buttonRadius),
-                      border: Border.all(color: colors.surfaceBorder, width: ui.borderWidth),
+                      border: Border.all(color: colors.decorativeCardBorder, width: ui.borderWidth),
                     ),
                     child: Icon(icon, color: colors.primary, size: 26),
                   ),

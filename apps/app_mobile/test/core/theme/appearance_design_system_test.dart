@@ -12,6 +12,9 @@ import 'package:gym_tracker/core/theme/appearance_theme.dart';
 import 'package:gym_tracker/core/theme/app_font_family.dart';
 import 'package:gym_tracker/core/theme/app_ui_styles.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/features/progress/presentation/widgets/exercise_record_summary.dart';
+import 'package:core/features/progress/application/exercise_progress_calculator.dart';
+import 'package:core/domain/models/settings_state.dart' show WeightUnit;
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 import 'package:gym_tracker/core/theme/app_text_scaler.dart';
 import 'package:gym_tracker/features/profile/presentation/widgets/profile_section_card.dart';
@@ -59,6 +62,88 @@ void main() {
       });
     }
   }
+
+  test('288 appearance combinations preserve contrast and separate card paint',(){
+    var count=0;
+    for(final brightness in Brightness.values){
+      for(final oled in brightness==Brightness.dark?[false,true]:[false]){
+        for(final style in AppUiStyle.values){
+          for(final accent in AppAccent.values){
+            for(final borders in [false,true]){
+              for(final relief in AppCardStyle.values){
+                final settings=AppearanceSettings(uiStyle:style,accent:accent,oledBlack:oled,
+                  cardStyle:relief,showCardBorders:borders);
+                final colors=AppColors.from(settings,brightness);
+                final theme=AppearanceTheme.build(settings,brightness);
+                for(final surface in [colors.background,colors.surface,colors.surfaceHigh]){
+                  expect(AppColors.contrast(colors.textPrimary,surface),greaterThanOrEqualTo(4.49));
+                  expect(AppColors.contrast(colors.textSecondary,surface),greaterThanOrEqualTo(4.49));
+                  expect(AppColors.contrast(colors.primary,surface),greaterThanOrEqualTo(4.49));
+                  expect(AppColors.contrast(colors.controlBorder,surface),greaterThanOrEqualTo(3));
+                }
+                expect(colors.cardBorder(null),borders?colors.surfaceBorder:Colors.transparent);
+                expect(colors.cardBorder(colors.primary),colors.primary);
+                expect((theme.cardTheme.shape as RoundedRectangleBorder).side.color,colors.decorativeCardBorder);
+                expect((theme.inputDecorationTheme.focusedBorder as OutlineInputBorder).borderSide.color,colors.primary);
+                expect((theme.inputDecorationTheme.enabledBorder as OutlineInputBorder).borderSide.color,colors.controlBorder);
+                expect(colors.shadows.isNotEmpty,relief==AppCardStyle.elevated);
+                count++;
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(count,288);
+    final graphite=AppColors.from(const AppearanceSettings(),Brightness.dark);
+    final oled=AppColors.from(const AppearanceSettings(oledBlack:true),Brightness.dark);
+    expect(graphite.background,const Color(0xFF101010));
+    expect(graphite.surface,const Color(0xFF1B1B1B));
+    expect(graphite.surfaceHigh,const Color(0xFF252525));
+    expect(graphite.surfaceBorder,const Color(0xFF303030));
+    expect(oled.background,Colors.black);
+    expect(oled.surface,const Color(0xFF141414));
+    expect(oled.surfaceHigh,const Color(0xFF202020));
+    expect(oled.surfaceBorder,const Color(0xFF282828));
+  });
+
+  testWidgets('shared cards hide decorative outlines but preserve accent indicators',(tester)async{
+    final settings=const AppearanceSettings(showCardBorders:false,cardStyle:AppCardStyle.elevated);
+    final palette=AppColors.from(settings,Brightness.dark);
+    await tester.pumpWidget(MaterialApp(theme:AppearanceTheme.build(settings,Brightness.dark),
+      home:Scaffold(body:Column(children:[
+        const PremiumCard(key:ValueKey('plain-card'),child:Text('Datos')),
+        PremiumCard(key:const ValueKey('selected-card'),borderColor:palette.primary,child:const Text('Seleccionado')),
+      ]))));
+    BoxDecoration decoration(String key)=>tester.widget<AnimatedContainer>(
+      find.descendant(of:find.byKey(ValueKey(key)),matching:find.byType(AnimatedContainer))).decoration! as BoxDecoration;
+    expect((decoration('plain-card').border! as Border).top.color,Colors.transparent);
+    expect((decoration('selected-card').border! as Border).top.color,palette.primary);
+    expect(decoration('plain-card').boxShadow,isNotEmpty);
+  });
+
+  testWidgets('recorded sides share the accent and absent values remain neutral',(tester)async{
+    const left=RecordedSidePerformance(weight:10,reps:2,maxReps:2,volume:20,
+      bestSetVolume:20,series:1,averageRir:null,estimated1RM:null);
+    const right=RecordedSidePerformance(weight:11,reps:2,maxReps:2,volume:22,
+      bestSetVolume:22,series:1,averageRir:null,estimated1RM:null);
+    ExerciseSessionPerformance fixture(RecordedSidePerformance? other)=>ExerciseSessionPerformance(
+      sessionId:'sample',date:DateTime(2026,12,1),routineId:null,routineName:'',
+      bestWeight:10,bestReps:2,averageRir:null,estimated1RM:0,volume:0,
+      completedWorkingSets:1,usesLimitingSide:true,leftRecorded:left,rightRecorded:other,wasUnilateral:true);
+    const settings=AppearanceSettings(accent:AppAccent.violet);
+    final colors=AppColors.from(settings,Brightness.dark);
+    Future<void> pump(RecordedSidePerformance? other)=>tester.pumpWidget(MaterialApp(
+      theme:AppearanceTheme.build(settings,Brightness.dark),home:Scaffold(
+        body:ExerciseSidePairs(session:fixture(other),unit:WeightUnit.kg))));
+    await pump(right);
+    for(final side in [left,right]){
+      expect(tester.widget<Text>(find.text(recordedSidePair(side,WeightUnit.kg))).style!.color,colors.primary);
+    }
+    await pump(null);
+    expect(tester.widget<Text>(find.text('Sin datos')).style!.color,colors.textSecondary);
+    expect(tester.widget<Text>(find.text(recordedSidePair(left,WeightUnit.kg))).style!.color,colors.primary);
+  });
 
   test('classic default keeps Outfit and OLED contrast', () {
     const settings = AppearanceSettings();

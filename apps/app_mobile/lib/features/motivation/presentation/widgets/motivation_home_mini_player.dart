@@ -31,7 +31,7 @@ class MotivationHomeMiniPlayer extends StatelessWidget {
             child:Container(
               constraints:const BoxConstraints(minHeight:56),
               decoration:BoxDecoration(
-                border:Border.all(color:colors.surfaceBorder),
+                border:Border.all(color:colors.decorativeCardBorder),
                 borderRadius:AppRadius.md_,
               ),
               child:Row(children:[

@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/features/exercises/application/exercise_library_filter.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/exercises/application/providers/exercise_favorites_provider.dart';
@@ -27,9 +28,11 @@ import 'package:gym_tracker/features/exercises/presentation/widgets/advanced_exe
 class ExerciseLibraryPage extends ConsumerStatefulWidget {
   final bool isSelectionMode;
   final bool allowMultiple;
+  final bool baseMovementOnly;
 
   const ExerciseLibraryPage({
     super.key, this.isSelectionMode = false, this.allowMultiple = false,
+    this.baseMovementOnly = false,
   }) : assert(!allowMultiple || isSelectionMode);
 
   @override
@@ -66,6 +69,8 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   }
 
   void _select(Exercise exercise) {
+    if(widget.baseMovementOnly&&EquipmentIdentity.isVariant(exercise.id))return;
+    if(widget.isSelectionMode&&ref.read(gymProfilesProvider).isArchived(exercise.id))return;
     if (widget.allowMultiple) {
       setState(() => _selected[exercise.id] = exercise);
     } else {
@@ -213,7 +218,10 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final ui = AppUiTokens.of(context);
-    final allExercises = ref.watch(exerciseListProvider);
+    final profiles=ref.watch(gymProfilesProvider);
+    final allExercises = ref.watch(exerciseListProvider).where((e)=>
+      (!widget.baseMovementOnly||!EquipmentIdentity.isVariant(e.id))&&
+      (!widget.isSelectionMode||!profiles.isArchived(e.id))).toList(growable:false);
     final favoriteIds = ref.watch(exerciseFavoriteIdsProvider);
     final historyIndex = ref.watch(workoutHistoryIndexProvider);
     final equipmentOptions = ExerciseLibraryFilter.equipmentOptions(allExercises);
@@ -362,7 +370,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                                 if (chosen) {
                                   setState(() => _selected.remove(exercise.id));
                                 } else {
-                                  _previewAndSelect(exercise);
+                                  if(widget.baseMovementOnly){_select(exercise);}else{_previewAndSelect(exercise);}
                                 }
                               } else {
                                 Navigator.push(context, MaterialPageRoute<void>(

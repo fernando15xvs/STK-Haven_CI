@@ -201,7 +201,7 @@ class _SummaryTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.surfaceHigh,
             borderRadius: BorderRadius.circular(AppUiTokens.of(context).buttonRadius),
-            border: Border.all(color: colors.surfaceBorder),
+            border: Border.all(color: colors.decorativeCardBorder),
           ),
           child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

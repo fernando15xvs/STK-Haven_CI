@@ -49,6 +49,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('quick_access_dock')), findsOneWidget);
         expect(find.text('Accesos rápidos'), findsNothing);
+        expect(find.text('Explorar Haven'),findsOneWidget);
         for (final label in labels) {
           final finder = find.byKey(ValueKey('quick_access_label_$label'));
           expect(finder, findsOneWidget);

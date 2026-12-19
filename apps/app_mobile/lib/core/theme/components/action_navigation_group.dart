@@ -15,7 +15,7 @@ class ActionNavigationGroup extends StatelessWidget {
       color: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tokens.cardRadius),
-        side: BorderSide(color: colors.surfaceBorder, width: tokens.borderWidth),
+        side: BorderSide(color: colors.decorativeCardBorder, width: tokens.borderWidth),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(

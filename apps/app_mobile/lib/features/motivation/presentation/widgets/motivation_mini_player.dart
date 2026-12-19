@@ -63,7 +63,7 @@ class MotivationMiniPlayer extends StatelessWidget {
           child: Material(
             color: colors.surfaceHigh,
             shape: RoundedRectangleBorder(
-              side: BorderSide(color: colors.surfaceBorder),
+              side: BorderSide(color: colors.decorativeCardBorder),
               borderRadius: BorderRadius.circular(16),
             ),
             clipBehavior: Clip.antiAlias,

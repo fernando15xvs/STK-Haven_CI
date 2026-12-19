@@ -1,4 +1,5 @@
 import 'package:core/domain/models/exercise.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/focused_exercise_progress_page.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
@@ -18,6 +19,28 @@ class _Exercises extends ExerciseListNotifier {
     Exercise(id: 'curl', name: 'Curl de bíceps', muscleGroup: 'Bíceps'),
     Exercise(id: 'extensions', name: 'Extensiones', muscleGroup: 'Tríceps'),
   ];
+}
+
+final _baseMovement=Exercise(id:'movement',name:'Movimiento',muscleGroup:'Espalda');
+final _machineA=EquipmentIdentity.create(_baseMovement,'Local A','A');
+final _machineB=EquipmentIdentity.create(_baseMovement,'Local B','B');
+class _EquipmentDirectory extends ExerciseListNotifier {
+  @override List<Exercise> build()=>[_baseMovement,_machineA,_machineB];
+}
+class _EquipmentHistory extends WorkoutHistoryNotifier {
+  @override List<WorkoutSession> build(){
+    final date=DateTime.now().subtract(const Duration(days:4));
+    return [
+      for(final (i,machine) in [_machineA,_machineB].indexed)
+        WorkoutSession(id:'equipment-$i',routineNameSnapshot:'Registro',
+          gymNameSnapshot:i==0?'Local A':'Local B',startedAt:date.add(Duration(days:i)),
+          finishedAt:date.add(Duration(days:i,minutes:30)),durationSeconds:1800,
+          exercises:[WorkoutExercise(exerciseId:machine.id,exerciseNameSnapshot:machine.name,
+            muscleGroupSnapshot:'Espalda',sets:[
+              WorkoutSet(weight:(i+1).toDouble(),reps:2,completed:true),
+            ])]),
+    ];
+  }
 }
 
 class _Aliases extends ExerciseListNotifier {
@@ -783,6 +806,37 @@ void main() {
     }
   }
 
+
+  testWidgets('directory counts base movements and filters actual gym and machine records',(tester)async{
+    tester.view.physicalSize=const Size(390,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_EquipmentDirectory.new),
+      workoutHistoryProvider.overrideWith(_EquipmentHistory.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:MaterialApp(home:Scaffold(body:ProgressExercisesPanel(useSharedPeriod:true,onOpenPerformance:(_){ })))));
+    await tester.pumpAndSettle();
+    expect(find.text('1 ejercicio con historial'),findsOneWidget);
+    expect(find.text('2 registros de equipamiento independientes'),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('progress_exercises_toggle_filters')));
+    await tester.pumpAndSettle();
+    final gym=find.byKey(const ValueKey('progress_exercises_gym'));
+    final machine=find.byKey(const ValueKey('progress_exercises_equipment'));
+    expect(gym,findsOneWidget);
+    expect(machine,findsOneWidget);
+    tester.widget<DropdownButton<String?>>(gym).onChanged!('local a');
+    await tester.pumpAndSettle();
+    final apply=find.text('Aplicar filtros');
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('1 ejercicio con historial'),findsOneWidget);
+    expect(find.byKey(ValueKey('progress_exercise_${_machineA.id}')),findsOneWidget);
+    expect(find.byKey(ValueKey('progress_exercise_${_machineB.id}')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 
   testWidgets('deleted catalog exercise remains accessible from recorded identity',(tester)async{
     Exercise? opened;

@@ -7,6 +7,12 @@ import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/metric_tile.dart';
 
+/// Recorded evidence has an accent, missing evidence is neutral. This is not
+/// a positive/negative assessment of the recorded result.
+Color recordedValueColor(BuildContext context,bool available){
+  final colors=AppColors.of(context);
+  return available?colors.primary:colors.textSecondary;
+}
 String recordedExercisePair(ExerciseSessionPerformance session,WeightUnit unit){
   final weight=session.recordedWeight,reps=session.recordedReps;
   if(weight==null||reps==null)return 'Sin datos de carga y reps';
@@ -26,7 +32,8 @@ class ExerciseSidePairs extends StatelessWidget {
   @override
   Widget build(BuildContext context)=>AppMetricGroup(minTileWidth:116,children:[
     for(final (label,data) in [('Izquierda',session.leftRecorded),('Derecha',session.rightRecorded)])
-      CompactMetricValue(label:label,spokenLabel:label,value:recordedSidePair(data,unit)),
+      CompactMetricValue(label:label,spokenLabel:label,value:recordedSidePair(data,unit),
+        valueColor:recordedValueColor(context,data!=null)),
   ]);
 }
 class ExerciseRecordSummary extends StatelessWidget {
@@ -54,7 +61,7 @@ class ExerciseRecordSummary extends StatelessWidget {
           style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
         SizedBox(height:ui.itemGap/2),
         if(session.usesLimitingSide)ExerciseSidePairs(session:session,unit:unit)
-        else Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:colors.primary)),
+        else Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:recordedValueColor(context,session.hasRecordedPair))),
       ]));
   }
 }

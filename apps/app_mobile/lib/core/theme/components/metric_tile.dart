@@ -52,12 +52,14 @@ class CompactMetricValue extends StatelessWidget {
     required this.value,
     required this.spokenLabel,
     this.spokenValue,
+    this.valueColor,
   });
 
   final String label;
   final String value;
   final String spokenLabel;
   final String? spokenValue;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +81,7 @@ class CompactMetricValue extends StatelessWidget {
                 value,
                 softWrap: true,
                 style: AppTypography.headlineMedium.copyWith(
-                  color: colors.textPrimary,
+                  color: valueColor ?? colors.textPrimary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),

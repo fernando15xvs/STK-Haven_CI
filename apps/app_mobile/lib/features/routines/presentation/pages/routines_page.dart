@@ -177,12 +177,18 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         onPressed:(){if(hasOthers){Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));}else{QuickTrainingPlanSheet.show(context,ref);}},
                         icon:const Icon(Icons.layers_outlined),label:Text(hasOthers?'Elegir programa':'Crear programa'))),
                       SizedBox(height: ui.itemGap),
-                      LayoutBuilder(builder: (context, constraints) {
+                      Builder(builder: (context) {
                         final links = [
                           _TrainingQuickLink(
                             key: const ValueKey('train_open_manage'),
                             label: 'Programas', icon: Icons.layers_outlined,
                             onTap: () => _showTrainingManagement(context),
+                          ),
+                          _TrainingQuickLink(
+                            key: const ValueKey('train_open_gyms'),
+                            label: 'Gimnasios', icon: Icons.location_on_outlined,
+                            onTap: () => Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => const GymProfilesPage())),
                           ),
                           _TrainingQuickLink(
                             key: const ValueKey('train_open_library'),
@@ -198,12 +204,16 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         ];
                         return PremiumCard(
                           padding: const EdgeInsets.all(AppSpacing.xs),
-                          child: constraints.maxWidth < 270 ||
-                              MediaQuery.textScalerOf(context).scale(14) > 21
-                            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: links)
-                            : Row(crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [for(final link in links) Expanded(child:link)]),
+                          child:LayoutBuilder(builder:(context,constraints){
+                            final scale=MediaQuery.textScalerOf(context).scale(14)/14;
+                            final columns=scale>1.5||constraints.maxWidth<220?1:
+                                constraints.maxWidth<344?2:4;
+                            final gap=ui.itemGap/2;
+                            final width=(constraints.maxWidth-(columns-1)*gap)/columns;
+                            return Wrap(spacing:gap,runSpacing:gap,children:[
+                              for(final link in links) SizedBox(width:width,child:link),
+                            ]);
+                          }),
                         );
                       }),
                       SizedBox(height: ui.sectionGap),
@@ -344,8 +354,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
           subtitle: 'Editar, activar y organizar programas',
           onTap: () => Navigator.pop(ctx, 'programs'),
         ),
-        ActionNavigationTile(icon:Icons.location_on_outlined,title:'Gimnasios',
-          subtitle:'Gestionar lugares de entrenamiento',onTap:()=>Navigator.pop(ctx,'gyms')),
         ActionNavigationTile(
           key: const ValueKey('train_manage_templates'),
           icon: Icons.layers_outlined,
@@ -360,9 +368,6 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       case 'programs':
         Navigator.push(context, MaterialPageRoute(
           builder: (_) => const TrainingProgramsPage()));
-        break;
-      case 'gyms':
-        Navigator.push(context,MaterialPageRoute(builder:(_)=>const GymProfilesPage()));
         break;
       case 'templates':
         Navigator.push(context, MaterialPageRoute(
@@ -833,8 +838,6 @@ class _ProgramOrganizerCard extends ConsumerWidget {
                 : '${plan.scheduleMode == ProgramScheduleMode.fixed ? 'Horario fijo' : plan.repeatsWeekly ? '$mode semanal' : plan.scheduleMode == ProgramScheduleMode.continuous ? 'Rotación continua' : 'Rotación flexible'} · ${insights!.targetSessionsPerWeek} sesiones/semana',
                 style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
           ])),
-          IconButton(key: const ValueKey('train_open_planning'), tooltip: 'Planificación',
-              onPressed: onPlanning, icon: Icon(Icons.calendar_month_outlined, color: colors.primary)),
         ]),
         if (plan != null && insights != null) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -846,6 +849,10 @@ class _ProgramOrganizerCard extends ConsumerWidget {
           LinearProgressIndicator(value: insights.weeklyCompletionRatio ?? 0,
               minHeight: 5, borderRadius: BorderRadius.circular(AppRadius.full)),
         ],
+        const SizedBox(height:AppSpacing.xs),
+        Tooltip(message:'Planificación',child:TextButton.icon(
+          key:const ValueKey('train_open_planning'),onPressed:onPlanning,
+          icon:const Icon(Icons.calendar_month_outlined),label:const Text('Ver planificación'))),
       ]),
     );
   }

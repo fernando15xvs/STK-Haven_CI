@@ -28,6 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routines_page.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/next_training_session_hero.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 final _routines = List<Routine>.generate(
@@ -580,6 +581,7 @@ void main() {
           expect(find.byKey(const ValueKey('train_open_planning')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_manage')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_library')), findsOneWidget);
+          expect(find.byKey(const ValueKey('train_open_gyms')), findsOneWidget);
           expect(find.byKey(const ValueKey('train_open_tools')), findsOneWidget);
           await tester.scrollUntilVisible(find.byKey(const ValueKey('train_routine_r0')), 160);
           expect(find.byKey(const ValueKey('train_routine_r0')), findsOneWidget);
@@ -828,6 +830,18 @@ void main() {
     expect(find.byType(RoutinesPage), findsOneWidget);
     expect(find.byType(AdaptivePlanningSheet), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Entrenar opens the gym registry directly without a session',(tester)async{
+    await _pumpTrain(tester);
+    final gym=find.byKey(const ValueKey('train_open_gyms'));
+    await tester.ensureVisible(gym);
+    await tester.tap(gym);
+    await tester.pumpAndSettle();
+    expect(find.byType(GymProfilesPage),findsOneWidget);
+    expect(find.text('Añadir gimnasio'),findsOneWidget);
+    expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

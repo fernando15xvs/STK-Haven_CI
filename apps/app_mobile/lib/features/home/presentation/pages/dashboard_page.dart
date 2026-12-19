@@ -178,10 +178,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
           ),
           children: [
             _GreetingHeader(now: _observedAt),
-            if (faithEnabled && settings.showDailyVerse) ...[
-              SizedBox(height: AppUiTokens.of(context).itemGap),
-              const _DailyMessageCard(),
-            ],
             // The dock owns Entrenar navigation; resume only active drafts.
             if (activeWorkout.isActive) ...[
               SizedBox(height: AppUiTokens.of(context).itemGap),
@@ -192,6 +188,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                     .read(activeWorkoutRepositoryProvider)
                     .lastActivityAt,
               ),
+            ],
+            if (faithEnabled && settings.showDailyVerse) ...[
+              SizedBox(height: AppUiTokens.of(context).itemGap),
+              const _DailyMessageCard(),
             ],
             SizedBox(height: AppUiTokens.of(context).sectionGap),
             Row(

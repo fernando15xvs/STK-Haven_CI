@@ -1140,7 +1140,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     final base=catalog.where((e)=>e.id==EquipmentIdentity.baseId(occurrence.exerciseId)).firstOrNull;
     if(base==null)return;
     final gym=original.gymNameSnapshot;
-    final saved=EquipmentIdentity.variantsFor(base.id,catalog).where((e)=>gym==null||EquipmentIdentity.belongsToGym(e,gym)).toList();
+    final profiles=ref.read(gymProfilesProvider);
+    final saved=EquipmentIdentity.variantsFor(base.id,catalog).where((e)=>!profiles.isArchived(e.id)&&(gym==null||EquipmentIdentity.belongsToGym(e,gym))).toList();
     final choice=await BottomActionSheet.show<String>(context:context,title:'Equipamiento de esta sesión',
       contentBuilder:(sheetContext)=>Column(mainAxisSize:MainAxisSize.min,children:[
         const Text('Cada máquina conserva su propio historial. No se transfieren cargas entre equipos. Comprueba la unidad indicada por la máquina antes de registrar un peso.'),
@@ -1178,6 +1179,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
               child:const Text('Registrar'))])));
       if(names==null||!mounted)return;
       try{
+        if(ref.read(gymProfilesProvider).isArchived(EquipmentIdentity.idFor(base.id,names.$1,names.$2)))throw StateError('La máquina está archivada.');
         target=await ref.read(exerciseListProvider.notifier).registerEquipment(base.id,names.$1,names.$2);
       }catch(_){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo registrar el equipamiento.')));

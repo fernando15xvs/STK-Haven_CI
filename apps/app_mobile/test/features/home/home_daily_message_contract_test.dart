@@ -19,7 +19,7 @@ void main() {
     expect(layout,contains('crossAxisAlignment: CrossAxisAlignment.stretch'));
   });
 
-  test('Inicio places an opt-in compact reflection before training and recovery',
+  test('Inicio prioritizes an existing draft and keeps optional reflection before recovery',
       () {
     final source = File(
       'lib/features/home/presentation/pages/dashboard_page.dart',
@@ -34,9 +34,9 @@ void main() {
     final habits = source.indexOf('HomeHabitsCard(now: _observedAt)');
     final sleep = source.indexOf('HomeSleepCard(now: _observedAt)');
     expect(greeting, greaterThanOrEqualTo(0));
-    expect(message, greaterThan(greeting));
-    expect(activeAccess, greaterThan(message));
-    expect(recoveryHeading, greaterThan(activeAccess));
+    expect(activeAccess, greaterThan(greeting));
+    expect(message, greaterThan(activeAccess));
+    expect(recoveryHeading, greaterThan(message));
     expect(recovery, greaterThan(recoveryHeading));
     expect(activityHeading, greaterThan(recovery));
     expect(activityCards, greaterThan(activityHeading));

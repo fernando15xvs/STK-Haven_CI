@@ -73,10 +73,10 @@ class _AppearanceSettingsPageState
             SizedBox(height:ui.itemGap/2),Text(labels[accent]!,style:AppTypography.bodySmall,textAlign:TextAlign.center),
           ]))],count:4),
         heading('Estilo de interfaz'),
-        options([for(final entry in [(AppUiStyle.classic,'Clásico'),(AppUiStyle.minimalist,'Minimalista'),(AppUiStyle.compact,'Compacto')])
+        options([for(final entry in [(AppUiStyle.classic,'STK Haven'),(AppUiStyle.minimalist,'Minimalista'),(AppUiStyle.compact,'Compacto')])
           choice(key:ValueKey('appearance_ui_style_${entry.$1.name}'),label:entry.$2,selected:appearance.uiStyle==entry.$1,
             action:()=>_save(appearance.copyWith(uiStyle:entry.$1)),child:Column(children:[
-              for(var i=0;i<3;i++)Container(height:entry.$1==AppUiStyle.compact?10:14,margin:const EdgeInsets.only(bottom:4),decoration:BoxDecoration(color:colors.surfaceHigh,borderRadius:BorderRadius.circular(AppUiTokens.from(entry.$1).cardRadius/3),border:entry.$1==AppUiStyle.minimalist?null:Border.all(color:colors.surfaceBorder)),alignment:Alignment.centerLeft,child:Container(width:22,height:3,margin:const EdgeInsets.only(left:4),color:colors.primary)),
+              for(var i=0;i<3;i++)Container(height:entry.$1==AppUiStyle.compact?10:14,margin:const EdgeInsets.only(bottom:4),decoration:BoxDecoration(color:colors.surfaceHigh,borderRadius:BorderRadius.circular(AppUiTokens.from(entry.$1).cardRadius/3),border:Border.all(color:colors.decorativeCardBorder,width:AppUiTokens.from(entry.$1).borderWidth)),alignment:Alignment.centerLeft,child:Container(width:22,height:3,margin:const EdgeInsets.only(left:4),color:colors.primary)),
               SizedBox(height:ui.itemGap/2),Text(entry.$2,textAlign:TextAlign.center,style:AppTypography.bodySmall),
             ]))]),
         heading('Tipo de letra'),
@@ -101,6 +101,8 @@ class _AppearanceSettingsPageState
         ],
         heading('Acabado'),
         PremiumCard(padding:EdgeInsets.zero,child:Column(children:[
+          SwitchListTile(key:const ValueKey('appearance_card_borders'),title:const Text('Mostrar bordes en tarjetas'),value:appearance.showCardBorders,onChanged:_saving?null:(v)=>_save(appearance.copyWith(showCardBorders:v))),
+          const Divider(height:1),
           SwitchListTile(title:const Text('Relieve sutil en tarjetas'),value:appearance.cardStyle==AppCardStyle.elevated,onChanged:_saving?null:(v)=>_save(appearance.copyWith(cardStyle:v?AppCardStyle.elevated:AppCardStyle.flat))),
           if(dark)...[const Divider(height:1),SwitchListTile(title:const Text('Negro puro OLED'),value:appearance.oledBlack,onChanged:_saving?null:(v)=>_save(appearance.copyWith(oledBlack:v)))],
         ])),

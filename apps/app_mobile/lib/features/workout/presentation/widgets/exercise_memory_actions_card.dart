@@ -40,7 +40,7 @@ class ExerciseMemoryActionsCard extends ConsumerWidget {
       decoration: BoxDecoration(
         color: AppColors.of(context).surfaceHigh,
         borderRadius: AppRadius.sm_,
-        border: Border.all(color: AppColors.of(context).surfaceBorder),
+        border: Border.all(color: AppColors.of(context).decorativeCardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

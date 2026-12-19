@@ -49,12 +49,22 @@ class GymProfiles {
   final Map<String,Map<String,String>> preferredEquipment;
   final Map<String,WeightUnit> machineUnits;
   final Map<String,MachineSpec> machineSpecs;
+  final Set<String> archivedMachineIds;
   const GymProfiles({this.names=const [],this.habitual,
-    this.preferredEquipment=const {},this.machineUnits=const {},this.machineSpecs=const {}});
+    this.preferredEquipment=const {},this.machineUnits=const {},this.machineSpecs=const {},this.archivedMachineIds=const {}});
   static String gymKey(String name)=>normalize(name).toLowerCase();
   static bool namedMachine(String id){
     if(!EquipmentIdentity.isVariant(id)||EquipmentIdentity.isUnidentified(id))return false;
     try{return EquipmentIdentity.baseId(id).isNotEmpty;}catch(_){return false;}
+  }
+  bool isArchived(String id)=>archivedMachineIds.contains(EquipmentIdentity.machineId(id));
+  GymProfiles withMachineArchived(String id,bool archived){
+    final key=EquipmentIdentity.machineId(id);
+    if(!namedMachine(key))throw ArgumentError('Identifica la máquina primero.');
+    final next={...archivedMachineIds};
+    if(archived){next.add(key);}else{next.remove(key);}
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,
+      machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:Set.unmodifiable(next));
   }
   WeightUnit unitFor(String id,WeightUnit fallback)=>machineUnits[EquipmentIdentity.machineId(id)]??fallback;
   MachineSpec specFor(String id)=>machineSpecs[EquipmentIdentity.machineId(id)]??const MachineSpec();
@@ -67,7 +77,7 @@ class GymProfiles {
     final key=EquipmentIdentity.machineId(id);
     if(!namedMachine(key))throw ArgumentError('Identifica la máquina primero.');
     return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,
-      machineSpecs:Map.unmodifiable({...machineSpecs,key:MachineSpec.fromJson(spec.toJson())}));
+      machineSpecs:Map.unmodifiable({...machineSpecs,key:MachineSpec.fromJson(spec.toJson())}),archivedMachineIds:archivedMachineIds);
   }
   SettingsState settingsFor(String id,SettingsState settings){
     final unit=unitFor(id,settings.weightUnit);
@@ -76,14 +86,14 @@ class GymProfiles {
   Map<String,String> confirmedPreferences(String gym,Iterable<Exercise> catalog){
     final saved=preferredEquipment[gymKey(gym)]??const <String,String>{};
     return {for(final e in catalog)
-      if(namedMachine(e.id)&&saved[EquipmentIdentity.baseId(e.id)]==e.id&&EquipmentIdentity.belongsToGym(e,gym))
+      if(namedMachine(e.id)&&!isArchived(e.id)&&saved[EquipmentIdentity.baseId(e.id)]==e.id&&EquipmentIdentity.belongsToGym(e,gym))
         EquipmentIdentity.baseId(e.id):e.id};
   }
   GymProfiles remember(String gym,Map<String,String> choices,Iterable<Exercise> catalog){
     final valid=validate(gym);
     final filtered=<String,String>{};
     for(final e in catalog){
-      if(namedMachine(e.id)&&EquipmentIdentity.belongsToGym(e,valid)){
+      if(namedMachine(e.id)&&!isArchived(e.id)&&EquipmentIdentity.belongsToGym(e,valid)){
         final base=EquipmentIdentity.baseId(e.id);
         if(choices[base]==e.id)filtered[base]=e.id;
       }
@@ -94,14 +104,14 @@ class GymProfiles {
     for(final base in choices.keys){existing.remove(base);}
     existing.addAll(filtered);
     next[gymKey(valid)]=Map.unmodifiable(existing);
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits,machineSpecs:machineSpecs);
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds);
   }
   GymProfiles withMachineUnit(String id,WeightUnit? unit){
     if(!namedMachine(id))throw ArgumentError('Identifica la máquina primero.');
     final next=Map<String,WeightUnit>.from(machineUnits);
     final key=EquipmentIdentity.machineId(id);
     if(unit==null){next.remove(key);}else{next[key]=unit;}
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next),machineSpecs:machineSpecs);
+    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next),machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds);
   }
   static String normalize(String value)=>value.trim().replaceAll(RegExp(r'\s+'),' ');
   static String validate(String value){
@@ -115,17 +125,18 @@ class GymProfiles {
     final known=match(name);
     final chosen=known??name;
     return GymProfiles(names:List.unmodifiable([...names,if(known==null)chosen]),
-      habitual:habitual?chosen:this.habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
+      habitual:habitual?chosen:this.habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds);
   }
   GymProfiles remove(String name)=>GymProfiles(names:List.unmodifiable(names.where((n)=>n!=name)),
-    habitual:habitual==name?null:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
+    habitual:habitual==name?null:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds);
   GymProfiles prefer(String? name){
     if(name!=null&&!names.contains(name))throw ArgumentError('Gimnasio no disponible.');
-    return GymProfiles(names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs);
+    return GymProfiles(names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds);
   }
   Map<String,dynamic> toJson()=>{'names':names,'habitual':habitual,'preferredEquipment':preferredEquipment,
     'machineUnits':{for(final e in machineUnits.entries)e.key:e.value.name},
-    'machineSpecs':{for(final e in machineSpecs.entries)e.key:e.value.toJson()}};
+    'machineSpecs':{for(final e in machineSpecs.entries)e.key:e.value.toJson()},
+    'archivedMachineIds':archivedMachineIds.toList(growable:false)};
   factory GymProfiles.fromJson(Object? raw){
     if(raw is! Map)return const GymProfiles();
     var profiles=const GymProfiles();
@@ -162,8 +173,15 @@ class GymProfiles {
     if(raw['machineSpecs'] case final Map entries){
       for(final e in entries.entries){if(e.key is String&&namedMachine(e.key as String))specs[EquipmentIdentity.machineId(e.key as String)]=MachineSpec.fromJson(e.value);}
     }
+    final archived=<String>{};
+    if(raw['archivedMachineIds'] case final List values){
+      for(final value in values){
+        if(value is String&&namedMachine(value))archived.add(EquipmentIdentity.machineId(value));
+      }
+    }
     return GymProfiles(names:profiles.names,habitual:profiles.habitual,
-      preferredEquipment:Map.unmodifiable(equipment),machineUnits:Map.unmodifiable(units),machineSpecs:Map.unmodifiable(specs));
+      preferredEquipment:Map.unmodifiable(equipment),machineUnits:Map.unmodifiable(units),machineSpecs:Map.unmodifiable(specs),
+      archivedMachineIds:Set.unmodifiable(archived));
   }
 }
 
@@ -202,6 +220,7 @@ class GymProfilesNotifier extends Notifier<GymProfiles>{
   Future<void> remember(String gym,Map<String,String> choices,Iterable<Exercise> catalog)=>_save((p)=>p.remember(gym,choices,catalog));
   Future<void> setMachineUnit(String id,WeightUnit? unit)=>_save((p)=>p.withMachineUnit(id,unit));
   Future<void> setMachineSpec(String id,MachineSpec spec)=>_save((p)=>p.withMachineSpec(id,spec));
+  Future<void> setMachineArchived(String id,bool archived)=>_save((p)=>p.withMachineArchived(id,archived));
 }
 
 /// Session-only selection. Missing/ambiguous choices are isolated; the

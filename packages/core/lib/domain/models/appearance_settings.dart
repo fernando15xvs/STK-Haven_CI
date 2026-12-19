@@ -14,6 +14,7 @@ class AppearanceSettings {
   final AppAccent accent;
   final bool oledBlack;
   final AppCardStyle cardStyle;
+  final bool showCardBorders;
   final AppUiStyle uiStyle;
   final AppFontFamily fontFamily;
   final AppTextSize textSize;
@@ -23,6 +24,7 @@ class AppearanceSettings {
     this.accent = AppAccent.blue,
     this.oledBlack = false,
     this.cardStyle = AppCardStyle.elevated,
+    this.showCardBorders = true,
     this.uiStyle = AppUiStyle.classic,
     this.fontFamily = AppFontFamily.outfit,
     this.textSize = AppTextSize.medium,
@@ -33,6 +35,7 @@ class AppearanceSettings {
     AppAccent? accent,
     bool? oledBlack,
     AppCardStyle? cardStyle,
+    bool? showCardBorders,
     AppUiStyle? uiStyle,
     AppFontFamily? fontFamily,
     AppTextSize? textSize,
@@ -42,6 +45,7 @@ class AppearanceSettings {
     accent: accent ?? this.accent,
     oledBlack: oledBlack ?? this.oledBlack,
     cardStyle: cardStyle ?? this.cardStyle,
+    showCardBorders: showCardBorders ?? this.showCardBorders,
     uiStyle: uiStyle ?? this.uiStyle,
     fontFamily: fontFamily ?? this.fontFamily,
     textSize: textSize ?? this.textSize,
@@ -62,6 +66,7 @@ class AppearanceSettings {
     'accent': accent.name,
     'oledBlack': oledBlack,
     'cardStyle': cardStyle.name,
+    'showCardBorders': showCardBorders,
     'uiStyle': uiStyle.name,
     'fontFamily': fontFamily.name,
     'textSize': textSize.name,
@@ -83,6 +88,7 @@ class AppearanceSettings {
         (v) => v.name == raw['cardStyle'],
         orElse: () => AppCardStyle.elevated,
       ),
+      showCardBorders: raw['showCardBorders'] != false,
       uiStyle: AppUiStyle.values.firstWhere(
         (v) => v.name == raw['uiStyle'],
         orElse: () => AppUiStyle.classic,

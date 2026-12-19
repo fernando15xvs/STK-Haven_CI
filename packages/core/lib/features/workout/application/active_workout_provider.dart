@@ -384,7 +384,11 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           final movement=gymContext?.movementFor(original,allExercises,slot)??original;
           final substituted=EquipmentIdentity.baseId(movement.id)!=EquipmentIdentity.baseId(original.id);
           final omitted=gymContext?.omittedSlots.contains(slot)??false;
-          final ex=profiles.recordingExercise(gymContext?.resolve(movement,allExercises,'$workoutId:$instance',slot:slot)??movement);
+          final resolved=gymContext?.resolve(movement,allExercises,'$workoutId:$instance',slot:slot)??movement;
+          if(gymContext!=null&&!omitted&&profiles.isArchived(resolved.id)){
+            throw StateError('La máquina seleccionada está archivada.');
+          }
+          final ex=profiles.recordingExercise(resolved);
           final isMainExercise = re.phase == RoutineExercisePhase.main;
           final phaseSetType = switch (re.phase) {
             RoutineExercisePhase.mobility => WorkoutSetType.mobility,
@@ -990,7 +994,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       EquipmentIdentity.baseId(current.exerciseId)!=EquipmentIdentity.baseId(target.id))return false;
     if(session.gymNameSnapshot!=null&&!EquipmentIdentity.isUnidentified(target.id)&&
       !EquipmentIdentity.belongsToGym(target,session.gymNameSnapshot!))return false;
-    final recording=ref.read(gymProfilesProvider).recordingExercise(target);
+    final profiles=ref.read(gymProfilesProvider);
+    if(profiles.isArchived(target.id))return false;
+    final recording=profiles.recordingExercise(target);
     if(current.exerciseId==recording.id)return true;
     _captureUndo();
     final exercises=session.exercises.toList();

@@ -742,7 +742,7 @@ class _MotivationPageState extends State<MotivationPage> {
       key:const ValueKey('motivation_now_playing'),
       decoration:BoxDecoration(color:colors.surfaceHigh,
         borderRadius:AppRadius.md_,
-        border:Border.all(color:colors.surfaceBorder)),
+        border:Border.all(color:colors.decorativeCardBorder)),
       child:ListTile(
         contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:4),
         leading:_MotivationArtwork(track:track,size:52,library:library),

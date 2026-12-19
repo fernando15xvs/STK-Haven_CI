@@ -19,6 +19,7 @@ void main() {
     expect(original.appearance.mode, AppThemeMode.light);
     expect(original.appearance.accent, AppAccent.violet);
     expect(original.appearance.cardStyle, AppCardStyle.flat);
+    expect(original.appearance.showCardBorders, isTrue);
     expect(original.appearance.uiStyle, AppUiStyle.classic);
     expect(original.appearance.fontFamily, AppFontFamily.outfit);
     expect(original.appearance.textSize, AppTextSize.medium);
@@ -33,6 +34,8 @@ void main() {
         mode: AppThemeMode.system,
         accent: AppAccent.emerald,
         uiStyle: AppUiStyle.compact,
+        showCardBorders: false,
+        cardStyle: AppCardStyle.elevated,
         fontFamily: AppFontFamily.plusJakartaSans,
         textSize: AppTextSize.custom,
         customTextScale: 1.45,
@@ -42,6 +45,11 @@ void main() {
     expect(decoded.hasCompletedOnboarding, isTrue);
     expect(decoded.weightUnit, WeightUnit.lb);
     expect(decoded.appearance.uiStyle, AppUiStyle.compact);
+    expect(decoded.appearance.showCardBorders,isFalse);
+    expect(decoded.appearance.cardStyle,AppCardStyle.elevated);
+    expect(decoded.appearance.copyWith(cardStyle:AppCardStyle.flat).showCardBorders,isFalse);
+    expect(decoded.appearance.copyWith(showCardBorders:true).cardStyle,AppCardStyle.elevated);
+    expect(AppearanceSettings.fromJson({'showCardBorders':'invalid'}).showCardBorders,isTrue);
     expect(decoded.appearance.fontFamily, AppFontFamily.plusJakartaSans);
     expect(decoded.appearance.textSize, AppTextSize.custom);
     expect(decoded.appearance.textScale, closeTo(1.45, 0.00001));

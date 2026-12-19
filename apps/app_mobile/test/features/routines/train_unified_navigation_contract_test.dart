@@ -23,7 +23,10 @@ void main() {
     expect(routines, contains('ProgramCatalog.visibleRoutines'));
     expect(routines, isNot(contains("Text('Entrenar'")));
     expect(routines, contains('Tu entrenamiento empieza aquí'));
-    expect(routines, contains("tooltip: 'Planificación'"));
+    expect(routines, contains("label:const Text('Ver planificación')"));
+    expect(routines, contains("ValueKey('train_open_planning')"));
+    expect(routines, contains("ValueKey('train_open_gyms')"));
+    expect(routines, contains("label: 'Gimnasios'"));
     expect(routines, contains("label: 'Programas'"));
     expect(routines, contains("label: 'Biblioteca de ejercicios'"));
     expect(routines, contains("title: 'Administrar programas'"));

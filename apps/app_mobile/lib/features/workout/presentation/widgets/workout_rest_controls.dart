@@ -48,7 +48,7 @@ class WorkoutRestControls extends StatelessWidget {
         color: palette.surface,
         borderRadius: BorderRadius.circular(ui.cardRadius),
         border: Border.all(
-          color: palette.surfaceBorder.withValues(alpha: 0.6),
+          color: palette.decorativeCardBorder,
         ),
       ),
       child: Column(

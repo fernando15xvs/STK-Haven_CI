@@ -8,6 +8,7 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color primary, textPrimary, textSecondary, textDisabled;
   final Color success, warning, error, gold, info;
   final bool elevatedCards;
+  final bool showCardBorders;
   const AppColors({
     required this.background,
     required this.surface,
@@ -23,6 +24,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.gold,
     required this.info,
     required this.elevatedCards,
+    this.showCardBorders = true,
   });
 
   static AppColors of(BuildContext context) =>
@@ -41,10 +43,14 @@ class AppColors extends ThemeExtension<AppColors> {
   factory AppColors.from(AppearanceSettings settings, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final bg = dark
-        ? (settings.oledBlack ? Colors.black : const Color(0xFF090A0C))
+        ? (settings.oledBlack ? Colors.black : const Color(0xFF101010))
         : const Color(0xFFF4F5F8);
-    final surface = dark ? const Color(0xFF111318) : Colors.white;
-    final high = dark ? const Color(0xFF1A1D24) : const Color(0xFFEBEEF3);
+    final surface = dark
+        ? (settings.oledBlack ? const Color(0xFF141414) : const Color(0xFF1B1B1B))
+        : Colors.white;
+    final high = dark
+        ? (settings.oledBlack ? const Color(0xFF202020) : const Color(0xFF252525))
+        : const Color(0xFFEBEEF3);
     // Keep accent text legible on all three surfaces. Controls use onPrimary.
     Color legible(Color color) {
       var hsl = HSLColor.fromColor(color);
@@ -66,17 +72,20 @@ class AppColors extends ThemeExtension<AppColors> {
       background: bg,
       surface: surface,
       surfaceHigh: high,
-      surfaceBorder: dark ? const Color(0xFF343A48) : const Color(0xFFCCD2DD),
+      surfaceBorder: dark
+          ? (settings.oledBlack ? const Color(0xFF282828) : const Color(0xFF303030))
+          : const Color(0xFFCCD2DD),
       primary: legible(accentSeed(settings.accent)),
-      textPrimary: dark ? const Color(0xFFF0F0F3) : const Color(0xFF18202D),
-      textSecondary: dark ? const Color(0xFFBCC3CF) : const Color(0xFF3F4859),
-      textDisabled: dark ? const Color(0xFF959EAD) : const Color(0xFF626B7B),
+      textPrimary: dark ? const Color(0xFFF1F1F1) : const Color(0xFF18202D),
+      textSecondary: dark ? const Color(0xFFB7B7B7) : const Color(0xFF3F4859),
+      textDisabled: dark ? const Color(0xFF999999) : const Color(0xFF626B7B),
       success: legible(const Color(0xFF047857)),
       warning: legible(const Color(0xFF9A6700)),
       error: legible(const Color(0xFFCF2547)),
       gold: legible(const Color(0xFF9A6700)),
       info: legible(const Color(0xFF2563EB)),
       elevatedCards: settings.cardStyle == AppCardStyle.elevated,
+      showCardBorders: settings.showCardBorders,
     );
   }
   static double contrast(Color a, Color b) {
@@ -97,6 +106,11 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get warningFaded =>
       Color.alphaBlend(warning.withValues(alpha: .10), surface);
   Color get border => surfaceBorder;
+  /// Decorative card outlines are independent of interactive affordances.
+  Color get decorativeCardBorder => showCardBorders ? surfaceBorder : Colors.transparent;
+  Color get controlBorder => textDisabled;
+  Color cardBorder(Color? requested) => requested != null && requested != surfaceBorder
+      ? requested : decorativeCardBorder;
   List<BoxShadow> get shadows => elevatedCards
       ? [
           BoxShadow(
@@ -123,6 +137,7 @@ class AppColors extends ThemeExtension<AppColors> {
     gold: gold,
     info: info,
     elevatedCards: elevatedCards,
+    showCardBorders: showCardBorders,
   );
   @override
   AppColors lerp(covariant AppColors? other, double t) {
@@ -143,6 +158,7 @@ class AppColors extends ThemeExtension<AppColors> {
       gold: mix(gold, other.gold),
       info: mix(info, other.info),
       elevatedCards: t < .5 ? elevatedCards : other.elevatedCards,
+      showCardBorders: t < .5 ? showCardBorders : other.showCardBorders,
     );
   }
 }

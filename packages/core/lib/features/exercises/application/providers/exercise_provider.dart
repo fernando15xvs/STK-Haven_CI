@@ -3,6 +3,8 @@ import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/database/hive/models/hive_exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/exercises/data/exercise_repository.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/core/constants/preset_exercises.dart';
@@ -44,13 +46,17 @@ class ExerciseListNotifier extends Notifier<List<Exercise>> {
 
   /// Register or reuse a stable, separately comparable equipment variant.
   Future<Exercise> registerEquipment(String exerciseId,String gym,String machine) async {
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
     final repo=ref.read(exerciseRepositoryProvider);
     final base=state.where((e)=>e.id==EquipmentIdentity.baseId(exerciseId)).firstOrNull;
     if(base==null)throw StateError('El ejercicio base ya no está disponible.');
     final variant=EquipmentIdentity.create(base,gym,machine);
+    if(ref.read(gymProfilesProvider).isArchived(variant.id))throw StateError('La máquina está archivada.');
     final existing=repo.getExerciseById(variant.id);
     if(existing!=null){_refreshFromRepository();return existing;}
     await repo.addExercise(variant);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
+    if(!ref.mounted)throw StateError('El catálogo cambió.');
     _refreshFromRepository();
     return variant;
   }

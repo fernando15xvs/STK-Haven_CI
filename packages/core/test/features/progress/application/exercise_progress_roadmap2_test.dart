@@ -1,9 +1,30 @@
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
+import 'package:core/features/progress/application/progress_analytics_cache.dart';
+import 'package:core/features/workout/application/workout_history_index.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('ExerciseProgressCalculator Roadmap 2.0', () {
+    test('directory location filter uses actual eligible sessions and independent cache entries',(){
+      final history=[
+        _session('a','R',DateTime(2026,1,1),1,2,0,gym:' Local A '),
+        _session('b','R',DateTime(2026,1,2),2,2,0,gym:'Local B'),
+        _session('c','R',DateTime(2026,1,3),3,2,0,gym:'local a'),
+        _session('d','R',DateTime(2026,1,4),4,2,0),
+      ];
+      final cache=ProgressAnalyticsCache(WorkoutHistoryIndex.build(history));
+      final all=cache.trend(const ExerciseAnalyticsRequest('press'));
+      expect(cache.recordedGymChoices([all]).keys.toSet(),{'local a','local b',''});
+      final a=cache.trend(const ExerciseAnalyticsRequest('press',gymKey:'local a'));
+      expect(a.sessions.map((s)=>s.sessionId),['a','c']);
+      expect(a.latestSession!.sessionId,'c');
+      final unknown=cache.trend(const ExerciseAnalyticsRequest('press',gymKey:''));
+      expect(unknown.sessions.single.sessionId,'d');
+      expect(cache.trend(const ExerciseAnalyticsRequest('press',gymKey:'local b')).sessions.single.sessionId,'b');
+      expect(cache.trend(const ExerciseAnalyticsRequest('press')).sessionCount,4);
+      expect(cache.cachedEntryCount,4);
+    });
     test('compares latest session with previous across different routines', () {
       final history = [
         _session('s1', 'Push A', DateTime(2026, 1, 1), 50, 8, 2),
@@ -144,12 +165,13 @@ WorkoutSession _session(
   DateTime date,
   double weight,
   int reps,
-  int rir,
+  int rir, {String? gym}
 ) {
   return WorkoutSession(
     id: id,
     routineId: routineName,
     routineNameSnapshot: routineName,
+    gymNameSnapshot:gym,
     startedAt: date,
     finishedAt: date.add(const Duration(hours: 1)),
     durationSeconds: 3600,

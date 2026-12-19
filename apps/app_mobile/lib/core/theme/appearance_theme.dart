@@ -31,7 +31,7 @@ class AppearanceTheme {
           onError: AppColors.contrast(p.error, Colors.white) >= 4.5
               ? Colors.white
               : Colors.black,
-          outline: p.surfaceBorder,
+          outline: p.controlBorder,
         );
     final base = ThemeData(
       useMaterial3: true,
@@ -62,7 +62,7 @@ class AppearanceTheme {
         shadowColor: Colors.black.withValues(alpha: .12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(ui.cardRadius),
-          side: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+          side: BorderSide(color: p.decorativeCardBorder, width: ui.borderWidth),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
@@ -132,11 +132,11 @@ class AppearanceTheme {
         fillColor: p.surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(ui.inputRadius),
-          borderSide: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+          borderSide: BorderSide(color: p.controlBorder, width: ui.borderWidth),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(ui.inputRadius),
-          borderSide: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+          borderSide: BorderSide(color: p.controlBorder, width: ui.borderWidth),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(ui.inputRadius),
@@ -155,7 +155,7 @@ class AppearanceTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(ui.buttonRadius),
         ),
-        side: BorderSide(color: p.surfaceBorder, width: ui.borderWidth),
+        side: BorderSide(color: p.controlBorder, width: ui.borderWidth),
         backgroundColor: p.surface,
         selectedColor: p.primarySoft,
         labelStyle: readableText.bodyMedium,

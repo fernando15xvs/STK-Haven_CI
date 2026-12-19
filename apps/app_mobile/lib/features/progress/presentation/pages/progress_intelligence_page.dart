@@ -106,6 +106,8 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
   String? _focusedEquipment;
   ExerciseProgressOrder _order = ExerciseProgressOrder.recent;
   String? _muscle;
+  String? _gymKey;
+  String? _equipmentId;
   _RecordKind _recordKind=_RecordKind.all;
   String _search = '';
   bool _filtersExpanded = false;
@@ -131,20 +133,22 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
 
   static const _directoryOrders=[ExerciseProgressOrder.recent,ExerciseProgressOrder.alphabetical,ExerciseProgressOrder.sessions];
   bool _filterOpen=false;
-  Future<void> _openCompactFilters(List<String> muscles) async {
+  Future<void> _openCompactFilters(List<String> muscles,Map<String,String> gyms,Map<String,String> equipment) async {
     if(_filterOpen)return;
     _filterOpen=true;
     MobileKeyboard.dismiss();
     var order=_order;
     var kind=_recordKind;
     String? muscle=muscles.contains(_muscle)?_muscle:null;
+    String? gym=gyms.containsKey(_gymKey)?_gymKey:null;
+    String? machine=equipment.containsKey(_equipmentId)?_equipmentId:null;
     try{
-      final result=await BottomActionSheet.open<({ExerciseProgressOrder order,String? muscle,_RecordKind kind})>(
+      final result=await BottomActionSheet.open<({ExerciseProgressOrder order,String? muscle,_RecordKind kind,String? gym,String? machine})>(
         context:context,builder:(_)=>StatefulBuilder(builder:(ctx,update)=>AppFilterSheet(
-          title:'Filtrar ejercicios',activeCount:(order==ExerciseProgressOrder.recent?0:1)+(muscle==null?0:1)+(kind==_RecordKind.all?0:1),
-          resetEnabled:order!=ExerciseProgressOrder.recent||muscle!=null||kind!=_RecordKind.all,
-          onReset:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;kind=_RecordKind.all;}),
-          onApply:()=>Navigator.pop(ctx,(order:order,muscle:muscle,kind:kind)),
+          title:'Filtrar ejercicios',activeCount:(order==ExerciseProgressOrder.recent?0:1)+(muscle==null?0:1)+(kind==_RecordKind.all?0:1)+(gym==null?0:1)+(machine==null?0:1),
+          resetEnabled:order!=ExerciseProgressOrder.recent||muscle!=null||kind!=_RecordKind.all||gym!=null||machine!=null,
+          onReset:()=>update((){order=ExerciseProgressOrder.recent;muscle=null;kind=_RecordKind.all;gym=null;machine=null;}),
+          onApply:()=>Navigator.pop(ctx,(order:order,muscle:muscle,kind:kind,gym:gym,machine:machine)),
           content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Ordenar por',style:AppTypography.labelMedium),
             SizedBox(height:AppUiTokens.of(ctx).itemGap/2),
@@ -158,6 +162,20 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
               options:[const DropdownMenuItem<String?>(value:null,child:Text('Todos los músculos')),
                 for(final group in muscles)DropdownMenuItem<String?>(value:group,child:Text(group,overflow:TextOverflow.ellipsis))],
               onChanged:(v)=>update(()=>muscle=v)),
+            if(gyms.length>1||gym!=null)...[
+              SizedBox(height:AppUiTokens.of(ctx).itemGap),
+              AppFilterField<String?>(controlKey:const ValueKey('progress_exercises_gym'),compact:true,label:'Gimnasio',value:gym,
+                options:[const DropdownMenuItem<String?>(value:null,child:Text('Todos los gimnasios')),
+                  for(final choice in gyms.entries)DropdownMenuItem<String?>(value:choice.key,child:Text(choice.value,overflow:TextOverflow.ellipsis))],
+                onChanged:(v)=>update(()=>gym=v)),
+            ],
+            if(equipment.length>1||machine!=null)...[
+              SizedBox(height:AppUiTokens.of(ctx).itemGap),
+              AppFilterField<String?>(controlKey:const ValueKey('progress_exercises_equipment'),compact:true,label:'Equipamiento',value:machine,
+                options:[const DropdownMenuItem<String?>(value:null,child:Text('Todo el equipamiento')),
+                  for(final choice in equipment.entries)DropdownMenuItem<String?>(value:choice.key,child:Text(choice.value,overflow:TextOverflow.ellipsis))],
+                onChanged:(v)=>update(()=>machine=v)),
+            ],
             if(widget.onOpenPerformance!=null)...[
               SizedBox(height:AppUiTokens.of(ctx).itemGap),
               AppFilterSection(title:'Tipo de registro',children:[Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xxs,children:[
@@ -166,7 +184,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
             ],
           ]),
         )));
-      if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;_recordKind=result.kind;});
+      if(result!=null&&mounted)setState((){_order=result.order;_muscle=result.muscle;_recordKind=result.kind;_gymKey=result.gym;_equipmentId=result.machine;});
     }finally{_filterOpen=false;}
   }
 
@@ -220,8 +238,33 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     // Fall back to "Todos" when a muscle no longer has recorded work.
     final selectedMuscle = muscles.contains(_muscle) ? _muscle : null;
     _muscle=selectedMuscle;
+    final directoryScope=widget.useSharedPeriod&&widget.initialExerciseId==null;
+    final gymChoices=directoryScope?analyticsCache.recordedGymChoices(entries.map((e)=>e.trend)):<String,String>{};
+    final exerciseNames={for(final exercise in exercises)exercise.id:exercise.name};
+    String equipmentKey(Exercise e)=>GymProfiles.namedMachine(e.id)?EquipmentIdentity.machineId(e.id):'';
+    final equipmentChoices=<String,String>{};
+    if(directoryScope){
+      for(final entry in entries){
+        final key=equipmentKey(entry.exercise);
+        equipmentChoices.putIfAbsent(key,()=>key.isEmpty?'Sin equipamiento identificado':
+          exerciseNames[key]??entry.exercise.name);
+      }
+    }
+    final selectedGym=gymChoices.containsKey(_gymKey)?_gymKey:null;
+    final selectedMachine=equipmentChoices.containsKey(_equipmentId)?_equipmentId:null;
+    _gymKey=selectedGym;
+    _equipmentId=selectedMachine;
+    final scopedEntries=<_ProgressEntry>[];
+    for(final entry in entries){
+      if(selectedMachine!=null&&equipmentKey(entry.exercise)!=selectedMachine)continue;
+      if(selectedGym==null){scopedEntries.add(entry);continue;}
+      final trend=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(entry.exercise.id,
+        gymKey:selectedGym,period:analytics.ProgressPeriod(from:from,to:endExclusive,
+          maxChartPoints:settings.performanceMode==PerformanceMode.savings?48:120)));
+      if(trend.hasRecordedWork)scopedEntries.add(_ProgressEntry(exercise:entry.exercise,trend:trend));
+    }
     final search = normalizeProgressSearch(_search);
-    final matching = entries.where((entry) =>
+    final matching = scopedEntries.where((entry) =>
         _recordKind.matches(entry.trend) && normalizeProgressSearch(entry.exercise.name).contains(search) &&
         (selectedMuscle == null ||
             groupFor(entry.exercise) == selectedMuscle))
@@ -286,11 +329,15 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       if(_order!=ExerciseProgressOrder.recent)(_order.label,()=>setState(()=>_order=ExerciseProgressOrder.recent)),
       if(selectedMuscle!=null)(selectedMuscle,()=>setState(()=>_muscle=null)),
       if(_recordKind!=_RecordKind.all)(_recordKind.label,()=>setState(()=>_recordKind=_RecordKind.all)),
+      if(selectedGym!=null)(gymChoices[selectedGym]!,()=>setState(()=>_gymKey=null)),
+      if(selectedMachine!=null)(equipmentChoices[selectedMachine]!,()=>setState(()=>_equipmentId=null)),
     ];
+    final movementCount=entries.map((e)=>EquipmentComparisonPolicy.baseId(e.exercise.id)).toSet().length;
+    final matchingMovementCount=matching.map((e)=>EquipmentComparisonPolicy.baseId(e.exercise.id)).toSet().length;
     Widget directoryHeader()=>Padding(
             padding:AppUiTokens.of(context).pageInsets(bottom:AppSpacing.xs),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-              AppSectionHeader(title:'Tus ejercicios',subtitle:'${entries.length} ejercicios con historial'),
+              AppSectionHeader(title:'Tus ejercicios',subtitle:movementCount==1?'1 ejercicio con historial':'$movementCount ejercicios con historial'),
               SizedBox(height:AppUiTokens.of(context).itemGap),
               Row(children:[
                 Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
@@ -298,14 +345,14 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                   hint:'Buscar ejercicio',onChanged:(value)=>setState(()=>_search=value))),
                 AppFilterButton(key:const ValueKey('progress_exercises_toggle_filters'),
                   count:facets.length,
-                  onPressed:()=>_openCompactFilters(muscles)),
+                  onPressed:()=>_openCompactFilters(muscles,gymChoices,equipmentChoices)),
               ]),
               KeyboardFieldNavigation(fields:[_searchFocus]),
               if(facets.isEmpty)
-                Text('Recientes · Todos los músculos${search.isEmpty?'':' · ${matching.length} resultados'}',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary))
+                Text('Recientes · Todos los músculos${search.isEmpty?'':' · ${matchingMovementCount} resultados'}',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary))
               else ...[
                 AppFilterSummaryBar(labels:facets.map((f)=>f.$1).toList(),onRemove:(i)=>facets[i].$2()),
-                Text('${matching.length} ejercicios',style:AppTypography.bodySmall),
+                Text(matchingMovementCount==1?'1 ejercicio':'$matchingMovementCount ejercicios',style:AppTypography.bodySmall),
               ],
             ]),
           );
@@ -325,7 +372,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
           if(index==0)return directoryHeader();
           if(matching.isEmpty)return Padding(padding:ui.pageInsets(),child:AppEmptyState(
             icon:Icons.search_off,title:'Sin coincidencias',description:'Cambia la búsqueda o los filtros.',
-            actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;_recordKind=_RecordKind.all;});}));
+            actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;_recordKind=_RecordKind.all;_gymKey=null;_equipmentId=null;});}));
           final group=rows[index-1];
           Widget summary(_ProgressEntry entry)=>EquipmentIdentity.isNonMass(entry.exercise.id)?ListTile(
             key:ValueKey('progress_exercise_${entry.exercise.id}'),title:Text(entry.exercise.name),subtitle:Text('${entry.trend.sessionCount} sesiones · Ajustes sin unidad de masa'),
@@ -419,7 +466,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                   child: Text('Todavía no hay series efectivas registradas.',
                       textAlign: TextAlign.center)))
               : matching.isEmpty
-                  ? ListView(padding:AppUiTokens.of(context).pageInsets(),children:[AppEmptyState(icon:Icons.search_off,title:'Sin coincidencias',description:'Cambia la búsqueda o los filtros.',actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;_recordKind=_RecordKind.all;});})])
+                  ? ListView(padding:AppUiTokens.of(context).pageInsets(),children:[AppEmptyState(icon:Icons.search_off,title:'Sin coincidencias',description:'Cambia la búsqueda o los filtros.',actionLabel:'Restablecer filtros',onAction:(){_compactSearchController.clear();setState((){_search='';_order=ExerciseProgressOrder.recent;_muscle=null;_recordKind=_RecordKind.all;_gymKey=null;_equipmentId=null;});})])
                   : ListView.builder(
                       padding: SecondaryScreenInsets.scrollPadding(context, AppUiTokens.of(context).pageInsets(top:4,bottom:32)),
                       itemCount: matching.length,
@@ -610,7 +657,7 @@ class _ExerciseInsightCard extends StatelessWidget {
                     SizedBox(height:AppUiTokens.of(context).itemGap),
                     Text(latest.usesLimitingSide?'Última sesión del período · Por lado':hasSides?'Última sesión del período · Registro compartido':'Última sesión del período · Carga registrada',style:AppTypography.bodySmall),
                     if(latest.usesLimitingSide)ExerciseSidePairs(session:latest,unit:unit)
-                    else Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium.copyWith(color:AppColors.of(context).primary)),
+                    else Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,latest.hasRecordedPair))),
                     Text('${AppDateText.short(latest.date)} · ${latest.routineName.isEmpty?'Entrenamiento libre':latest.routineName}',style:AppTypography.bodySmall),
                     if(!hasSides)Text(comparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(comparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
                   ])),
@@ -736,7 +783,7 @@ class _ExerciseRecordsState extends State<_ExerciseRecords> {
       ]else ...[
       Text(best?.usesLimitingSide==true?'Mayor referencia por lado':'Mayor carga registrada',style:AppTypography.bodySmall),
       Text(best==null?'Sin datos':recordedExercisePair(best,widget.unit),key:const ValueKey('progress_best_recorded_pair'),
-        style:AppTypography.headlineMedium.copyWith(color:AppColors.of(context).primary)),
+        style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,best?.hasRecordedPair??false))),
       if(best!=null)Text(AppDateText.full(best.date),style:AppTypography.bodySmall),
       SizedBox(height:ui.itemGap),
       _MetricGrid(children:[
@@ -768,7 +815,7 @@ class _SideRecordBlock extends StatelessWidget {
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(side.label,style:AppTypography.labelMedium),
       const Text('Mayor carga registrada'),
-      Text(recordedSidePair(best?.recordedForSide(side),unit),style:AppTypography.headlineMedium.copyWith(color:AppColors.of(context).primary)),
+      Text(recordedSidePair(best?.recordedForSide(side),unit),style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,best?.recordedForSide(side)!=null))),
       if(best!=null)...[
         Text(AppDateText.full(best.date),style:AppTypography.bodySmall),
         _Delta(label:'Reps máximas',value:maxima.reps?.toString()??'Sin datos'),
@@ -1139,14 +1186,14 @@ class _SideSessionDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     for(final side in WorkoutSide.values)...[
-      Text(side.label,style:AppTypography.labelMedium.copyWith(color:side==WorkoutSide.left?AppColors.of(context).primary:AppColors.of(context).textSecondary)),
+      Text(side.label,style:AppTypography.labelMedium.copyWith(color:AppColors.of(context).textSecondary)),
       if(session.recordedForSide(side) case final RecordedSidePerformance value)...[
-        Text(recordedSidePair(value,unit),style:AppTypography.headlineSmall),
+        Text(recordedSidePair(value,unit),style:AppTypography.headlineSmall.copyWith(color:recordedValueColor(context,true))),
         _Delta(label:'RIR medio',value:value.averageRir?.toStringAsFixed(1).replaceAll('.',',')??'Sin registrar'),
         _Delta(label:'Volumen registrado',value:FitnessFormatter.formatRecordedVolume(value.volume,unit)),
         _Delta(label:'Series con datos',value:'${value.series}'),
         _Delta(label:'e1RM estimado',value:value.estimated1RM==null?'Sin estimación':FitnessFormatter.formatWeight(value.estimated1RM!,unit)),
-      ]else const Text('Sin datos registrados'),
+      ]else Text('Sin datos registrados',style:AppTypography.bodySmall.copyWith(color:recordedValueColor(context,false))),
       const Divider(),
     ],
   ]);

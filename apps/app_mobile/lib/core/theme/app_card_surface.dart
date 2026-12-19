@@ -13,7 +13,7 @@ class AppCardSurface {
     return BoxDecoration(
       color: background ?? palette.surface,
       borderRadius: BorderRadius.circular(tokens.cardRadius),
-      border: Border.all(color: border ?? palette.surfaceBorder,
+      border: Border.all(color: palette.cardBorder(border),
         width: tokens.borderWidth),
       boxShadow: palette.shadows,
     );

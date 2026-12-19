@@ -138,6 +138,31 @@ void main() {
     expect(GymProfiles.fromJson({'machineUnits':{'equipment_v1:bad':'lb',a.id:'invalid'}}).machineUnits,isEmpty);
   });
 
+  test('archiving an identified machine preserves identity, configuration and other preferences',(){
+    final base=Exercise(id:'base',name:'Movimiento',muscleGroup:'Pecho');
+    final a=EquipmentIdentity.create(base,'A','1');
+    final b=EquipmentIdentity.create(base,'B','2');
+    final catalog=[base,a,b];
+    final original=const GymProfiles().add('A',habitual:true).add('B')
+      .withMachineSpec(a.id,const MachineSpec(model:'Original'))
+      .withMachineUnit(a.id,WeightUnit.lb)
+      .remember('A',{base.id:a.id},catalog).remember('B',{base.id:b.id},catalog);
+    final archived=GymProfiles.fromJson(original.withMachineArchived(a.id,true).toJson());
+    expect(archived.isArchived(a.id),isTrue);
+    expect(archived.isArchived(EquipmentIdentity.nonMass(a,levels:true).id),isTrue);
+    expect(archived.isArchived(b.id),isFalse);
+    expect(archived.confirmedPreferences('A',catalog),isEmpty);
+    expect(archived.confirmedPreferences('B',catalog),{base.id:b.id});
+    expect(archived.withMachineUnit(a.id,WeightUnit.kg).isArchived(a.id),isTrue);
+    expect(archived.withMachineSpec(a.id,const MachineSpec(model:'Editado')).isArchived(a.id),isTrue);
+    expect(archived.add('C').prefer('B').remove('C').isArchived(a.id),isTrue);
+    expect(archived.specFor(a.id).model,'Original');
+    expect(archived.unitFor(a.id,WeightUnit.kg),WeightUnit.lb);
+    expect(archived.withMachineArchived(a.id,false).confirmedPreferences('A',catalog),{base.id:a.id});
+    expect(()=>archived.withMachineArchived(base.id,true),throwsArgumentError);
+    expect(GymProfiles.fromJson({'names':['A']}).archivedMachineIds,isEmpty);
+  });
+
   test('machine classification has a distinct nonmass identity and reviewed slot choices',(){
     final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
     final alternate=Exercise(id:'fly',name:'Aperturas',muscleGroup:'Pecho');

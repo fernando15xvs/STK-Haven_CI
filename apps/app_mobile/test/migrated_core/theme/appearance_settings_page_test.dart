@@ -88,6 +88,12 @@ void main() {
       expect(find.text('VISTA PREVIA'), findsNothing);
       final relief = find.widgetWithText(SwitchListTile, 'Relieve sutil en tarjetas');
       final oled = find.widgetWithText(SwitchListTile, 'Negro puro OLED');
+      final borders=find.byKey(const ValueKey('appearance_card_borders'));
+      await reveal(borders,200);
+      await tester.tap(borders.hitTestable());
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).appearance.showCardBorders,isFalse);
+      expect(container.read(settingsProvider).appearance.cardStyle,AppCardStyle.elevated);
       await reveal(relief, 200);
       expect(oled, findsNothing);
 
@@ -117,6 +123,7 @@ void main() {
       await tester.tap(oled.hitTestable());
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).appearance.oledBlack, isFalse);
+      expect(container.read(settingsProvider).appearance.showCardBorders,isFalse);
       expect(tester.takeException(), isNull);
     },
   );
