@@ -1,5 +1,6 @@
 import 'package:core/core/services/core_preferences.dart';
 import 'package:core/features/identity/application/device_data_ownership.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import '../../support/in_memory_core_preferences.dart';
 import 'dart:async';
 import 'package:core/domain/models/app_identity_state.dart';
@@ -114,6 +115,128 @@ void main() {
     expect(await container.read(coachProgressProvider.notifier).syncOwnProgress([]),isFalse);
     expect(service.syncRequests,isEmpty);
   });
+  test('in-flight own publication excludes restore until RPC settles', () async {
+    final notifier = container.read(coachProgressProvider.notifier);
+    final first = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.syncRequests, hasLength(1));
+    try {
+      expect(() => DeviceDataOwnership.requireRestoreAccess(null),
+          throwsStateError);
+      await expectLater(DeviceDataOwnership.beginRestore(), throwsStateError);
+      await expectLater(DeviceDataOwnership.beginPublication(
+          'coach-a', stillCurrent: () => true), throwsStateError);
+    } finally {
+      service.syncRequests.single.completeError(StateError('offline'));
+      expect(await first, isFalse);
+    }
+    expect(() => DeviceDataOwnership.requireRestoreAccess(null), returnsNormally);
+    expect(container.read(coachProgressProvider).syncPending, isTrue);
+    final retry = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
+    service.syncRequests.last.complete();
+    expect(await retry, isTrue);
+    expect(() => DeviceDataOwnership.requireRestoreAccess(null), returnsNormally);
+  });
+
+  test('queued publication cannot adopt a restored same-owner dataset', () async {
+    final notifier = container.read(coachProgressProvider.notifier);
+    final reading = notifier.loadClientProgress('client');
+    expect(await notifier.syncOwnProgress([]), isFalse);
+    expect(container.read(coachProgressProvider).syncPending, isTrue);
+
+    // Exercise the real ownership reservation and association contract,
+    // with the storage epoch change made by a completed Core restore.
+    final lease = await DeviceDataOwnership.beginRestore();
+    try {
+      DeviceDataOwnership.requireRestoreAccess(lease);
+      WorkoutOperationGuard.restoreInProgress = true;
+      WorkoutOperationGuard.restoreInProgress = false;
+      await DeviceDataOwnership.markRestored(
+        'coach-a', lease: lease, stillCurrent: () => true,
+      );
+    } finally {
+      WorkoutOperationGuard.restoreInProgress = false;
+      DeviceDataOwnership.releaseRestore(lease);
+    }
+    expect(await DeviceDataOwnership.canPublish('coach-a'), isTrue);
+    service.requests.single.complete(_progress('client'));
+    await reading;
+    await Future<void>.delayed(Duration.zero);
+    expect(service.syncRequests, isEmpty);
+    expect(container.read(coachProgressProvider).syncPending, isFalse);
+
+    final fresh = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.syncRequests, hasLength(1));
+    service.syncRequests.single.complete();
+    expect(await fresh, isTrue);
+  });
+
+  test('account switch drops queued publication but retains lease until settle', () async {
+    final notifier = container.read(coachProgressProvider.notifier);
+    final first = notifier.syncOwnProgress([]);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.syncRequests, hasLength(1));
+    expect(await notifier.syncOwnProgress([]), isFalse);
+    try {
+      (container.read(appIdentityProvider.notifier) as _Identity).change('coach-b');
+      container.read(coachProgressProvider);
+      expect(container.read(coachProgressProvider).syncPending, isFalse);
+      expect(() => DeviceDataOwnership.requireRestoreAccess(null), throwsStateError);
+    } finally {
+      service.syncRequests.single.complete();
+      expect(await first, isFalse);
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(service.syncRequests, hasLength(1));
+    expect(container.read(coachProgressProvider).lastSuccessfulSync, isNull);
+    expect(() => DeviceDataOwnership.requireRestoreAccess(null), returnsNormally);
+  });
+
+  test('restore during publication admission prevents an old RPC', () async {
+    final preferences = InMemoryCorePreferenceStore({DeviceDataOwnership.key: 'coach-a'});
+    final entered = Completer<void>();
+    final release = Completer<CorePreferenceStore>();
+    var reads = 0;
+    CorePreferences.installFactory(() {
+      if (++reads == 2) {
+        entered.complete();
+        return release.future;
+      }
+      return Future<CorePreferenceStore>.value(preferences);
+    });
+    final notifier = container.read(coachProgressProvider.notifier);
+    final pending = notifier.syncOwnProgress([]);
+    await entered.future;
+    try {
+      DeviceDataOwnership.requireRestoreAccess(null);
+      WorkoutOperationGuard.restoreInProgress = true;
+      WorkoutOperationGuard.restoreInProgress = false;
+    } finally {
+      WorkoutOperationGuard.restoreInProgress = false;
+      release.complete(preferences);
+    }
+    expect(await pending, isFalse);
+    expect(service.syncRequests, isEmpty);
+    expect(container.read(coachProgressProvider).busy, isFalse);
+    expect(() => DeviceDataOwnership.requireRestoreAccess(null), returnsNormally);
+  });
+
+  test('a separate publication lease prevents coach RPC dispatch', () async {
+    final lease = await DeviceDataOwnership.beginPublication(
+      'coach-a', stillCurrent: () => true,
+    );
+    try {
+      final notifier = container.read(coachProgressProvider.notifier);
+      expect(await notifier.syncOwnProgress([]), isFalse);
+      expect(service.syncRequests, isEmpty);
+      expect(container.read(coachProgressProvider).busy, isFalse);
+    } finally {
+      DeviceDataOwnership.releasePublication(lease);
+    }
+  });
+
   test('mismatched client payload fails closed', () async {
     final request = container.read(coachProgressProvider.notifier).loadClientProgress('client');
     service.requests.last.complete(_progress('other'));

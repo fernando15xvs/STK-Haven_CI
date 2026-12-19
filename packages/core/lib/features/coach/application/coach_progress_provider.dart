@@ -1,4 +1,5 @@
 import 'package:core/features/identity/application/device_data_ownership.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:async';
 import 'package:core/core/services/supabase_client_gateway.dart';
 import 'package:core/domain/models/coach_client_progress.dart';
@@ -64,18 +65,57 @@ final coachProgressProvider =
   CoachProgressNotifier.new,
 );
 
+/// An accepted local snapshot is bound to its original account and dataset.
+/// Retrying it later must never recapture authority from a replacement dataset.
+class _OwnProgressRequest {
+  final String userId;
+  final int storageEpoch;
+  final int identityRevision;
+  final int serial;
+  final List<WorkoutSession> history;
+
+  const _OwnProgressRequest({
+    required this.userId,
+    required this.storageEpoch,
+    required this.identityRevision,
+    required this.serial,
+    required this.history,
+  });
+}
+
 class CoachProgressNotifier extends Notifier<CoachProgressState> {
   late CoachProgressService _service;
   int _generation = 0;
-  List<WorkoutSession>? _queuedHistory;
+  int _identityRevision = 0;
+  int _requestSerial = 0;
+  _OwnProgressRequest? _queuedRequest;
   bool _current(int generation) => ref.mounted && generation == _generation;
+
+  bool _hasAuthority(_OwnProgressRequest request) {
+    if (!ref.mounted || request.identityRevision != _identityRevision) {
+      return false;
+    }
+    try {
+      WorkoutOperationGuard.requireStorageEpoch(request.storageEpoch);
+      final identity = ref.read(appIdentityProvider);
+      return ref.mounted && request.identityRevision == _identityRevision &&
+          identity.signedIn && identity.userId == request.userId;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   CoachProgressState build() {
     ref.watch(appIdentityProvider.select((value) => (value.signedIn, value.userId)));
     _generation++;
-    _queuedHistory = null;
-    ref.onDispose(() { _generation++; _queuedHistory = null; });
+    _identityRevision++;
+    _queuedRequest = null;
+    ref.onDispose(() {
+      _generation++;
+      _identityRevision++;
+      _queuedRequest = null;
+    });
     _service = ref.watch(coachProgressServiceProvider);
     return const CoachProgressState();
   }
@@ -84,16 +124,43 @@ class CoachProgressNotifier extends Notifier<CoachProgressState> {
     Iterable<WorkoutSession> history, {
     bool silent = false,
   }) async {
-    final identity = ref.read(appIdentityProvider);
-    if (!identity.signedIn) return false;
-    if(!await DeviceDataOwnership.canPublish(identity.userId)||!ref.mounted||ref.read(appIdentityProvider).userId!=identity.userId||!ref.read(appIdentityProvider).signedIn)return false;
+    if (!ref.mounted) return false;
+    try {
+      final identity = ref.read(appIdentityProvider);
+      final userId = identity.userId;
+      if (!identity.signedIn || userId == null || userId.isEmpty) return false;
+      final epoch = WorkoutOperationGuard.captureStorageEpoch();
+      final frozenHistory = List<WorkoutSession>.unmodifiable(history);
+      final request = _OwnProgressRequest(
+        userId: userId,
+        storageEpoch: epoch,
+        identityRevision: _identityRevision,
+        serial: ++_requestSerial,
+        history: frozenHistory,
+      );
+      return await _publish(request, silent: silent);
+    } catch (_) {
+      // Publication is optional; a pending restore or revoked association
+      // must never turn a committed local record into a failed save.
+      return false;
+    }
+  }
+
+  Future<bool> _publish(_OwnProgressRequest request, {
+    required bool silent,
+  }) async {
+    if (!_hasAuthority(request) ||
+        !await DeviceDataOwnership.canPublish(request.userId) ||
+        !_hasAuthority(request) || request.serial != _requestSerial) {
+      return false;
+    }
     if (state.busy) {
-      _queuedHistory = List<WorkoutSession>.of(history);
+      _queuedRequest = request;
       state = state.copyWith(syncPending: true);
       return false;
     }
     final generation = ++_generation;
-    _queuedHistory = null;
+    _queuedRequest = null;
 
     state = state.copyWith(
       operation: CoachProgressOperation.syncingOwn,
@@ -102,47 +169,67 @@ class CoachProgressNotifier extends Notifier<CoachProgressState> {
       isError: false,
     );
 
+    DeviceDataPublicationLease? lease;
     try {
-      final snapshot = CoachProgressSnapshotBuilder.fromHistory(history);
+      // Keep restore/import and another publication out until the RPC
+      // settles, even if the UI/provider has switched accounts meanwhile.
+      lease = await DeviceDataOwnership.beginPublication(
+        request.userId,
+        stillCurrent: () => _current(generation) && _hasAuthority(request),
+      );
+      if (!_current(generation) || !_hasAuthority(request)) {
+        throw StateError('La asociación de datos locales cambió.');
+      }
+      final snapshot = CoachProgressSnapshotBuilder.fromHistory(request.history);
       final exerciseProgress =
-          CoachExerciseProgressSnapshotBuilder.fromHistory(history);
+          CoachExerciseProgressSnapshotBuilder.fromHistory(request.history);
+      if (!_current(generation) || !_hasAuthority(request)) {
+        throw StateError('La asociación de datos locales cambió.');
+      }
       await _service.syncOwnProgress(
         snapshot,
         exerciseProgress: exerciseProgress,
       );
-      if (!_current(generation)) return false;
+      if (!_current(generation) || !_hasAuthority(request)) {
+        _publicationFailed(generation, request, silent: silent);
+        return false;
+      }
       state = state.copyWith(
         operation: CoachProgressOperation.idle,
         lastSuccessfulSync: DateTime.now(),
-        syncPending: _queuedHistory != null,
+        syncPending: _queuedRequest != null,
         message: silent ? null : 'Progreso compartido actualizado.',
         clearMessage: silent,
         isError: false,
       );
       return true;
     } on PostgrestException catch (error) {
-      if (!_current(generation)) return false;
-      state = state.copyWith(
-        operation: CoachProgressOperation.idle,
-        message: silent ? null : _databaseMessage(error),
-        clearMessage: silent,
-        isError: !silent,
-        syncPending: true,
-      );
+      _publicationFailed(generation, request,
+          silent: silent, message: _databaseMessage(error));
       return false;
     } catch (_) {
-      if (!_current(generation)) return false;
-      state = state.copyWith(
-        operation: CoachProgressOperation.idle,
-        message: silent ? null : 'No se pudo actualizar el progreso compartido.',
-        clearMessage: silent,
-        isError: !silent,
-        syncPending: true,
-      );
+      _publicationFailed(generation, request, silent: silent);
       return false;
     } finally {
+      if (lease != null) DeviceDataOwnership.releasePublication(lease);
       if (_current(generation)) _scheduleQueued();
     }
+  }
+
+  void _publicationFailed(int generation, _OwnProgressRequest request, {
+    required bool silent,
+    String message = 'No se pudo actualizar el progreso compartido.',
+  }) {
+    if (!_current(generation)) return;
+    final valid = _hasAuthority(request);
+    if (!_current(generation)) return;
+    state = state.copyWith(
+      operation: CoachProgressOperation.idle,
+      message: valid && !silent ? message : null,
+      clearMessage: silent || !valid,
+      isError: valid && !silent,
+      syncPending: valid || _queuedRequest != null,
+    );
   }
 
   Future<CoachClientProgress?> loadClientProgress(String clientUserId) async {
@@ -200,14 +287,18 @@ class CoachProgressNotifier extends Notifier<CoachProgressState> {
   }
 
   void _scheduleQueued() {
-    if (_queuedHistory == null) return;
+    if (_queuedRequest == null) return;
     final generation = _generation;
     scheduleMicrotask(() {
       if (!_current(generation) || state.busy) return;
-      final latest = _queuedHistory;
+      final latest = _queuedRequest;
       if (latest == null) return;
-      _queuedHistory = null;
-      unawaited(syncOwnProgress(latest, silent: true));
+      _queuedRequest = null;
+      // Do not call the public entry point: that would acquire a new epoch
+      // for old history and could disclose data from a previous restore.
+      state = state.copyWith(syncPending: false);
+      if (!_hasAuthority(latest) || latest.serial != _requestSerial) return;
+      unawaited(_publish(latest, silent: true));
     });
   }
 
