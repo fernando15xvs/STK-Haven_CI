@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'dart:convert';
 
 import 'package:core/domain/models/verse.dart';
@@ -81,7 +82,6 @@ class ReflectionJournalRepository {
 
   final Box<dynamic> _box;
   final Box<HiveFavoriteVerse>? _favorites;
-  Future<void> _pending = Future<void>.value();
 
   ReflectionJournalRepository(this._box, {Box<HiveFavoriteVerse>? favorites})
       : _favorites = favorites;
@@ -143,11 +143,8 @@ class ReflectionJournalRepository {
   List<ReflectionJournalEntry> getEntries() =>
       List.unmodifiable(_merged(_raw()));
 
-  Future<T> _serialize<T>(Future<T> Function() operation) {
-    final result = _pending.then((_) => operation());
-    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return result;
-  }
+  Future<T> _serialize<T>(Future<T> Function() operation) =>
+      LocalRestoreWriteGate.enqueue(_box, operation);
 
   Future<List<ReflectionJournalEntry>> saveVerse({
     required Verse verse,

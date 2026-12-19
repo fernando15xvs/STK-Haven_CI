@@ -1,3 +1,8 @@
+import 'package:core/core/services/core_preferences.dart';
+import 'package:core/features/identity/application/device_data_ownership.dart';
+import 'package:core/features/faith/data/reflection_journal_repository.dart';
+import 'package:core/domain/models/verse.dart';
+import '../../support/in_memory_core_preferences.dart';
 import 'dart:async';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/habit_task.dart';
@@ -669,6 +674,92 @@ void main() {
     await Future.wait([failure, saved]);
     expect(SettingsRepository(meta).getSettings().timerSoundEnabled, isFalse);
     expect(BackupService().validateBackup(BackupService().createBackup()).isValid, isTrue);
+  });
+
+  test('exclusive ownership lease authorizes only its real Hive replacement', () async {
+    installMemoryPreferences({DeviceDataOwnership.key: 'old-account'});
+    addTearDown(() => CorePreferences.installFactory(null));
+    final service = BackupService();
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.put('old', originalWorkout('old'));
+    final lease = await DeviceDataOwnership.beginRestore();
+    try {
+      await expectLater(service.restoreBackup({'settings': {}}), throwsStateError);
+      expect(history.containsKey('old'), isTrue);
+      await service.restoreBackup({'settings': {}}, ownershipLease: lease);
+      expect(history.isEmpty, isTrue);
+      await DeviceDataOwnership.markRestored('new-account', lease: lease,
+          stillCurrent: () => true);
+      expect(await DeviceDataOwnership.canPublish('new-account'), isFalse);
+    } finally {
+      DeviceDataOwnership.releaseRestore(lease);
+    }
+    expect(await DeviceDataOwnership.canPublish('new-account'), isTrue);
+    expect(await DeviceDataOwnership.canPublish('old-account'), isFalse);
+  });
+
+  test('publication permit prevents direct storage replacement and legacy import', () async {
+    installMemoryPreferences({DeviceDataOwnership.key: 'owner'});
+    addTearDown(() => CorePreferences.installFactory(null));
+    final service = BackupService();
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.put('old', originalWorkout('old'));
+    final permit = await DeviceDataOwnership.beginPublication('owner',
+        stillCurrent: () => true);
+    try {
+      await expectLater(service.restoreBackup({'settings': {}}), throwsStateError);
+      await expectLater(service.mergeLegacyRecords(workouts: [originalWorkout('new')]),
+          throwsStateError);
+      expect(history.keys, ['old']);
+    } finally {
+      DeviceDataOwnership.releasePublication(permit);
+    }
+    await service.restoreBackup({'settings': {}});
+    expect(history.isEmpty, isTrue);
+  });
+
+  test('legacy import rolls back after the confirmed authority changes', () async {
+    installMemoryPreferences({DeviceDataOwnership.key: 'old-account'});
+    addTearDown(() => CorePreferences.installFactory(null));
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.put('old', originalWorkout('old'));
+    final lease = await DeviceDataOwnership.beginRestore();
+    try {
+      var checks = 0;
+      await expectLater(BackupService().mergeLegacyRecords(
+        workouts: [originalWorkout('new')], ownershipLease: lease,
+        allowCommit: () => ++checks < 3,
+      ), throwsStateError);
+      expect(checks, 3);
+      expect(history.keys, ['old']);
+      expect(await DeviceDataOwnership.owner(), DeviceDataOwnership.pendingRestore);
+    } finally {
+      DeviceDataOwnership.releaseRestore(lease);
+    }
+    expect(await DeviceDataOwnership.canPublish('old-account'), isFalse);
+  });
+
+  test('reflection migration and queued note finish before restore rollback', () async {
+    final service = BackupService();
+    final meta = Hive.box<dynamic>(HiveBoxes.metadata);
+    final favorites = Hive.box<HiveFavoriteVerse>(HiveBoxes.favoriteVerses);
+    const verse = Verse(book: 'Test', chapter: 1, verse: 1, text: 'Fixture');
+    final date = DateTime.utc(2026, 12, 19);
+    await favorites.put('old', HiveFavoriteVerse(id: verse.id, book: verse.book,
+        chapter: verse.chapter, verse: verse.verse, text: verse.text, savedAt: date));
+    final repository = ReflectionJournalRepository(meta, favorites: favorites);
+    final id = repository.getEntries().single.id;
+    final save = repository.saveVerse(verse: verse, mood: 'General', createdAt: date);
+    final edit = ReflectionJournalRepository(meta, favorites: favorites)
+        .updateNote(id, 'local fixture');
+    expect(service.createBackup, throwsStateError);
+    var checks = 0;
+    final rollback = expectLater(service.restoreBackup({'settings': {}},
+        allowCommit: () => ++checks < 3), throwsStateError);
+    final rejected = expectLater(repository.delete(id), throwsStateError);
+    await Future.wait([save, edit, rollback, rejected]);
+    expect(repository.getEntries().single.note, 'local fixture');
+    expect(favorites.isEmpty, isTrue);
   });
 
   test('B1.8: database startup recovery runs after opening typed boxes', () {

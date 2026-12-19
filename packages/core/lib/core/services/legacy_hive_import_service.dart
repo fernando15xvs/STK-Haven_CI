@@ -1,3 +1,4 @@
+import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/core/config/storage_namespace.dart';
 import 'package:core/core/services/backup_service.dart';
 import 'package:core/database/hive/models/hive_exercise.dart';
@@ -106,7 +107,10 @@ class LegacyHiveImportService {
 
   /// Must be called ONLY after the user confirms importing the local archives
   /// into the currently selected device profile; never merge silently.
-  Future<BackupLegacyMergeResult> importRecognized() async {
+  Future<BackupLegacyMergeResult> importRecognized({
+    DeviceDataRestoreLease? ownershipLease,
+    bool Function()? allowCommit,
+  }) async {
     final scan = await inspect();
     if (!scan.safeToImport) {
       throw StateError(
@@ -118,6 +122,8 @@ class LegacyHiveImportService {
       exercises: scan.exercises,
       routines: scan.routines,
       workouts: scan.workouts,
+      ownershipLease: ownershipLease,
+      allowCommit: allowCommit,
     );
   }
 }

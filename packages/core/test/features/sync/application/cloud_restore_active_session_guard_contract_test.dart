@@ -51,8 +51,14 @@ void main() {
     expect(restore, contains('allowCommit: () =>'));
     expect(restore,contains('confirmPreview == null ||'));
     expect(restore.indexOf('DeviceDataOwnership.beginRestore()'),lessThan(restore.indexOf('await _backupService.restoreBackup(')));
-    expect(restore.indexOf('DeviceDataOwnership.markRestored(userId)'),greaterThan(restore.indexOf('await _backupService.restoreBackup(')));
+    expect(restore.indexOf('DeviceDataOwnership.markRestored(userId,'),greaterThan(restore.indexOf('await _backupService.restoreBackup(')));
     expect(restore, contains('ref.read(activeWorkoutProvider).session == null'));
+    expect(restore, contains('ownershipLease: lease'));
+    expect(restore, contains('DeviceDataOwnership.releaseRestore(ownershipLease)'));
+    expect(upload.indexOf('DeviceDataOwnership.beginPublication('),
+        lessThan(upload.indexOf('.upsert(')));
+    expect(upload.indexOf('DeviceDataOwnership.releasePublication(publication)'),
+        greaterThan(upload.indexOf('.upsert(')));
   });
 
 

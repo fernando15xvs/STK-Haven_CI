@@ -151,7 +151,7 @@ void main(){
     final dialog=flow.indexOf('final confirmed = await showDialog<bool>(');
     final confirmed=flow.indexOf('confirmed != true');
     final guard=flow.lastIndexOf('ref.read(activeWorkoutProvider).session != null');
-    final write=flow.indexOf('await importer.importRecognized()');
+    final write=flow.indexOf('await importer.importRecognized(');
     expect(preview,greaterThanOrEqualTo(0));
     expect(safe,greaterThan(preview));
     expect(dialog,greaterThan(safe));
@@ -162,6 +162,9 @@ void main(){
     expect(flow,contains('No se subirán automáticamente a la nube.'));
     expect(flow,contains("markRestored(source: 'archivo antiguo')"));
     expect(flow,isNot(contains('Hive.deleteBoxFromDisk(')));
+    expect(flow,contains('ownershipLease: lease'));
+    expect(flow,contains('allowCommit: () =>'));
+    expect(flow,contains('DeviceDataOwnership.releaseRestore(ownershipLease)'));
   });
 
 }

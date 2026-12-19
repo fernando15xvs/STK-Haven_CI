@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/sync/application/cloud_backup_allowance_provider.dart';
 import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/core/services/supabase_client_gateway.dart';
@@ -236,10 +237,14 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       clearMessage: true,
       isError: false,
     );
+    DeviceDataPublicationLease? publication;
     try {
       if(!await DeviceDataOwnership.canPublish(userId)){
         _fail('Revisa la asociación de los datos locales desde Cuenta STK Haven antes de subirlos.');return false;
       }
+      publication = await DeviceDataOwnership.beginPublication(
+        userId, stillCurrent: () => _sameCloudSession(userId, token),
+      );
       await ref.read(settingsProvider.notifier).flushPendingWrites();
       final backupString = _backupService.createBackup();
       final decoded = jsonDecode(backupString);
@@ -285,6 +290,8 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     } catch (_) {
       _fail('No se pudo subir la copia. Verifica internet y configuración de Supabase.');
       return false;
+    } finally {
+      if (publication != null) DeviceDataOwnership.releasePublication(publication);
     }
   }
 
@@ -312,7 +319,9 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
       clearMessage: true,
       isError: false,
     );
+    DeviceDataRestoreLease? ownershipLease;
     try {
+      final previewEpoch = WorkoutOperationGuard.captureStorageEpoch();
       final row = await _client
           .from(_table)
           .select('backup_payload, updated_at')
@@ -354,24 +363,29 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
         return false;
       }
       await ref.read(settingsProvider.notifier).flushPendingWrites();
-      await DeviceDataOwnership.beginRestore();
+      WorkoutOperationGuard.requireStorageEpoch(previewEpoch);
+      final lease = await DeviceDataOwnership.beginRestore();
+      ownershipLease = lease;
       await _backupService.restoreBackup(
         validation.parsedData!,
         schemaVersion:
             validation.schemaVersion ?? BackupService.currentBackupSchemaVersion,
+        ownershipLease: lease,
         allowCommit: () =>
             _sameCloudSession(userId, token) &&
             ref.read(activeWorkoutProvider).session == null,
       );
       if (!_sameCloudSession(userId, token)) {
-        _fail('La cuenta cambió durante la restauración. Se protegieron los datos locales.');
+        _fail('La cuenta cambió durante la restauración. Revisa los datos locales antes de compartirlos.');
         return false;
       }
       await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
       await BackupActivityService.markRestored(source: 'nube');
       _invalidateRestoredState();
       if(!_sameCloudSession(userId,token))throw StateError('La cuenta cambió.');
-      await DeviceDataOwnership.markRestored(userId);
+      await DeviceDataOwnership.markRestored(userId,
+        lease: lease, stillCurrent: () => _sameCloudSession(userId, token),
+      );
       if(!_sameCloudSession(userId,token))throw StateError('La cuenta cambió.');
 
       final updatedRaw = row['updated_at']?.toString();
@@ -389,6 +403,8 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     } catch (_) {
       _fail('No se pudo completar la restauración. Comprueba tus datos locales antes de reintentarlo.');
       return false;
+    } finally {
+      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
     }
   }
 

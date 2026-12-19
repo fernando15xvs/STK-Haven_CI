@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/sync/application/cloud_backup_allowance_provider.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
@@ -308,7 +309,9 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
 
     final openingUser=ref.read(appIdentityProvider).userId;
     const importer = LegacyHiveImportService();
+    DeviceDataRestoreLease? ownershipLease;
     try {
+      final previewEpoch = WorkoutOperationGuard.captureStorageEpoch();
       final scan = await importer.inspect();
       if (!context.mounted) return;
       if (!scan.safeToImport) {
@@ -364,15 +367,23 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       }
 
       if(ref.read(appIdentityProvider).userId!=openingUser||ref.read(cloudSyncProvider).busy)return;
-      await DeviceDataOwnership.beginRestore();
+      WorkoutOperationGuard.requireStorageEpoch(previewEpoch);
+      final lease = await DeviceDataOwnership.beginRestore();
+      ownershipLease = lease;
       if(!context.mounted||ref.read(appIdentityProvider).userId!=openingUser||ref.read(activeWorkoutProvider).session!=null||ref.read(cloudSyncProvider).busy)return;
-      final result = await importer.importRecognized();
-      await DeviceDataOwnership.requireReview();
+      final result = await importer.importRecognized(
+        ownershipLease: lease,
+        allowCommit: () => context.mounted &&
+            ref.read(appIdentityProvider).userId == openingUser &&
+            ref.read(activeWorkoutProvider).session == null &&
+            !ref.read(cloudSyncProvider).busy,
+      );
       if (result.imported > 0) {
         await TrainingProgramRepository.fromHive().hydrateFromBackupMetadata();
         await BackupActivityService.markRestored(source: 'archivo antiguo');
         ref.read(restoredDataInvalidatorProvider)();
       }
+      await DeviceDataOwnership.requireReview(lease);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
@@ -391,6 +402,8 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
           ),
         ));
       }
+    } finally {
+      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
     }
   }
 
@@ -411,6 +424,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
     }
 
     final openingUser = ref.read(appIdentityProvider).userId;
+    final previewEpoch = WorkoutOperationGuard.captureStorageEpoch();
     final jsonString = await _backupFileService.pickBackupFile();
     if (jsonString == null) return;
 
@@ -449,13 +463,17 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       return;
     }
 
+    DeviceDataRestoreLease? ownershipLease;
     try {
       await ref.read(settingsProvider.notifier).flushPendingWrites();
-      await DeviceDataOwnership.beginRestore();
+      WorkoutOperationGuard.requireStorageEpoch(previewEpoch);
+      final lease = await DeviceDataOwnership.beginRestore();
+      ownershipLease = lease;
       await _backupService.restoreBackup(
         parsed,
         schemaVersion: result.schemaVersion ??
             BackupService.currentBackupSchemaVersion,
+        ownershipLease: lease,
         allowCommit: () => context.mounted && ref.read(appIdentityProvider).userId == openingUser &&
             ref.read(activeWorkoutProvider).session == null && !ref.read(cloudSyncProvider).busy,
       );
@@ -463,7 +481,7 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
       // Record a restore only after Hive/program hydration succeeds.
       await BackupActivityService.markRestored(source: 'local');
       ref.read(restoredDataInvalidatorProvider)();
-      await DeviceDataOwnership.requireReview();
+      await DeviceDataOwnership.requireReview(lease);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -484,6 +502,8 @@ class _BackupStatusPageState extends ConsumerState<BackupStatusPage> {
           ),
         );
       }
+    } finally {
+      if (ownershipLease != null) DeviceDataOwnership.releaseRestore(ownershipLease);
     }
   }
 

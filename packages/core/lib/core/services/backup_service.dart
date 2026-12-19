@@ -1,3 +1,4 @@
+import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
@@ -118,7 +119,13 @@ class BackupService {
     List<HiveExercise> exercises = const [],
     List<HiveRoutine> routines = const [],
     List<HiveWorkoutSession> workouts = const [],
+    DeviceDataRestoreLease? ownershipLease,
+    bool Function()? allowCommit,
   }) async {
+    DeviceDataOwnership.requireRestoreAccess(ownershipLease);
+    if (allowCommit != null && !allowCommit()) {
+      throw StateError('La cuenta cambió antes de importar los datos.');
+    }
     WorkoutTimingJournal.requireIdle();
     ProgramDraftJournal.requireIdle();
     if (_restoreInProgress) {
@@ -131,6 +138,7 @@ class BackupService {
         exercises: exercises,
         routines: routines,
         workouts: workouts,
+        allowCommit: allowCommit,
       );
     } finally {
       _restoreInProgress = false;
@@ -152,6 +160,7 @@ class BackupService {
     required List<HiveExercise> exercises,
     required List<HiveRoutine> routines,
     required List<HiveWorkoutSession> workouts,
+    bool Function()? allowCommit,
   }) async {
     await _requireNoActiveDraft();
     await LocalRestoreWriteGate.waitForWrites();
@@ -205,7 +214,10 @@ class BackupService {
         updated,
         schemaVersion: currentBackupSchemaVersion,
         preserveLocalHabits: true,
+        allowCommit: allowCommit,
       );
+    } else if (allowCommit != null && !allowCommit()) {
+      throw StateError('La cuenta cambió antes de terminar la importación.');
     }
     return result;
   }
@@ -283,7 +295,9 @@ class BackupService {
     // Cloud callers can withdraw authority during a long-running restore.
     // If it changes, the durable journal rolls back ALL local box writes.
     bool Function()? allowCommit,
+    DeviceDataRestoreLease? ownershipLease,
   }) async {
+    DeviceDataOwnership.requireRestoreAccess(ownershipLease);
     WorkoutTimingJournal.requireIdle();
     ProgramDraftJournal.requireIdle();
     if (allowCommit != null && !allowCommit()) {
@@ -382,6 +396,7 @@ class BackupService {
   /// are available, but BEFORE providers can use partially restored records.
   /// Returns false when the previous shutdown had no unfinished restore.
   static Future<bool> recoverInterruptedRestore() async {
+    DeviceDataOwnership.requireRestoreAccess(null);
     if (_restoreInProgress) {
       throw StateError('Ya hay una restauración de datos en curso.');
     }
