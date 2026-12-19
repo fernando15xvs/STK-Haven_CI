@@ -8,6 +8,8 @@ import 'package:core/features/workout/application/workout_history_provider.dart'
 import 'dart:io';
 
 import 'package:core/core/services/backup_service.dart';
+import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/workout/data/workout_repository.dart';
 import 'package:core/features/recovery/application/sleep_diary.dart';
 import 'package:core/database/hive/hive_adapters.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -417,6 +419,151 @@ void main() {
     expect(Hive.box<dynamic>(HiveBoxes.restoreJournal)
         .containsKey(BackupService.pendingRestoreJournalKey), isFalse);
     expect(await BackupService.recoverInterruptedRestore(), isFalse);
+  });
+
+  test('exports and new recovery writers are blocked while a restore owns the lock', () async {
+    final service = BackupService();
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.put('original', originalWorkout('original'));
+    final expected = WorkoutRepository(history).getSession('original')!;
+    final restore = service.restoreBackup({'settings': {}});
+    expect(BackupService.isRestoreInProgress, isTrue);
+    expect(service.createBackup, throwsStateError);
+    final programBlocked = expectLater(
+      ProgramDraftJournal.begin(['new-routine']), throwsStateError,
+    );
+    final timingBlocked = expectLater(
+      WorkoutTimingJournal.correct(expected, expected.startedAt, 60, DateTime.now()),
+      throwsStateError,
+    );
+    final historyBlocked = expectLater(
+      WorkoutRepository(history).saveWorkoutSession(expected), throwsStateError,
+    );
+    final deletionBlocked = expectLater(
+      WorkoutRepository(history).deleteIncompleteWorkoutSession(expected.id),
+      throwsStateError,
+    );
+    await Future.wait([
+      programBlocked, timingBlocked, historyBlocked, deletionBlocked, restore,
+    ]);
+    expect(BackupService.isRestoreInProgress, isFalse);
+    expect(service.validateBackup(service.createBackup()).isValid, isTrue);
+    expect(history.isEmpty, isTrue);
+  });
+
+  test('restore drains prior program writes and rejects new ones', () async {
+    final programsBox = await Hive.openBox<dynamic>(HiveBoxes.trainingPrograms);
+    final programs = TrainingProgramRepository(programsBox);
+    final now = DateTime(2026, 12, 17);
+    final program = TrainingProgram(
+      id: 'before', name: 'Before', routineIds: ['routine'],
+      createdAt: now, startedAt: now, targetSessionsPerWeek: 1,
+      scheduleMode: ProgramScheduleMode.flexible,
+    );
+    final accepted = programs.save(program);
+    // The accepted write must reach canonical metadata before the restore
+    // snapshots it, even when restore takes the lock in the same turn.
+    var checks = 0;
+    final restore = BackupService().restoreBackup(
+      {'settings': {}}, allowCommit: () => ++checks < 3,
+    );
+    final rejected = expectLater(
+      programs.save(program.copyWith(id: 'late')), throwsStateError,
+    );
+    final rolledBack = expectLater(restore, throwsStateError);
+    await Future.wait([accepted, rejected, rolledBack]);
+    expect(programs.getById('before')?.toJson(), program.toJson());
+    expect(programs.getById('late'), isNull);
+  });
+
+  test('pending restore blocks export and no-op legacy merge until recovered', () async {
+    final service = BackupService();
+    final journal = Hive.box<dynamic>(HiveBoxes.restoreJournal);
+    final snapshot = service.createBackup();
+    await journal.put(BackupService.pendingRestoreJournalKey, {
+      'format': 'stk_haven_restore_journal_v1',
+      'backup': snapshot,
+    });
+    expect(service.createBackup, throwsStateError);
+    await expectLater(service.mergeLegacyRecords(), throwsStateError);
+    expect(journal.containsKey(BackupService.pendingRestoreJournalKey), isTrue);
+    expect(await BackupService.recoverInterruptedRestore(), isTrue);
+    expect(service.validateBackup(service.createBackup()).isValid, isTrue);
+  });
+
+  test('private habit data remains local and survives rollback and restart', () async {
+    final service = BackupService();
+    final habits = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    final journal = Hive.box<dynamic>(HiveBoxes.restoreJournal);
+    final local = <String, dynamic>{
+      'task::local': {'id': 'local', 'visibility': 'private', 'notes': 'private task'},
+      'completion::local': {'taskId': 'local', 'note': 'private completion'},
+      'runtime::flag': {'value': DateTime.utc(2026, 12, 17)},
+    };
+    await habits.putAll(local);
+    final exported = service.createBackup();
+    expect(exported, isNot(contains('private task')));
+    expect(exported, isNot(contains('private completion')));
+    expect(exported, isNot(contains('runtime::flag')));
+
+    Map<dynamic, dynamic>? interrupted;
+    var checks = 0;
+    await expectLater(service.restoreBackup({'settings': {}}, allowCommit: () {
+      checks++;
+      if (checks == 2) {
+        final raw = journal.get(BackupService.pendingRestoreJournalKey) as Map;
+        interrupted = Map<dynamic, dynamic>.from(raw);
+        expect(raw['backup'], isNot(contains('private task')));
+        expect(raw['local_habit_tasks'], local);
+        expect(service.createBackup, throwsStateError);
+      }
+      // Reject after all destination writes, forcing real rollback.
+      return checks < 3;
+    }), throwsStateError);
+    expect(checks, 3);
+    expect(habits.toMap(), local);
+    expect(journal.containsKey(BackupService.pendingRestoreJournalKey), isFalse);
+
+    // Reintroduce the exact new journal written by the restore above and
+    // simulate termination before rollback could run.
+    await journal.put(BackupService.pendingRestoreJournalKey, interrupted!);
+    await journal.flush();
+    await habits.clear();
+    await Hive.close();
+    Hive.init(tempDir.path);
+    await openRestoreBoxes();
+    expect(await BackupService.recoverInterruptedRestore(), isTrue);
+    expect(Hive.box<dynamic>(HiveBoxes.habitTasks).toMap(), local);
+    expect(service.createBackup(), isNot(contains('private completion')));
+  });
+
+  test('malformed local-only rollback data fails closed', () async {
+    final service = BackupService();
+    final journal = Hive.box<dynamic>(HiveBoxes.restoreJournal);
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    final snapshot = service.createBackup();
+    await history.put('keep', originalWorkout('keep'));
+    await journal.put(BackupService.pendingRestoreJournalKey, {
+      'format': 'stk_haven_restore_journal_v1',
+      'backup': snapshot,
+      'local_habit_tasks': 'invalid',
+    });
+    await expectLater(BackupService.recoverInterruptedRestore(), throwsStateError);
+    expect(history.containsKey('keep'), isTrue);
+    expect(journal.containsKey(BackupService.pendingRestoreJournalKey), isTrue);
+  });
+
+  test('successful external restore does not carry private notes to the new dataset', () async {
+    final service = BackupService();
+    final habits = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    await habits.put('task::old', {'id': 'old', 'notes': 'old local note'});
+    await service.restoreBackup({
+      'settings': {},
+      'habitTasksStore': {'task::new': {'id': 'new', 'notes': ''}},
+    });
+    expect(habits.containsKey('task::old'), isFalse);
+    expect(habits.containsKey('task::new'), isTrue);
+    expect(service.createBackup(), isNot(contains('old local note')));
   });
 
   test('B1.8: database startup recovery runs after opening typed boxes', () {

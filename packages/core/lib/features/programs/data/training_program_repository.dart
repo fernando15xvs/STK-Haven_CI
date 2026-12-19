@@ -19,8 +19,14 @@ class TrainingProgramRepository {
   final Box _metadataBox;
   static final _queues = Expando<Future<void>>('program writes');
 
-  Future<T> _enqueue<T>(Future<T> Function() operation) {
-    final previous = _queues[_metadataBox] ?? Future<void>.value();
+  /// Drain previously accepted writes before a destructive restore can
+  /// snapshot or replace the canonical metadata shadow.
+  static Future<void> waitForMetadataWrites(Box metadataBox) =>
+      _queues[metadataBox] ?? Future<void>.value();
+
+  Future<T> _enqueue<T>(Future<T> Function() operation) async {
+    WorkoutOperationGuard.requireStorageAvailable();
+    final previous = waitForMetadataWrites(_metadataBox);
     final current = previous.then((_) => operation());
     _queues[_metadataBox] = current.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return current;

@@ -5,6 +5,7 @@ import 'package:core/database/hive/models/hive_workout_session.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/programs/application/program_routine_order_policy.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 
 /// Device-only intent. Before any new routine write, record the exact new
 /// IDs. On restart the authoritative program shadow determines which writes
@@ -23,6 +24,7 @@ class ProgramDraftJournal {
   }
 
   static Future<ProgramDraftJournal> begin(Iterable<String> ids) async {
+    WorkoutOperationGuard.requireStorageAvailable();
     requireIdle();
     _busy=true;
     try{

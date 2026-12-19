@@ -64,6 +64,13 @@ void main() {
       () async {
     final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
     final workouts = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    final habits = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    final localHabits = <String, dynamic>{
+      'task::private': {'id': 'private', 'notes': 'local note'},
+      'completion::private': {'taskId': 'private', 'note': 'local completion'},
+      'runtime::flag': DateTime.utc(2026, 12, 17),
+    };
+    await habits.putAll(localHabits);
     await metadata.put('db_version', 2);
     await metadata.put('user_experience_profile_v1', {'trainingDaysPerWeek': 4});
     await workouts.put('existing', oldWorkout('existing', 'Actual'));
@@ -107,6 +114,7 @@ void main() {
     expect(Hive.box<HiveExercise>(HiveBoxes.exercises)
         .get('exercise-old')!.name, 'Press histórico');
     expect(metadata.get('db_version'), 2);
+    expect(habits.toMap(), localHabits);
     expect((metadata.get('user_experience_profile_v1') as Map)
         ['trainingDaysPerWeek'], 4);
     expect(Hive.box(HiveBoxes.restoreJournal).isEmpty, isTrue);
@@ -166,7 +174,7 @@ void main() {
     final merge=code.substring(start,end);
     final guard=merge.indexOf('if (_restoreInProgress)');
     final lock=merge.indexOf('_restoreInProgress = true;');
-    final snapshot=merge.indexOf('final existing = validateBackup(createBackup());');
+    final snapshot=merge.indexOf('final existing = validateBackup(_createBackupSnapshot());');
     final apply=merge.indexOf('await _restoreBackupWithJournal(');
     expect(guard,greaterThanOrEqualTo(0));
     expect(lock,greaterThan(guard));

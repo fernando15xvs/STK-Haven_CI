@@ -20,6 +20,7 @@ class WorkoutRepository {
   WorkoutRepository(this._box);
 
   Future<void> saveWorkoutSession(WorkoutSession session) async {
+    WorkoutOperationGuard.requireStorageAvailable();
     WorkoutTimingJournal.requireIdle();
     if (WorkoutOperationGuard.launchInProgress ||
         WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey)) {
@@ -82,6 +83,7 @@ class WorkoutRepository {
   /// Remove a previously saved *partial* snapshot when its active draft is
   /// discarded. Never delete a completed historical workout with the same id.
   Future<bool> deleteIncompleteWorkoutSession(String id) async {
+    WorkoutOperationGuard.requireStorageAvailable();
     WorkoutTimingJournal.requireIdle();
     if (!_box.containsKey(id) || !canDiscardIncompleteWorkout(id)) return false;
     await _box.delete(id);
@@ -235,6 +237,8 @@ class WorkoutTimingJournal {
   static WorkoutRepository _history()=>WorkoutRepository(Hive.box<HiveWorkoutSession>(HiveBoxes.history));
 
   static Future<WorkoutSession> correct(WorkoutSession expected,DateTime start,int minutes,DateTime now) async {
+    WorkoutOperationGuard.requireStorageAvailable();
+    WorkoutOperationGuard.requireNoPendingWorkout();
     requireIdle();
     ProgramDraftJournal.requireIdle();
     _busy=true;

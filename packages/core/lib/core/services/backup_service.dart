@@ -1,4 +1,5 @@
 import 'package:core/features/programs/data/program_draft_journal.dart';
+import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/workout/data/workout_repository.dart';
 import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
@@ -49,6 +50,7 @@ class BackupService {
   static const int currentBackupSchemaVersion = 11;
   static const String pendingRestoreJournalKey = 'pending_restore_v1';
   static const String _journalFormat = 'stk_haven_restore_journal_v1';
+  static const String _localHabitTasksKey = 'local_habit_tasks';
 
   // All BackupService instances (local + cloud) share one writer and one
   // recovery lock. The on-disk journal below protects against process death.
@@ -57,6 +59,13 @@ class BackupService {
   static bool get isRestoreInProgress => _restoreInProgress;
 
   String createBackup() {
+    // An export is not the private rollback snapshot. Never let a local or
+    // cloud caller observe the boxes halfway through a restore.
+    WorkoutOperationGuard.requireStorageAvailable();
+    return _createBackupSnapshot();
+  }
+
+  String _createBackupSnapshot() {
     WorkoutOperationGuard.requireNoPendingWorkout();
     ProgramDraftJournal.requireIdle();
     WorkoutTimingJournal.requireIdle();
@@ -109,9 +118,11 @@ class BackupService {
     List<HiveWorkoutSession> workouts = const [],
   }) async {
     WorkoutTimingJournal.requireIdle();
+    ProgramDraftJournal.requireIdle();
     if (_restoreInProgress) {
       throw StateError('Ya hay una restauración de datos en curso.');
     }
+    WorkoutOperationGuard.requireStorageAvailable();
     _restoreInProgress = true;
     try {
       return await _mergeLegacyRecordsLocked(
@@ -141,7 +152,8 @@ class BackupService {
     required List<HiveWorkoutSession> workouts,
   }) async {
     await _requireNoActiveDraft();
-    final existing = validateBackup(createBackup());
+    await TrainingProgramRepository.waitForMetadataWrites(Hive.box(HiveBoxes.metadata));
+    final existing = validateBackup(_createBackupSnapshot());
     if (!existing.isValid || existing.parsedData == null) {
       throw StateError('Los datos locales no permiten una migración segura.');
     }
@@ -187,7 +199,10 @@ class BackupService {
     );
     if (result.imported > 0) {
       await _restoreBackupWithJournal(
-        updated, schemaVersion: currentBackupSchemaVersion);
+        updated,
+        schemaVersion: currentBackupSchemaVersion,
+        preserveLocalHabits: true,
+      );
     }
     return result;
   }
@@ -267,12 +282,14 @@ class BackupService {
     bool Function()? allowCommit,
   }) async {
     WorkoutTimingJournal.requireIdle();
+    ProgramDraftJournal.requireIdle();
     if (allowCommit != null && !allowCommit()) {
       throw StateError('La cuenta cambió antes de restaurar la copia.');
     }
     if (_restoreInProgress) {
       throw StateError('Ya hay una restauración de datos en curso.');
     }
+    WorkoutOperationGuard.requireStorageAvailable();
     _restoreInProgress = true;
     try {
       await _restoreBackupWithJournal(
@@ -287,11 +304,13 @@ class BackupService {
     Map<String, dynamic> data, {
     required int schemaVersion,
     bool Function()? allowCommit,
+    bool preserveLocalHabits = false,
   }) async {
     // Preflight must run before even opening a journal or touching a box.
     // A malformed imported file cannot trigger a destructive write.
     _mapDataToHiveObjects(data, schemaVersion);
     await _requireNoActiveDraft();
+    await TrainingProgramRepository.waitForMetadataWrites(Hive.box(HiveBoxes.metadata));
     final journal = await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
     if (journal.containsKey(pendingRestoreJournalKey)) {
       throw StateError(
@@ -303,7 +322,11 @@ class BackupService {
     // Persist the previous device state BEFORE the first box.clear().
     // A power loss then restores the previous snapshot on next app launch,
     // rather than booting with a partially replaced training history.
-    final snapshot = createBackup();
+    final snapshot = _createBackupSnapshot();
+    // General exports deliberately redact private habit notes and runtime
+    // keys. Recovery is device-only and must restore the exact local store.
+    // Keep the raw Hive map separate from the portable backup payload.
+    final localHabitTasks = Hive.box<dynamic>(HiveBoxes.habitTasks).toMap();
     final check = validateBackup(snapshot);
     if (!check.isValid) {
       throw StateError(
@@ -314,6 +337,7 @@ class BackupService {
       'format': _journalFormat,
       'backup': snapshot,
       'db_version': Hive.box(HiveBoxes.metadata).get('db_version'),
+      _localHabitTasksKey: localHabitTasks,
     });
     await journal.flush();
 
@@ -321,7 +345,11 @@ class BackupService {
       if (allowCommit != null && !allowCommit()) {
         throw StateError('La cuenta cambió durante la restauración.');
       }
-      await _restoreBackupLocked(data, schemaVersion: schemaVersion);
+      await _restoreBackupLocked(
+        data,
+        schemaVersion: schemaVersion,
+        localHabitTasks: preserveLocalHabits ? localHabitTasks : null,
+      );
       // The network session may have expired while Hive awaited disk writes.
       // Abort and replay the old snapshot BEFORE removing the recovery journal.
       if (allowCommit != null && !allowCommit()) {
@@ -384,15 +412,25 @@ class BackupService {
       );
     }
 
+    final localHabitTasks = raw[_localHabitTasksKey];
+    if (raw.containsKey(_localHabitTasksKey) && localHabitTasks is! Map) {
+      throw StateError('El registro de recuperación local no es válido.');
+    }
+    // Older journals did not save local-only habit data; remain compatible
+    // with them, but use the exact local map for every new journal.
+
     // Recovery is idempotent. A crash during recovery leaves the journal
     // intact, so the next launch can safely retry the same old snapshot.
     await _restoreBackupLocked(
       validation.parsedData!,
       schemaVersion: validation.schemaVersion!,
+      localHabitTasks: localHabitTasks is Map
+          ? Map<dynamic, dynamic>.from(localHabitTasks) : null,
     );
     final savedVersion = raw['db_version'];
     if (savedVersion is int) {
       await Hive.box(HiveBoxes.metadata).put('db_version', savedVersion);
+      await Hive.box(HiveBoxes.metadata).flush();
     }
     await journal.delete(pendingRestoreJournalKey);
     await journal.flush();
@@ -401,6 +439,7 @@ class BackupService {
   Future<void> _restoreBackupLocked(
     Map<String, dynamic> data, {
     required int schemaVersion,
+    Map<dynamic, dynamic>? localHabitTasks,
   }) async {
     final parsed = _mapDataToHiveObjects(data, schemaVersion);
 
@@ -428,6 +467,15 @@ class BackupService {
     final snapshotRecovery = recoveryBox.toMap();
     final snapshotHabitTasks = habitTasksBox.toMap();
     final installedDbVersion = snapshotMeta['db_version'];
+
+    Future<void> flushStores() async {
+      await Future.wait<void>([
+        metaBox.flush(), exercisesBox.flush(), routinesBox.flush(),
+        historyBox.flush(), prBox.flush(), bodyBox.flush(),
+        favVerseBox.flush(), gamificationBox.flush(), hydrationBox.flush(),
+        recoveryBox.flush(), habitTasksBox.flush(),
+      ]);
+    }
 
     try {
       await metaBox.clear();
@@ -476,11 +524,14 @@ class BackupService {
       if (hydration.isNotEmpty) await hydrationBox.putAll(hydration);
       final recovery = parsed['recovery'] as Map<String, dynamic>;
       if (recovery.isNotEmpty) await recoveryBox.putAll(recovery);
-      final habitTasksStore =
-          parsed['habitTasksStore'] as Map<String, dynamic>;
+      final habitTasksStore = localHabitTasks ??
+          (parsed['habitTasksStore'] as Map<String, dynamic>);
       if (habitTasksStore.isNotEmpty) {
         await habitTasksBox.putAll(habitTasksStore);
       }
+      // The recovery marker may be removed only after all restored stores
+      // are durable, not merely visible in Hive's in-memory maps.
+      await flushStores();
     } catch (_) {
       // Rollback is best-effort across multiple Hive boxes, not an atomic
       // transaction. Never claim success if rollback itself fails.
@@ -508,6 +559,7 @@ class BackupService {
         await hydrationBox.putAll(snapshotHydration);
         await recoveryBox.putAll(snapshotRecovery);
         await habitTasksBox.putAll(snapshotHabitTasks);
+        await flushStores();
       } catch (_) {
         throw StateError(
           'La restauración falló y no se pudo confirmar la reversión. '
