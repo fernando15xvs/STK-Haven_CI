@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/features/programs/data/program_draft_journal.dart';
 import 'package:core/features/programs/data/training_program_repository.dart';
 import 'package:core/features/workout/data/workout_repository.dart';
@@ -62,6 +63,7 @@ class BackupService {
     // An export is not the private rollback snapshot. Never let a local or
     // cloud caller observe the boxes halfway through a restore.
     WorkoutOperationGuard.requireStorageAvailable();
+    LocalRestoreWriteGate.requireIdle();
     return _createBackupSnapshot();
   }
 
@@ -152,6 +154,7 @@ class BackupService {
     required List<HiveWorkoutSession> workouts,
   }) async {
     await _requireNoActiveDraft();
+    await LocalRestoreWriteGate.waitForWrites();
     await TrainingProgramRepository.waitForMetadataWrites(Hive.box(HiveBoxes.metadata));
     final existing = validateBackup(_createBackupSnapshot());
     if (!existing.isValid || existing.parsedData == null) {
@@ -310,6 +313,7 @@ class BackupService {
     // A malformed imported file cannot trigger a destructive write.
     _mapDataToHiveObjects(data, schemaVersion);
     await _requireNoActiveDraft();
+    await LocalRestoreWriteGate.waitForWrites();
     await TrainingProgramRepository.waitForMetadataWrites(Hive.box(HiveBoxes.metadata));
     final journal = await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
     if (journal.containsKey(pendingRestoreJournalKey)) {
@@ -385,6 +389,8 @@ class BackupService {
     try {
       final journal = await Hive.openBox<dynamic>(HiveBoxes.restoreJournal);
       if (!journal.containsKey(pendingRestoreJournalKey)) return false;
+      await LocalRestoreWriteGate.waitForWrites();
+      await TrainingProgramRepository.waitForMetadataWrites(Hive.box(HiveBoxes.metadata));
       await BackupService()._recoverInterruptedRestoreLocked(journal);
       return true;
     } finally {

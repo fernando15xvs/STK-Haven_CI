@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:hive/hive.dart';
 
 class ExercisePersonalSettings {
@@ -73,7 +74,7 @@ class ExercisePersonalSettingsRepository {
   Future<void> save(
     String exerciseId,
     ExercisePersonalSettings settings,
-  ) async {
+  ) => LocalRestoreWriteGate.enqueue(_metadataBox, () async {
     final id = exerciseId.trim();
     if (id.isEmpty) return;
 
@@ -88,9 +89,10 @@ class ExercisePersonalSettingsRepository {
     );
     all[id] = normalized.toJson();
     await _metadataBox.put(storageKey, all);
-  }
+  });
 
-  Future<void> remove(String exerciseId) async {
+  Future<void> remove(String exerciseId) =>
+      LocalRestoreWriteGate.enqueue(_metadataBox, () async {
     final id = exerciseId.trim();
     if (id.isEmpty) return;
 
@@ -99,5 +101,5 @@ class ExercisePersonalSettingsRepository {
     );
     if (all.remove(id) == null) return;
     await _metadataBox.put(storageKey, all);
-  }
+  });
 }

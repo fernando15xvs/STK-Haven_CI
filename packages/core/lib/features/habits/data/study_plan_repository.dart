@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/study_plan.dart';
 import 'package:hive/hive.dart';
 
@@ -35,12 +36,12 @@ class StudyPlanRepository {
     if(raw is! Map)return (seconds:0,read:false,habitId:null);
     return (seconds:((raw['seconds'] as num?)?.toInt()??0).clamp(0,86400).toInt(),read:raw['read']==true,habitId:raw['habitId'] is String?raw['habitId'] as String:null);
   }
-  Future<void> saveDraft(String enrollmentId,int stepIndex,{required int seconds,required bool read,String? habitId})=>_box.put(_draftKey(enrollmentId,stepIndex),{'seconds':seconds.clamp(0,86400).toInt(),'read':read,'habitId':habitId});
-  Future<void> clearDraft(String enrollmentId,int stepIndex)=>_box.delete(_draftKey(enrollmentId,stepIndex));
+  Future<void> saveDraft(String enrollmentId,int stepIndex,{required int seconds,required bool read,String? habitId})=>LocalRestoreWriteGate.run(()=>_box.put(_draftKey(enrollmentId,stepIndex),{'seconds':seconds.clamp(0,86400).toInt(),'read':read,'habitId':habitId}));
+  Future<void> clearDraft(String enrollmentId,int stepIndex)=>LocalRestoreWriteGate.run(()=>_box.delete(_draftKey(enrollmentId,stepIndex)));
   Future<void> save(StudyPlanEnrollment enrollment) {
-    return _box.put(
+    return LocalRestoreWriteGate.run(() => _box.put(
       '$enrollmentPrefix${enrollment.id}',
       enrollment.toJson(),
-    );
+    ));
   }
 }

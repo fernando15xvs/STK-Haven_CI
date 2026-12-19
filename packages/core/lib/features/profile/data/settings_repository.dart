@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:hive/hive.dart';
 import 'package:core/domain/models/settings_state.dart';
 
@@ -18,7 +19,7 @@ class SettingsRepository {
     return SettingsState.fromJson(json);
   }
 
-  Future<void> saveSettings(SettingsState settings) async {
-    await _box.put(storageKey, settings.toJson());
-  }
+  Future<void> saveSettings(SettingsState settings) =>
+      LocalRestoreWriteGate.enqueue(_box,
+          () => _box.put(storageKey, settings.toJson()));
 }

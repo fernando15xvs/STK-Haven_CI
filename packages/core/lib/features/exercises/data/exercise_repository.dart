@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:hive/hive.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/database/hive/models/hive_exercise.dart';
@@ -8,15 +9,17 @@ class ExerciseRepository {
   ExerciseRepository(this._box);
 
   Future<void> addExercise(Exercise exercise) async {
-    await _box.put(exercise.id, _toHive(exercise));
+    await LocalRestoreWriteGate.run(
+        () => _box.put(exercise.id, _toHive(exercise)));
   }
 
   Future<void> updateExercise(Exercise exercise) async {
-    await _box.put(exercise.id, _toHive(exercise));
+    await LocalRestoreWriteGate.run(
+        () => _box.put(exercise.id, _toHive(exercise)));
   }
 
   Future<void> deleteExercise(String id) async {
-    await _box.delete(id);
+    await LocalRestoreWriteGate.run(() => _box.delete(id));
   }
 
   List<Exercise> getAllExercises() {

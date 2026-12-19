@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:async';
 import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
@@ -41,14 +42,16 @@ class SettingsNotifier extends Notifier<SettingsState> {
   }
 
   Future<void> updateSettings(SettingsState newSettings) async {
+    WorkoutOperationGuard.requireStorageAvailable();
     final repository=_repository;
     state=newSettings;
-    final previous=_pendingWrite;
     Future<void> write() async {
       await repository.saveSettings(newSettings);
       _lastSaved=newSettings;
     }
-    final result=previous==null?write():previous.then((_)=>write());
+    // The repository admits the write immediately and owns the shared queue.
+    // Do not postpone admission in a notifier-local queue during restore.
+    final result=write();
     final tail=result.then<void>((_) {},onError:(Object _,StackTrace __){});
     _pendingWrite=tail;
     try {await result;}
@@ -167,7 +170,9 @@ class SettingsNotifier extends Notifier<SettingsState> {
   }
 
   Future<void> setDailyVerseNotifications(bool enable) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final effectiveValue = await configureDailyVerseNotifications(enable);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     final newState = state.copyWith(dailyVerseNotifications: effectiveValue);
     await updateSettings(newState);
   }
@@ -185,23 +190,27 @@ class SettingsNotifier extends Notifier<SettingsState> {
   }
 
   Future<void> setWorkoutReminders(bool enabled) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final effectiveValue = await configureWorkoutReminder(
       enabled: enabled,
       hour: state.workoutReminderHour,
       minute: state.workoutReminderMinute,
       daysMask: state.workoutReminderDaysMask,
     );
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     final newState = state.copyWith(workoutRemindersEnabled: effectiveValue);
     await updateSettings(newState);
   }
 
   Future<bool> setWorkoutReminderDays(int daysMask) async {
     if (daysMask < 1 || daysMask > 127) return false;
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     if (state.workoutRemindersEnabled) {
       final scheduled = await configureWorkoutReminder(
         enabled: true, hour: state.workoutReminderHour,
         minute: state.workoutReminderMinute, daysMask: daysMask,
       );
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       if (!scheduled) {
         // A failed reschedule may have cancelled old platform requests.
         // Never report a reminder enabled without confirmed scheduling.
@@ -217,6 +226,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
     required int hour,
     required int minute,
   }) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final safeHour = hour.clamp(0, 23).toInt();
     final safeMinute = minute.clamp(0, 59).toInt();
     var enabled = state.workoutRemindersEnabled;
@@ -228,6 +238,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
         daysMask: state.workoutReminderDaysMask,
       );
     }
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     final newState = state.copyWith(
       workoutRemindersEnabled: enabled,
       workoutReminderHour: safeHour,

@@ -1,3 +1,13 @@
+import 'dart:async';
+import 'package:core/core/services/local_restore_write_gate.dart';
+import 'package:core/domain/models/habit_task.dart';
+import 'package:core/domain/models/habit_study_timer.dart';
+import 'package:core/domain/models/routine.dart';
+import 'package:core/features/exercises/data/exercise_repository.dart';
+import 'package:core/features/exercises/data/exercise_personal_settings_repository.dart';
+import 'package:core/features/habits/data/habit_task_repository.dart';
+import 'package:core/features/habits/data/study_plan_repository.dart';
+import 'package:core/features/routines/data/routine_repository.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
@@ -485,6 +495,8 @@ void main() {
       'backup': snapshot,
     });
     expect(service.createBackup, throwsStateError);
+    await expectLater(SettingsRepository(Hive.box<dynamic>(HiveBoxes.metadata))
+        .saveSettings(const SettingsState()), throwsStateError);
     await expectLater(service.mergeLegacyRecords(), throwsStateError);
     expect(journal.containsKey(BackupService.pendingRestoreJournalKey), isTrue);
     expect(await BackupService.recoverInterruptedRestore(), isTrue);
@@ -564,6 +576,99 @@ void main() {
     expect(habits.containsKey('task::old'), isFalse);
     expect(habits.containsKey('task::new'), isTrue);
     expect(service.createBackup(), isNot(contains('old local note')));
+  });
+
+  test('restore drains accepted settings, routine and private habit writes before rollback', () async {
+    final service = BackupService();
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    final routines = RoutineRepository(Hive.box<HiveRoutine>(HiveBoxes.routines));
+    final habitsBox = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    final habits = HabitTaskRepository(habitsBox);
+    final exerciseSettings = ExercisePersonalSettingsRepository(metadata);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final settings = container.read(settingsProvider.notifier);
+    final base = container.read(settingsProvider);
+    final first = base.copyWith(timerSoundEnabled: false);
+    final latest = first.copyWith(vibrationEnabled: false);
+    final date = DateTime.utc(2026, 12, 19);
+    final routine = Routine(id: 'record', name: 'Original', scheduledDays: [],
+        exercises: [], createdAt: date);
+    final task = HabitTask(id: 'reading', title: 'Lectura',
+        createdAt: date, updatedAt: date, notes: 'local note');
+
+    final accepted = [
+      settings.updateSettings(first),
+      settings.updateSettings(latest),
+      routines.addRoutine(routine),
+      routines.updateRoutine(routine.copyWith(name: 'Edited')),
+      habits.saveTask(task),
+      StudyPlanRepository(habitsBox).saveDraft('plan', 0, seconds: 12, read: true),
+      exerciseSettings.save('one', const ExercisePersonalSettings(technicalNotes: 'one')),
+      ExercisePersonalSettingsRepository(metadata).save('two',
+          const ExercisePersonalSettings(technicalNotes: 'two')),
+    ];
+    expect(service.createBackup, throwsStateError);
+    var checks = 0;
+    final rollback = expectLater(service.restoreBackup({'settings': {}},
+        allowCommit: () => ++checks < 3), throwsStateError);
+    await Future.wait([...accepted, rollback]);
+    expect(SettingsRepository(metadata).getSettings().toJson(), latest.toJson());
+    expect(routines.getById('record')?.name, 'Edited');
+    expect(habits.getTask(task.id)?.notes, 'local note');
+    expect(StudyPlanRepository(habitsBox).loadDraft('plan', 0).seconds, 12);
+    expect(exerciseSettings.getFor('one').technicalNotes, 'one');
+    expect(exerciseSettings.getFor('two').technicalNotes, 'two');
+    expect(service.validateBackup(service.createBackup()).isValid, isTrue);
+  });
+
+  test('restore refuses new repository writes while an accepted write drains', () async {
+    final service = BackupService();
+    final release = Completer<void>();
+    final admitted = LocalRestoreWriteGate.run(() => release.future);
+    final restore = service.restoreBackup({'settings': {}});
+    final metadata = Hive.box<dynamic>(HiveBoxes.metadata);
+    final habitsBox = Hive.box<dynamic>(HiveBoxes.habitTasks);
+    final date = DateTime.utc(2026, 12, 19);
+    final habits = HabitTaskRepository(habitsBox);
+    try {
+      expect(BackupService.isRestoreInProgress, isTrue);
+      expect(service.createBackup, throwsStateError);
+      await Future.wait([
+        expectLater(SettingsRepository(metadata).saveSettings(const SettingsState()), throwsStateError),
+        expectLater(UserExperienceProfileRepository(metadata).saveProfile(
+            const UserExperienceProfile()), throwsStateError),
+        expectLater(RoutineRepository(Hive.box<HiveRoutine>(HiveBoxes.routines))
+            .deleteRoutine('old'), throwsStateError),
+        expectLater(ExerciseRepository(Hive.box<HiveExercise>(HiveBoxes.exercises))
+            .addExercise(Exercise(id: 'late', name: 'Late', muscleGroup: 'Other')), throwsStateError),
+        expectLater(ExercisePersonalSettingsRepository(metadata).remove('old'), throwsStateError),
+        expectLater(habits.saveTask(HabitTask(id: 'late', title: 'Late',
+            createdAt: date, updatedAt: date)), throwsStateError),
+        expectLater(habits.saveActiveStudyTimer(HabitStudyTimerState(
+            taskId: 'late', targetSeconds: 60, updatedAt: date)), throwsStateError),
+        expectLater(habits.deleteCompletion('old'), throwsStateError),
+        expectLater(StudyPlanRepository(habitsBox).clearDraft('old', 0), throwsStateError),
+      ]);
+    } finally {
+      release.complete();
+      await Future.wait([admitted, restore]);
+    }
+    expect(habitsBox.isEmpty, isTrue);
+    expect(Hive.box<HiveExercise>(HiveBoxes.exercises).isEmpty, isTrue);
+    await SettingsRepository(metadata).saveSettings(const SettingsState());
+    expect(service.validateBackup(service.createBackup()).isValid, isTrue);
+  });
+
+  test('a failed admitted write releases its lease and does not poison the next write', () async {
+    final meta = Hive.box<dynamic>(HiveBoxes.metadata);
+    final failure = expectLater(LocalRestoreWriteGate.enqueue<void>(meta, () async {
+      throw StateError('synthetic write failure');
+    }), throwsStateError);
+    final saved = SettingsRepository(meta).saveSettings(const SettingsState(timerSoundEnabled: false));
+    await Future.wait([failure, saved]);
+    expect(SettingsRepository(meta).getSettings().timerSoundEnabled, isFalse);
+    expect(BackupService().validateBackup(BackupService().createBackup()).isValid, isTrue);
   });
 
   test('B1.8: database startup recovery runs after opening typed boxes', () {

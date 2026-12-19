@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:io';
 import 'package:hive/hive.dart';
 import 'package:riverpod/riverpod.dart';
@@ -47,6 +49,19 @@ class _FakeBackend implements WorkoutNotificationBackend {
   @override
   Future<void> cancelDailyWorkoutReminder() async =>
       events.add('cancel-daily');
+}
+
+class _DelayedBackend extends _FakeBackend {
+  final started = Completer<void>();
+  final decision = Completer<bool>();
+
+  @override
+  Future<bool> scheduleDailyWorkoutReminder({
+    required int hour, required int minute, bool requestPermission = true,
+  }) {
+    started.complete();
+    return decision.future;
+  }
 }
 
 class _SilentBackend implements WorkoutNotificationBackend {
@@ -112,6 +127,38 @@ void main() {
       container.dispose();
       await box.close();
       await directory.delete(recursive:true);
+    }
+  });
+
+  test('delayed permission result cannot modify settings after a restore epoch', () async {
+    final directory = await Directory.systemTemp.createTemp('stk_stale_reminder');
+    Hive.init(directory.path);
+    final box = await Hive.openBox<dynamic>('stale_reminder_settings');
+    final repository = SettingsRepository(box);
+    final container = ProviderContainer(overrides: [
+      settingsRepositoryProvider.overrideWithValue(repository),
+    ]);
+    final backend = _DelayedBackend();
+    try {
+      await repository.saveSettings(const SettingsState(workoutRemindersEnabled: false));
+      WorkoutNotificationService.installBackend(backend);
+      final notifier = container.read(settingsProvider.notifier);
+      final rejected = expectLater(notifier.setWorkoutReminders(true), throwsStateError);
+      await backend.started.future;
+      // Replace the device settings while the OS answer is still pending.
+      WorkoutOperationGuard.restoreInProgress = true;
+      const replacement = SettingsState(workoutRemindersEnabled: false, workoutReminderHour: 11);
+      await box.put(SettingsRepository.storageKey, replacement.toJson());
+      WorkoutOperationGuard.restoreInProgress = false;
+      backend.decision.complete(true);
+      await rejected;
+      expect(repository.getSettings().toJson(), replacement.toJson());
+    } finally {
+      WorkoutOperationGuard.restoreInProgress = false;
+      if (!backend.decision.isCompleted) backend.decision.complete(false);
+      container.dispose();
+      await box.close();
+      await directory.delete(recursive: true);
     }
   });
 

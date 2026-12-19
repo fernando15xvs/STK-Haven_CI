@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:hive/hive.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -7,13 +8,8 @@ class RoutineRepository {
   final Box<HiveRoutine> _box;
   RoutineRepository(this._box);
 
-  static final _queues=Expando<Future<void>>('routine writes');
-  Future<T> _enqueue<T>(Future<T> Function() action){
-    final previous=_queues[_box]??Future<void>.value();
-    final next=previous.then((_)=>action());
-    _queues[_box]=next.then<void>((_) {},onError:(Object _,StackTrace __){});
-    return next;
-  }
+  Future<T> _enqueue<T>(Future<T> Function() action) =>
+      LocalRestoreWriteGate.enqueue(_box, action);
 
   Routine? getById(String id){
     final value=_box.get(id);

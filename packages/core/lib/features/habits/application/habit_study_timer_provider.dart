@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/domain/models/habit_study_timer.dart';
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
 import 'package:core/features/habits/application/focus_timer_notification_service.dart';
@@ -20,8 +21,12 @@ class HabitStudyTimerNotifier extends Notifier<HabitStudyTimerState?> {
   bool _starting=false;
   bool get isStarting=>_starting;
   Future<void> _tail=Future.value();
-  Future<void> _enqueue(Future<void> Function() action){
-    final next=_tail.then((_)=>action());
+  Future<void> _enqueue(Future<void> Function() action) async {
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    final next=_tail.then((_){
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      return action();
+    });
     _tail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
     return next;
   }

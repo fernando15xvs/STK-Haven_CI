@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/habits/application/habit_tasks_provider.dart';
 import 'package:core/features/habits/application/habit_study_timer_provider.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -52,7 +53,9 @@ class UserExperienceProfileNotifier
   /// overwrite settings, eligibility or concurrent unrelated updates.
   Future<UserExperienceProfile> saveProfileEdit({required UserExperienceProfile original,
       required UserExperienceProfile draft, bool? showDailyVerse}) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final current = state.value ?? await future;
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     final updated = ProfileEditPolicy.merge(original: original, draft: draft,
         current: current, now: DateTime.now());
     final changedFaith = current.faithEnabled != updated.faithEnabled;
@@ -60,10 +63,12 @@ class UserExperienceProfileNotifier
       final settings = ref.read(settingsProvider.notifier);
       await settings.setDailyVerseNotifications(false);
     }
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     await updateProfile(updated);
     // The master Faith opt-in gates rendering, but never erases the user's
     // independent Home preference. Explicit editor changes are persisted.
     if (showDailyVerse != null) {
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       await ref.read(settingsProvider.notifier).persistProfileDailyVerseVisibility(showDailyVerse);
     }
     return updated;
@@ -76,6 +81,7 @@ class UserExperienceProfileNotifier
   }
 
   Future<void> setFaithPreference(FaithContentPreference preference) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final current = state.value;
     if (current == null) return;
     if (preference != FaithContentPreference.enabled) {
@@ -83,6 +89,7 @@ class UserExperienceProfileNotifier
           .read(settingsProvider.notifier)
           .setDailyVerseNotifications(false);
     }
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     await updateProfile(current.copyWith(faithPreference: preference));
   }
 

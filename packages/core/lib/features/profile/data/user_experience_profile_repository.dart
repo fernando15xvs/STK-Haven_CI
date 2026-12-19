@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/user_experience_profile.dart';
 import 'package:core/features/profile/data/settings_repository.dart';
@@ -34,6 +35,7 @@ class UserExperienceProfileRepository {
   }
 
   Future<void> saveProfile(UserExperienceProfile profile) {
-    return _metadataBox.put(storageKey, profile.toJson());
+    return LocalRestoreWriteGate.enqueue(_metadataBox,
+        () => _metadataBox.put(storageKey, profile.toJson()));
   }
 }

@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/profile/application/gamification_provider.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/habit_task.dart';
@@ -164,11 +165,13 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     required bool enabled,
     DateTime? scheduledAt,
   }) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final task = _repository.getTask(taskId);
     if (task == null || task.source == HabitTaskSource.coach) return false;
 
     if (!enabled) {
       await HabitTaskNotificationService.cancel(taskId);
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
       await _repository.saveTask(
         task.copyWith(
           reminderEnabled: false,
@@ -187,6 +190,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
     if(task.faithSpecific&&ref.read(userExperienceProfileProvider).value?.faithEnabled!=true)return false;
     final from=HabitIntegrityPolicy.nextReminderDate(updated,_repository.getCompletions(taskId:taskId),DateTime.now());
     final scheduled=from==null?await HabitTaskNotificationService.requestPermission():await HabitTaskNotificationService.scheduleNext(updated,from:from);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     await _repository.saveTask(
       updated.copyWith(
         reminderEnabled: scheduled,
@@ -198,18 +202,24 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   }
 
   Future<void> archiveTask(String taskId) async {
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
     final task = _repository.getTask(taskId);
     if (task == null || task.source == HabitTaskSource.coach) return;
     if(_repository.getActiveStudyTimer()?.taskId==taskId)throw StateError('Finaliza o descarta la sesión activa primero');
     await HabitTaskNotificationService.cancel(taskId);
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
     final now=DateTime.now();
     await _repository.saveTask(task.copyWith(reminderEnabled:false,archived:true,updatedAt:now).preservingScheduleOf(task,now));
     refresh();
   }
 
   Future<void> _completionTail=Future.value();
-  Future<T> _serializeCompletion<T>(Future<T> Function() operation){
-    final next=_completionTail.then((_)=>operation());
+  Future<T> _serializeCompletion<T>(Future<T> Function() operation) async {
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    final next=_completionTail.then((_){
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      return operation();
+    });
     _completionTail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
     return next;
   }
@@ -287,6 +297,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
   /// Quick checklist uses existing task/completion storage. Timed tasks are
   /// opened in the dedicated screen; a checkbox must never invent minutes.
   Future<void> setHomeChecklist(String taskId, bool completed, DateTime now) async {
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
     if (!_homeWrites.add(taskId)) return;
     try {
       final task = _repository.getTask(taskId);
@@ -309,6 +320,7 @@ class HabitTasksNotifier extends Notifier<HabitTasksState> {
         await completeTask(taskId: taskId, completedAt: now);
       } else if (!completed) {
         for (final completion in matches) {
+          WorkoutOperationGuard.requireStorageEpoch(epoch);
           await _repository.deleteCompletion(completion.id);
         }
         refresh();await _reconcileReminder(task);

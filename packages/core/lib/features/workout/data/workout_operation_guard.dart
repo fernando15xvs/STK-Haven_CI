@@ -8,7 +8,27 @@ class WorkoutOperationGuard {
   static const finishKey = 'pending_workout_finish_v1';
   static const launchKey = 'pending_workout_launch_v1';
 
-  static bool restoreInProgress = false;
+  static bool _restoreInProgress = false;
+  static int _restoreEpoch = 0;
+  static bool get restoreInProgress => _restoreInProgress;
+  static set restoreInProgress(bool value) {
+    if (value && !_restoreInProgress) _restoreEpoch++;
+    _restoreInProgress = value;
+  }
+
+  static int captureStorageEpoch() {
+    requireStorageAvailable();
+    return _restoreEpoch;
+  }
+
+  /// An asynchronous decision made before a restore must not be replayed
+  /// against the replacement dataset, even after the lock was released.
+  static void requireStorageEpoch(int expected) {
+    requireStorageAvailable();
+    if (_restoreEpoch != expected) {
+      throw StateError('Los datos cambiaron durante la operación. Vuelve a intentarlo.');
+    }
+  }
   static bool launchInProgress = false;
 
   static bool hasIntent(String key) =>

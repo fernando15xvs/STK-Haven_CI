@@ -1,3 +1,4 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/habit_study_timer.dart';
 import 'package:core/domain/models/habit_task.dart';
 import 'package:hive/hive.dart';
@@ -59,7 +60,8 @@ class HabitTaskRepository {
         'No puede estar vacío.',
       );
     }
-    await _box.put('$taskPrefix${task.id}', task.toJson());
+    await LocalRestoreWriteGate.run(
+        () => _box.put('$taskPrefix${task.id}', task.toJson()));
   }
 
   Future<void> archiveTask(String id, {required DateTime updatedAt}) async {
@@ -98,14 +100,15 @@ class HabitTaskRepository {
     if (completion.id.trim().isEmpty || completion.taskId.trim().isEmpty) {
       throw ArgumentError('Completion id y taskId son obligatorios.');
     }
-    await _box.put(
+    await LocalRestoreWriteGate.run(() => _box.put(
       '$completionPrefix${completion.id}',
       completion.toJson(),
-    );
+    ));
   }
 
   Future<void> deleteCompletion(String id) async {
-    await _box.delete('$completionPrefix$id');
+    await LocalRestoreWriteGate.run(
+        () => _box.delete('$completionPrefix$id'));
   }
 
   HabitStudyTimerState? getActiveStudyTimer() {
@@ -122,12 +125,15 @@ class HabitTaskRepository {
   }
 
   Future<void> saveActiveStudyTimer(HabitStudyTimerState timer) {
-    return _box.put(activeStudyTimerKey, timer.toJson());
+    return LocalRestoreWriteGate.run(
+        () => _box.put(activeStudyTimerKey, timer.toJson()));
   }
 
   Future<void> clearActiveStudyTimer() {
-    return _box.delete(activeStudyTimerKey);
+    return LocalRestoreWriteGate.run(() => _box.delete(activeStudyTimerKey));
   }
 
-  Future<void> clearAll() => _box.clear();
+  Future<void> clearAll() async {
+    await LocalRestoreWriteGate.run(() async { await _box.clear(); });
+  }
 }
