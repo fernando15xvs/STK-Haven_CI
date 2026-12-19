@@ -73,6 +73,19 @@ class _HabitTaskSpy implements HabitTaskNotificationBackend {
   }
 }
 
+class _HabitInventorySpy extends _HabitTaskSpy
+    implements HabitNotificationInventory {
+  Set<String>? retained;
+  bool failInventory = false;
+
+  @override
+  Future<void> cancelOrphans(Set<String> retainedTaskIds) async {
+    retained = Set<String>.of(retainedTaskIds);
+    calls.add('inventory');
+    if (failInventory) throw StateError('inventory unavailable');
+  }
+}
+
 class _CoachProSpy implements CoachProLocalReminderBackend {
   final calls = <String>[];
   CoachProReminderConsent? lastConsent;
@@ -169,6 +182,41 @@ void main() {
     expect(identical(spy.from, from), true);
     expect(spy.requestPermissionIfNeeded, true);
     expect(spy.calls, ['initialize', 'permission', 'schedule', 'cancel:coach::abc']);
+  });
+
+  test('habit reconciliation uses an optional inventory without prompting', () async {
+    final spy = _HabitInventorySpy();
+    HabitTaskNotificationService.installBackend(spy);
+    final reminder = task.copyWith(id: 'study-reminder');
+    final from = DateTime(2026, 11, 25);
+    await HabitTaskNotificationService.reconcile(
+      readScheduled: () => {reminder: from},
+      readTaskIds: () => {'study-reminder', 'disabled'},
+      previousTaskIds: {'old'},
+    );
+    expect(spy.retained, {'study-reminder'});
+    expect(spy.calls, ['inventory', 'cancel:old', 'cancel:study-reminder', 'schedule']);
+    expect(spy.requestPermissionIfNeeded, false);
+  });
+
+  test('habit reconciliation falls back when inventory is absent or fails', () async {
+    final reminder = task.copyWith(id: 'study-reminder');
+    final from = DateTime(2026, 11, 25);
+    final plain = _HabitTaskSpy();
+    final broken = _HabitInventorySpy()..failInventory = true;
+    for (final spy in <_HabitTaskSpy>[plain, broken]) {
+      HabitTaskNotificationService.installBackend(spy);
+      await HabitTaskNotificationService.reconcile(
+        readScheduled: () => {reminder: from},
+        readTaskIds: () => {'disabled', 'study-reminder'},
+        previousTaskIds: {'old'},
+      );
+      expect(spy.calls, [
+        if (spy is _HabitInventorySpy) 'inventory',
+        'cancel:old', 'cancel:disabled', 'cancel:study-reminder', 'schedule',
+      ]);
+      expect(spy.requestPermissionIfNeeded, false);
+    }
   });
 
   test('Coach Pro port forwards consent object without changing privacy metadata', () async {

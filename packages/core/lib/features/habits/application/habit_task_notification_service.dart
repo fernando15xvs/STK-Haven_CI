@@ -79,7 +79,12 @@ class HabitTaskNotificationService {
       final retained = scheduled.keys.map((task) => task.id).toSet();
       final cancellationIds = {...previousTaskIds};
       if (backend is HabitNotificationInventory) {
-        try { await backend.cancelOrphans(retained); } catch (_) {
+        // These independent interfaces do not promote to an intersection
+        // type in Dart. The checked cast retains the optional contract.
+        final inventory = backend as HabitNotificationInventory;
+        try {
+          await inventory.cancelOrphans(retained);
+        } catch (_) {
           cancellationIds.addAll(readTaskIds());
         }
       } else {
