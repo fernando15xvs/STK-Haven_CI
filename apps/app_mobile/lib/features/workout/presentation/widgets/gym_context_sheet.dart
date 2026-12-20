@@ -15,6 +15,8 @@ import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/exercises/presentation/pages/exercise_library_page.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
+import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 
 class GymLaunchChoice{
   final GymSessionSelection? selection;
@@ -343,16 +345,21 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
     final ui=AppUiTokens.of(context);
     Widget row(Exercise machine)=>ListTile(contentPadding:EdgeInsets.zero,title:Text(machine.name),
       subtitle:Text('${profiles.specFor(machine.id).measurement==MachineMeasurement.mass?profiles.unitFor(machine.id,fallback).label.toUpperCase():profiles.specFor(machine.id).measurement.label} · ${profiles.specFor(machine.id).kind.label}${preferred.containsValue(machine.id)?' · Preferida':''}'),
-      trailing:PopupMenuButton<String>(enabled:!_busy,onSelected:(action){
-        if(action=='archive'||action=='restore'){_archive(machine,action=='archive');}
-        else{_prefer(machine,action=='clear');}
-      },itemBuilder:(_)=>[
-        if(!profiles.isArchived(machine.id))PopupMenuItem(
-          value:preferred.containsValue(machine.id)?'clear':'prefer',
-          child:Text(preferred.containsValue(machine.id)?'Quitar preferencia':'Marcar como preferida')),
-        PopupMenuItem(value:profiles.isArchived(machine.id)?'restore':'archive',
-          child:Text(profiles.isArchived(machine.id)?'Reactivar':'Archivar')),
-      ]),
+      trailing:AppContextMenu<String>(
+        tooltip:'Opciones de equipamiento',enabled:!_busy,onSelected:(action){
+          if(action=='archive'||action=='restore'){_archive(machine,action=='archive');}
+          else{_prefer(machine,action=='clear');}
+        },itemBuilder:(_)=>[
+          if(!profiles.isArchived(machine.id))PopupMenuItem(
+            value:preferred.containsValue(machine.id)?'clear':'prefer',
+            child:AppMenuLabel(
+              icon:preferred.containsValue(machine.id)?Icons.star_border:Icons.star,
+              label:preferred.containsValue(machine.id)?'Quitar preferencia':'Marcar como preferida')),
+          PopupMenuItem(value:profiles.isArchived(machine.id)?'restore':'archive',
+            child:AppMenuLabel(
+              icon:profiles.isArchived(machine.id)?Icons.unarchive_outlined:Icons.archive_outlined,
+              label:profiles.isArchived(machine.id)?'Reactivar':'Archivar')),
+        ]),
       onTap:_busy?null:()=>MachineSettingsSheet.show(context,machine.id,machine.name));
     return Scaffold(appBar:AppBar(title:const Text('Equipamiento')),
       body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
