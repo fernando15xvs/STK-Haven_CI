@@ -50,8 +50,11 @@ class ExerciseListNotifier extends Notifier<List<Exercise>> {
     final repo=ref.read(exerciseRepositoryProvider);
     final base=state.where((e)=>e.id==EquipmentIdentity.baseId(exerciseId)).firstOrNull;
     if(base==null)throw StateError('El ejercicio base ya no está disponible.');
-    final variant=EquipmentIdentity.create(base,gym,machine);
-    if(ref.read(gymProfilesProvider).isArchived(variant.id))throw StateError('La máquina está archivada.');
+    final profiles=ref.read(gymProfilesProvider);
+    final canonicalGym=profiles.canonicalGym(gym);
+    final canonicalMachine=profiles.canonicalMachine(canonicalGym,machine,state);
+    final variant=EquipmentIdentity.create(base,canonicalGym,canonicalMachine);
+    if(profiles.isArchived(variant.id))throw StateError('La máquina está archivada.');
     final existing=repo.getExerciseById(variant.id);
     if(existing!=null){_refreshFromRepository();return existing;}
     await repo.addExercise(variant);

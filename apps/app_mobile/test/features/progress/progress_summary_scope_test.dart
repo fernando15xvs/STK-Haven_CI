@@ -66,6 +66,23 @@ void main() {
   setUpAll(() async => initializeDateFormatting('es'));
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('Resumen does not present missing mass information as zero volume',(tester)async{
+    tester.view.physicalSize=const Size(390,850);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      progressMetricsProvider.overrideWith((ref)=>calculateDashboardMetrics(const [],filter:TimeFilter.month,now:DateTime.now())),
+      workoutHistoryProvider.overrideWith(_History.new),
+      exerciseListProvider.overrideWith(_Exercises.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:MaterialApp(home:Scaffold(body:const ProgressSummaryTab()))));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin datos de carga registrada'),findsOneWidget);
+    expect(find.byType(ProgressVolumeHeadline),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
   for (final brightness in [Brightness.light, Brightness.dark]) {
     for (final scale in [1.0, 1.6]) {
       testWidgets('Resumen 320px ${brightness.name} text=$scale has one role per section',

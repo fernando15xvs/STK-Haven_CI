@@ -239,7 +239,12 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     final selectedMuscle = muscles.contains(_muscle) ? _muscle : null;
     _muscle=selectedMuscle;
     final directoryScope=widget.useSharedPeriod&&widget.initialExerciseId==null;
-    final gymChoices=directoryScope?analyticsCache.recordedGymChoices(entries.map((e)=>e.trend)):<String,String>{};
+    final recordedGyms=directoryScope?analyticsCache.recordedGymChoices(entries.map((e)=>e.trend)):<String,String>{};
+    final visibleGymNames=<String,String>{for(final entry in recordedGyms.entries)
+      entry.key:entry.key.isEmpty?entry.value:profiles.displayGym(entry.value)};
+    final gymChoices=<String,String>{for(final entry in visibleGymNames.entries)
+      entry.key:visibleGymNames.values.where((v)=>v==entry.value).length>1
+        ?'${entry.value} (${recordedGyms[entry.key]})':entry.value};
     final exerciseNames={for(final exercise in exercises)exercise.id:exercise.name};
     String equipmentKey(Exercise e)=>GymProfiles.namedMachine(e.id)?EquipmentIdentity.machineId(e.id):'';
     final equipmentChoices=<String,String>{};

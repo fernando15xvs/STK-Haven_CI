@@ -128,7 +128,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   bool _transitionInProgress = false;
   bool _legacyFinalization = false;
 
-  bool get _canEdit => !_transitionInProgress && !_legacyFinalization &&
+  bool get _canEdit => !WorkoutOperationGuard.restoreInProgress &&
+      !WorkoutOperationGuard.hasIntent('pending_restore_v1') &&
+      !_transitionInProgress && !_legacyFinalization &&
       !WorkoutOperationGuard.launchInProgress &&
       !WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.launchKey) &&
       !WorkoutOperationGuard.hasIntent(WorkoutOperationGuard.finishKey) &&
@@ -465,7 +467,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if(incompletePairs.isNotEmpty)exercises=exercises.map((e)=>incompletePairs.contains(e.supersetGroupId)?e.copyWith(clearSupersetGroup:true):e).toList(growable:false);
     var session = WorkoutSession(
       id: workoutId,
-      routineId: routine.id,
+      routineId: routine.isFreeSession?null:routine.id,
       routineNameSnapshot: routine.name,
       gymNameSnapshot:gymContext?.gymName,
       startedAt: startedAt ?? DateTime.now(),
@@ -476,7 +478,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
     final shouldPrefill =
         prefillFromExerciseMemory ?? settings.prefillExerciseMemoryByDefault;
-    if (shouldPrefill) {
+    if (shouldPrefill && exercises.isNotEmpty) {
       final index = ref.read(workoutHistoryIndexProvider);
       final previous =
           ExercisePerformanceMemory.syntheticPreviousSessionForCurrentInIndex(
@@ -1206,6 +1208,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   void addExercise(Exercise exercise) {
     if (!_canEdit) return;
     if (state.session == null) return;
+    if(ref.read(gymProfilesProvider).isArchived(exercise.id))return;
     final contextual=_contextualExercise(exercise);
 
     _captureUndo();

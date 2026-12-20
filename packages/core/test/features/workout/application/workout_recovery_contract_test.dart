@@ -476,6 +476,25 @@ void main() {
     expect(container.read(activeWorkoutProvider).session!.id, stored.id);
   });
 
+  test('free launch persists a session without a phantom routine or reservation', () async {
+    final container=ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier=container.read(activeWorkoutProvider.notifier);
+    final now=DateTime(2026,12,19,12);
+    final routine=Routine.freeSession(now);
+    await WorkoutOperationJournal.beginLaunch('free-session');
+    await notifier.startWorkoutPersisted(routine,const [],sessionId:'free-session',
+      startedAt:now,prefillFromExerciseMemory:false,gymContext:const GymSessionSelection(gymName:'Visita'));
+    await notifier.settleWorkoutLaunch('free-session');
+    final persisted=ActiveWorkoutRepository(activeWorkoutBox).getDraft()!;
+    expect(persisted.routineId,isNull);
+    expect(persisted.gymNameSnapshot,'Visita');
+    expect(persisted.exercises,isEmpty);
+    expect(persisted.id,'free-session');
+    expect(routinesBox.isEmpty,isTrue);
+    expect(WorkoutOperationGuard.hasPendingWorkout,isFalse);
+  });
+
   test('failed initial draft write does not publish a phantom session', () async {
     final container = ProviderContainer(overrides: [
       activeWorkoutRepositoryProvider.overrideWithValue(

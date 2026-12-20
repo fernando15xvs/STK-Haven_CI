@@ -29,6 +29,21 @@ class _ExistingWorkout extends ActiveWorkoutNotifier {
 }
 
 void main() {
+  testWidgets('free launch uses the same confirmation and preserves an existing draft', (tester) async {
+    final container=ProviderContainer(overrides:[activeWorkoutProvider.overrideWith(_ExistingWorkout.new)]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container:container,child:MaterialApp(home:Scaffold(
+      body:Consumer(builder:(context,ref,_)=>TextButton(onPressed:()=>WorkoutLauncher.launchFree(context,ref),
+        child:const Text('Sesión libre')))))));
+    await tester.tap(find.text('Sesión libre'));
+    await tester.pumpAndSettle();
+    expect(find.text('Entrenamiento en curso'),findsOneWidget);
+    await tester.tap(find.text('Volver'));
+    await tester.pumpAndSettle();
+    expect(container.read(activeWorkoutProvider).session!.id,'existing-session');
+    expect((container.read(activeWorkoutProvider.notifier) as _ExistingWorkout).discardCalls,0);
+  });
+
   testWidgets('leaving a new launch preserves the current session', (tester) async {
     final routine = Routine(
       id: 'new-routine',

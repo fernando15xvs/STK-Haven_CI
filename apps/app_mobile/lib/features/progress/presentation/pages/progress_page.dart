@@ -195,11 +195,14 @@ class ProgressSummaryTab extends ConsumerWidget {
           child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Volumen registrado',style:AppTypography.headlineSmall),
             SizedBox(height:AppUiTokens.of(context).itemGap/2),
-            ProgressVolumeHeadline(
-              volumeKg:metrics.totalVolume,
-              weightUnit:settings.weightUnit,
-              trailing:metrics.volumePercentChange==null?null:_TrendBadge(value:metrics.volumePercentChange!),
-            ),
+            if(!metrics.hasRecordedMassVolume)
+              Text('Sin datos de carga registrada',style:AppTypography.bodyLarge.copyWith(color:AppColors.of(context).textSecondary))
+            else
+              ProgressVolumeHeadline(
+                volumeKg:metrics.totalVolume,
+                weightUnit:settings.weightUnit,
+                trailing:metrics.volumePercentChange==null?null:_TrendBadge(value:metrics.volumePercentChange!),
+              ),
             if(metrics.contextualVolume)Padding(padding:EdgeInsets.only(top:AppUiTokens.of(context).itemGap/2),
               child:Text('Suma de cargas anotadas, no una medida equivalente de resistencia entre máquinas. Consulta cada equipamiento para comparar rendimiento.',style:AppTypography.bodySmall.copyWith(color:AppColors.of(context).textSecondary))),
             if(metrics.volumePercentChange!=null) ...[

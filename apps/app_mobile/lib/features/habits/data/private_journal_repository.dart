@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:core/domain/models/private_journal_entry.dart';
-import 'package:core/domain/models/habit_task.dart';
 import 'package:core/features/habits/data/habit_task_repository.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 export 'package:core/domain/models/private_journal_entry.dart';
@@ -38,17 +38,20 @@ class PrivateJournalRepository {
   Future<void> delete(String id)=>_write(()async=>_save((await load()).where((e)=>e.id!=id).toList()));
   /// Copy legacy sensitive entries before redacting the original note. If
   /// protected storage fails nothing is deleted. Stable IDs make retry safe.
-  Future<void> migrateLegacy(HabitTaskRepository habits)=>_write(()async{
-    final tasks=habits.getTasks(includeArchived:true);
-    final ids=tasks.where((t)=>t.source!=HabitTaskSource.coach&&t.visibility==HabitTaskVisibility.private).map((t)=>t.id).toSet();
-    final rows=habits.getCompletions().where((c)=>ids.contains(c.taskId)&&c.note.trim().isNotEmpty).toList();
-    if(rows.isEmpty)return;
-    final existing=await load();
-    final keys=existing.map((e)=>e.id).toSet();
-    await _save([...existing,for(final c in rows)if(!keys.contains('legacy:${c.id}'))
-      PrivateJournalEntry(id:'legacy:${c.id}',createdAt:c.completedAt,kind:'Registro anterior',text:c.note)]);
-    for(final c in rows){
-      await habits.saveCompletion(HabitTaskCompletion(id:c.id,taskId:c.taskId,completedAt:c.completedAt,minutesSpent:c.minutesSpent,targetMinutesAtRecord:c.targetMinutesAtRecord,targetQuantityAtRecord:c.targetQuantityAtRecord,activityKind:c.activityKind,quantity:c.quantity,status:c.status));
-    }
-  });
+  Future<void> migrateLegacy(HabitTaskRepository habits)async{
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    await _write(()async{
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      final rows=habits.privateNotesForMigration();
+      if(rows.isEmpty)return;
+      final existing=await load();
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      await _save(HabitTaskRepository.mergePrivateNotes(existing,rows));
+      for(final c in rows){
+        WorkoutOperationGuard.requireStorageEpoch(epoch);
+        // Never overwrite a newer completion, or a note restored behind the dialog.
+        await habits.redactPrivateNoteIfUnchanged(c,storageEpoch:epoch);
+      }
+    });
+  }
 }

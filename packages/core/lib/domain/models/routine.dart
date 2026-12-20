@@ -174,6 +174,11 @@ class Routine {
   })  : notes = notes ?? '',
         notesWereProvided = notes != null;
 
+  /// Transient launch descriptor, never written to the routine catalog.
+  factory Routine.freeSession(DateTime createdAt)=>Routine(id:'',name:'Entrenamiento libre',
+    scheduledDays:const [],exercises:const [],createdAt:createdAt);
+  bool get isFreeSession=>id.isEmpty;
+
   bool get hasNotes => notes.trim().isNotEmpty;
 
   Routine copyWith({

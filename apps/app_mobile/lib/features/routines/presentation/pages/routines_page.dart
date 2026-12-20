@@ -99,8 +99,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     );
     final history = ref.watch(workoutHistoryProvider);
     final now = ref.watch(trainingDayClockProvider);
-    final plan = activeProgram == null ? null : ProgramWeekPlan.calculate(
-      program: ProgramRotationCoordinator.reconcile(activeProgram, history), routines: routines, now: now);
+    final reconciledProgram=activeProgram==null?null:ProgramRotationCoordinator.reconcile(activeProgram,history);
+    final plan = reconciledProgram == null ? null : ProgramWeekPlan.calculate(
+      program: reconciledProgram, routines: routines, now: now);
     final day = TrainingDayDecision.resolve(
       now: now,
       active: workoutActive ? ref.watch(activeWorkoutProvider).session : null,
@@ -122,8 +123,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       (activeProgram!=null&&ProgramCatalog.independentRoutines(routines,programs).isNotEmpty);
     final featuredRoutineId = day.featuredRoutineId;
     final eligibleRoutines = visibleRoutines;
-    final following = activeProgram == null ? null : ProgramWeekPlan.following(
-      program: ProgramRotationCoordinator.reconcile(activeProgram, history),
+    final following = reconciledProgram == null ? null : ProgramWeekPlan.following(
+      program: reconciledProgram,
       routines: routines, now: now,
       afterOccurrenceId: day.kind == TrainingDayKind.ready
           ? (nextProgramSession?.occurrenceId ?? plan?.nextSuggestion?.occurrenceId)
@@ -149,7 +150,10 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
         padding:ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap),
         children:[_EmptyState(onCreate:createRoutine,
           onProgram:()=>QuickTrainingPlanSheet.show(context,ref),
-          onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage())))],
+          onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage()))),
+          SizedBox(height:ui.itemGap),
+          _freeSessionAction(context,ref),
+        ],
       )));
     }
     return Scaffold(
@@ -216,6 +220,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                           }),
                         );
                       }),
+                      SizedBox(height: ui.itemGap),
+                      _freeSessionAction(context,ref),
                       SizedBox(height: ui.sectionGap),
                       Row(
                         children: [
@@ -267,6 +273,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       ),
     );
   }
+
+  Widget _freeSessionAction(BuildContext context,WidgetRef ref)=>OutlinedButton.icon(
+    key:const ValueKey('train_open_free_session'),
+    onPressed:()=>WorkoutLauncher.launchFree(context,ref),
+    icon:const Icon(Icons.playlist_add_outlined),
+    label:const Text('Sesión libre'));
 
   Future<void> _startRoutine(BuildContext context, WidgetRef ref, Routine routine,
       TrainingDayDecision day) async {

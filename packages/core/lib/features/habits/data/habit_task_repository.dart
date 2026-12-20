@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import 'package:core/domain/models/private_journal_entry.dart';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/domain/models/habit_study_timer.dart';
 import 'package:core/domain/models/habit_task.dart';
 import 'package:hive/hive.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 
 class HabitTaskRepository {
   static const String taskPrefix = 'task::';
@@ -104,6 +108,46 @@ class HabitTaskRepository {
       '$completionPrefix${completion.id}',
       completion.toJson(),
     ));
+  }
+
+  List<HabitTaskCompletion> privateNotesForMigration(){
+    final ids=getTasks(includeArchived:true).where((t)=>t.source!=HabitTaskSource.coach&&
+      t.visibility==HabitTaskVisibility.private).map((t)=>t.id).toSet();
+    return getCompletions().where((c)=>ids.contains(c.taskId)&&c.note.trim().isNotEmpty).toList();
+  }
+
+  /// Idempotent copy plan. Preserve earlier user edits and distinct source versions.
+  static List<PrivateJournalEntry> mergePrivateNotes(Iterable<PrivateJournalEntry> existing,
+      Iterable<HabitTaskCompletion> notes){
+    final byId={for(final entry in existing)entry.id:entry};
+    for(final c in notes){
+      final legacy='legacy:${c.id}';
+      var key=legacy;
+      var version=0;
+      while(byId[key]!=null&&byId[key]?.text!=c.note){
+        key='$legacy:${const Uuid().v5('6ba7b811-9dad-11d1-80b4-00c04fd430c8',jsonEncode([c.id,c.note,version++]))}';
+      }
+      if(byId[key]==null)byId[key]=PrivateJournalEntry(id:key,createdAt:c.completedAt,kind:'Registro anterior',text:c.note);
+    }
+    return byId.values.toList();
+  }
+
+  /// Native protected storage has already copied this exact note. Redact
+  /// only the still-private, unchanged source; preserve all other fields.
+  Future<bool> redactPrivateNoteIfUnchanged(HabitTaskCompletion expected,{required int storageEpoch}) async {
+    WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+    return LocalRestoreWriteGate.run(() async {
+      WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+      final task=getTask(expected.taskId);
+      if(task==null||task.source==HabitTaskSource.coach||task.visibility!=HabitTaskVisibility.private)return false;
+      final key='$completionPrefix${expected.id}';
+      final raw=_box.get(key);
+      if(raw is! Map||raw['id']!=expected.id||raw['taskId']!=expected.taskId||
+          raw['note']!=expected.note||expected.note.trim().isEmpty)return false;
+      await _box.put(key,{...raw,'note':''});
+      await _box.flush();
+      return true;
+    });
   }
 
   Future<void> deleteCompletion(String id) async {

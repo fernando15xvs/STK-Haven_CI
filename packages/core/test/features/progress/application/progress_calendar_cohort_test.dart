@@ -13,6 +13,24 @@ void main() {
               setType:working?WorkoutSetType.working:WorkoutSetType.warmup),
           ]),
       ]);
+  test('nonmass activity stays in history but does not invent a zero mass observation',(){
+    final nonMass=WorkoutSession(id:'levels',routineNameSnapshot:'Registro',
+      startedAt:now,finishedAt:now,durationSeconds:60,exercises:const [
+        WorkoutExercise(exerciseId:'equipment_levels_v1:YQ==:example',
+          exerciseNameSnapshot:'Registro',muscleGroupSnapshot:'',
+          sets:[WorkoutSet(weight:0,reps:2,completed:true,resistanceLabel:'Nivel A')])
+      ]);
+    final metrics=calculateDashboardMetrics([nonMass],filter:TimeFilter.month,now:now);
+    expect(metrics.workoutCount,1);
+    expect(metrics.activeDays,1);
+    expect(metrics.totalSets,1);
+    expect(metrics.volumeChartData,isEmpty);
+    expect(metrics.hasRecordedMassVolume,isFalse);
+    expect(metrics.volumePercentChange,isNull);
+    const zero=WorkoutSet(weight:0,reps:2,completed:true);
+    expect(recordedMassVolume('base',zero),0);
+    expect(recordedMassVolume('equipment_levels_v1:YQ==:example',zero),isNull);
+  });
   test('calendar, volume, frequency and PR dates share one inclusive cohort',(){
     final start=TimeFilter.month.startDateAt(now);
     expect(start,DateTime(2026,10,30));

@@ -4,6 +4,7 @@ import 'package:core/features/habits/application/study_resource_catalog.dart';
 import 'package:core/features/habits/data/study_resource_bookmark_repository.dart';
 import 'package:test/test.dart';
 import 'package:hive/hive.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 
 void main() {
   test('catalog exposes only entries with explicit source and license', () {
@@ -42,6 +43,20 @@ void main() {
     tearDown(() async {
       await Hive.close();
       await temp.delete(recursive: true);
+    });
+
+    test('bookmark writes from separate wrappers share an admission queue', () async {
+      final first=StudyResourceBookmarkRepository(box);
+      final second=StudyResourceBookmarkRepository(box);
+      await Future.wait([first.setBookmarked('a',true),second.setBookmarked('b',true)]);
+      expect(first.getBookmarks(),{'a','b'});
+      WorkoutOperationGuard.restoreInProgress=true;
+      try {
+        await expectLater(first.setBookmarked('c',true),throwsStateError);
+      } finally {
+        WorkoutOperationGuard.restoreInProgress=false;
+      }
+      expect(second.getBookmarks(),{'a','b'});
     });
 
     test('bookmarks are local and removable', () async {

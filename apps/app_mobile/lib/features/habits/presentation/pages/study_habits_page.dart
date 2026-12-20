@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
@@ -428,12 +429,16 @@ class StudyHabitsPage extends ConsumerWidget {
     BuildContext context, {
     required bool faithEnabled,
   }) async {
+    final int epoch;
+    try{epoch=WorkoutOperationGuard.captureStorageEpoch();}
+    on StateError{return;}
     final repository = StudyResourceBookmarkRepository(
       Hive.box<dynamic>(HiveBoxes.metadata),
     );
     final search = TextEditingController();
     var bookmarks = repository.getBookmarks();
     var query = '';
+    var savingBookmark=false;
 
     await showDialog<void>(
       context: context,
@@ -497,15 +502,20 @@ class StudyHabitsPage extends ConsumerWidget {
                                         ? Icons.bookmark
                                         : Icons.bookmark_border,
                                   ),
-                                  onPressed: () async {
-                                    await repository.setBookmarked(
-                                      resource.id,
-                                      !marked,
-                                    );
-                                    setDialogState(() {
-                                      bookmarks =
-                                          repository.getBookmarks();
-                                    });
+                                  onPressed: savingBookmark?null:() async {
+                                    if(savingBookmark)return;
+                                    setDialogState(()=>savingBookmark=true);
+                                    try {
+                                      WorkoutOperationGuard.requireStorageEpoch(epoch);
+                                      await repository.setBookmarked(resource.id,!marked);
+                                      WorkoutOperationGuard.requireStorageEpoch(epoch);
+                                      if(context.mounted)setDialogState(()=>bookmarks=repository.getBookmarks());
+                                    } catch (_) {
+                                      if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                                        const SnackBar(content:Text('Los marcadores cambiaron. Vuelve a abrir los recursos.')));
+                                    } finally {
+                                      if(context.mounted)setDialogState(()=>savingBookmark=false);
+                                    }
                                   },
                                 ),
                               );

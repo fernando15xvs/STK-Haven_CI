@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:core/domain/models/habit_task.dart';
+import 'package:core/domain/models/private_journal_entry.dart';
 import 'package:core/features/habits/data/habit_task_repository.dart';
 import 'package:test/test.dart';
 import 'package:hive/hive.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 
 void main() {
   late Directory tempDirectory;
@@ -83,6 +85,44 @@ void main() {
       expect(a, hasLength(1));
       expect(a.single.id, 'c1');
       expect(a.single.minutesSpent, 10);
+    });
+
+    test('legacy migration copies distinct note versions without replacing user edits',(){
+      final old=PrivateJournalEntry(id:'legacy:c',createdAt:now,kind:'Registro anterior',text:'Original editado');
+      final source=HabitTaskCompletion(id:'c',taskId:'a',completedAt:now,note:'Registro nuevo');
+      final merged=HabitTaskRepository.mergePrivateNotes([old],[source]);
+      expect(merged.map((e)=>e.text).toSet(),{'Original editado','Registro nuevo'});
+      final retried=HabitTaskRepository.mergePrivateNotes(merged,[source]);
+      expect(retried.map((e)=>e.id).toList(),merged.map((e)=>e.id).toList());
+      expect(retried.first.text,old.text);
+    });
+
+    test('private note redaction compares the copied note and preserves newer fields', () async {
+      final repository=HabitTaskRepository(box);
+      await repository.saveTask(task('a'));
+      final old=HabitTaskCompletion(id:'c',taskId:'a',completedAt:now,note:'Anterior');
+      await repository.saveCompletion(old);
+      await repository.saveCompletion(HabitTaskCompletion(id:'c',taskId:'a',completedAt:now,
+        minutesSpent:12,note:'Nueva'));
+      final epoch=WorkoutOperationGuard.captureStorageEpoch();
+      expect(await repository.redactPrivateNoteIfUnchanged(old,storageEpoch:epoch),isFalse);
+      final current=repository.getCompletions().single;
+      expect(current.note,'Nueva');
+      expect(await repository.redactPrivateNoteIfUnchanged(current,storageEpoch:epoch),isTrue);
+      expect(repository.getCompletions().single.note,isEmpty);
+      expect(repository.getCompletions().single.minutesSpent,12);
+    });
+
+    test('a completion copied before storage replacement cannot redact the new dataset', () async {
+      final repository=HabitTaskRepository(box);
+      await repository.saveTask(task('a'));
+      final old=HabitTaskCompletion(id:'c',taskId:'a',completedAt:now,note:'Registro');
+      await repository.saveCompletion(old);
+      final epoch=WorkoutOperationGuard.captureStorageEpoch();
+      WorkoutOperationGuard.restoreInProgress=true;
+      WorkoutOperationGuard.restoreInProgress=false;
+      await expectLater(repository.redactPrivateNoteIfUnchanged(old,storageEpoch:epoch),throwsStateError);
+      expect(repository.getCompletions().single.note,'Registro');
     });
 
     test('malformed entries do not break valid task list', () async {

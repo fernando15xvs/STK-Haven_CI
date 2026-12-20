@@ -14,6 +14,7 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/features/workout/application/active_workout_provider.dart';
 import 'package:core/features/workout/data/workout_operation_journal.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_page.dart';
@@ -26,13 +27,24 @@ import 'package:core/features/programs/application/training_day_decision.dart';
 class WorkoutLauncher {
   static bool _launching = false;
 
+  static Future<void> launchFree(BuildContext context,WidgetRef ref)=>
+    launch(context,ref,Routine.freeSession(DateTime.now()),independent:true,chooseGym:true);
+
   static Future<void> launch(BuildContext context, WidgetRef ref, Routine routine, {
     bool independent = false, String? occurrenceId, bool chooseGym=false,
   }) async {
     if (_launching) return;
     _launching = true;
     try {
-      await _launch(context,ref,routine,independent:independent,occurrenceId:occurrenceId,chooseGym:chooseGym);
+      final int epoch;
+      try{epoch=WorkoutOperationGuard.captureStorageEpoch();}
+      on StateError {
+        if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:Text('Los datos están siendo restaurados. Inténtalo de nuevo.')));
+        return;
+      }
+      await _launch(context,ref,routine,independent:independent||routine.isFreeSession,
+        occurrenceId:routine.isFreeSession?null:occurrenceId,chooseGym:chooseGym,storageEpoch:epoch);
     } finally {
       _launching = false;
     }
@@ -45,6 +57,7 @@ class WorkoutLauncher {
     bool independent = false,
     String? occurrenceId,
     bool chooseGym=false,
+    required int storageEpoch,
   }) async {
     final activeState = ref.read(activeWorkoutProvider);
     final notifier = ref.read(activeWorkoutProvider.notifier);
@@ -184,7 +197,7 @@ class WorkoutLauncher {
         if (selection != null && context.mounted) {
           for (final selected in ref.read(routineListProvider)) {
             if (selected.id == selection.routineId) {
-              await _launch(context, ref, selected, occurrenceId: selection.occurrenceId,chooseGym:chooseGym);
+              await _launch(context, ref, selected, occurrenceId: selection.occurrenceId,chooseGym:chooseGym,storageEpoch:storageEpoch);
               break;
             }
           }
@@ -307,23 +320,14 @@ class WorkoutLauncher {
       }
     }
 
-    if (gymContext != null && gymPreferences != null) {
-      try {
-        await ref.read(gymProfilesProvider.notifier).remember(
-          gymContext.gymName, gymPreferences, exercises);
-      } catch (_) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No se pudieron guardar las preferencias de equipamiento.')));
-        return;
-      }
-      if (!context.mounted) return;
-      if (!identical(ref.read(activeWorkoutProvider).session, expected) ||
-          ref.read(activeTrainingProgramProvider)?.id != currentProgram?.id) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('La sesión o la planificación cambió. Confirma de nuevo.')));
-        return;
-      }
+    // The dialog can outlive a dataset replacement, even with identical IDs.
+    try{WorkoutOperationGuard.requireStorageEpoch(storageEpoch);}
+    on StateError{
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('Los datos cambiaron. Revisa la sesión antes de continuar.')));
+      return;
     }
+    final currentCatalog=ref.read(exerciseListProvider);
 
     final adapted = ref.read(activeTrainingProgramProvider) != null;
     final programNotifier = ref.read(trainingProgramListProvider.notifier);
@@ -343,8 +347,8 @@ class WorkoutLauncher {
         await programNotifier.bindWorkoutStart(routine.id,
           occurrenceId: occurrenceId, independent: independent,
           advanceFrom: advanceFrom, restOriginal: restOriginal,
-          expectedProgramId: advanceFrom != null || expected != null ? currentProgram?.id : null,
-          expectedDay: advanceFrom != null || expected != null ? TrainingDayDecision.localDay(now) : null,
+          expectedProgramId: currentProgram?.id,
+          expectedDay: currentProgram!=null&&!independent ? TrainingDayDecision.localDay(now) : null,
           sessionId: workoutId);
       }
       if (!context.mounted) return;
@@ -352,10 +356,10 @@ class WorkoutLauncher {
         recovery, adapted: recoveryAdapted);
       if (!context.mounted) return;
       if (expected == null) {
-        await notifier.startWorkoutPersisted(selectedRoutine, exercises,
+        await notifier.startWorkoutPersisted(selectedRoutine, currentCatalog,
           sessionId: workoutId, startedAt: startedAt, gymContext: gymContext);
       } else {
-        await notifier.replaceWorkoutPersisted(selectedRoutine, exercises,
+        await notifier.replaceWorkoutPersisted(selectedRoutine, currentCatalog,
           expected: expected, sessionId: workoutId, startedAt: startedAt,
           gymContext: gymContext);
       }
@@ -382,6 +386,22 @@ class WorkoutLauncher {
         content: Text('No se pudo iniciar la sesión. No se aplicó el cambio.')));
       return;
     }
+    // Preferences are an explicit secondary write. Never publish them if
+    // the launch was cancelled or rolled back; failure cannot undo a saved draft.
+    if(gymContext!=null&&gymPreferences!=null){
+      try{
+        WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+        final profiles=ref.read(gymProfilesProvider);
+        if(profiles.match(gymContext.gymName)!=null){
+          await ref.read(gymProfilesProvider.notifier).remember(
+            gymContext.gymName,gymPreferences,ref.read(exerciseListProvider));
+        }
+      }catch(_){
+        if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:Text('La sesión se guardó; no se pudieron guardar las preferencias.')));
+      }
+    }
+    if(!context.mounted||ref.read(activeWorkoutProvider).session?.id!=workoutId)return;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const ActiveWorkoutPage()),

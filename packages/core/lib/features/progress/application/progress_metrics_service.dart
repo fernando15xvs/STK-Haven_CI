@@ -1,4 +1,5 @@
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:core/features/programs/application/providers/training_program_provider.dart' show trainingDayClockProvider;
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
@@ -13,6 +14,14 @@ import 'package:core/features/workout/application/providers/personal_record_prov
 bool isRecordedWorkingSet(WorkoutSet set) =>
     set.setType == WorkoutSetType.working &&
     set.completed && set.performanceReps > 0;
+
+/// Non-mass entries count as recorded activity but do not supply a kg·reps
+/// observation. A real zero-mass record is distinct from a missing value.
+double? recordedMassVolume(String exerciseId,WorkoutSet set){
+  if(!isRecordedWorkingSet(set)||EquipmentIdentity.isNonMass(exerciseId)||set.hasResistanceLabel)return null;
+  final value=set.performedVolume;
+  return value.isFinite&&value>=0?value:null;
+}
 
 bool hasRecordedTrainingActivity(WorkoutSession session) =>
     session.exercises.any((exercise) => exercise.sets.any(isRecordedWorkingSet));
@@ -203,6 +212,7 @@ class DashboardMetrics {
   final double totalVolume;
   final double? volumePercentChange;
   final bool contextualVolume;
+  final bool hasRecordedMassVolume;
   final List<VolumeDataPoint> volumeChartData;
   final int workoutCount;
   final int totalSets;
@@ -219,6 +229,7 @@ class DashboardMetrics {
     required this.totalVolume,
     required this.volumePercentChange,
     this.contextualVolume=false,
+    this.hasRecordedMassVolume=true,
     required this.volumeChartData,
     required this.workoutCount,
     required this.totalSets,
@@ -305,12 +316,13 @@ DashboardMetrics calculateDashboardMetrics(
 
   for (final session in currentPeriodSessions) {
     double sessionVolume = 0;
+    var observedMass=false;
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
           totalSets++;
-          final volume = set.performedVolume;
-          if (volume.isFinite && volume >= 0) sessionVolume += volume;
+          final volume=recordedMassVolume(ex.exerciseId,set);
+          if(volume!=null){sessionVolume+=volume;observedMass=true;}
         }
       }
     }
@@ -321,7 +333,7 @@ DashboardMetrics calculateDashboardMetrics(
     // date as the heatmap and Home's completed-session summary.
     final finished = session.finishedAt.toLocal();
     final dateKey = DateTime(finished.year, finished.month, finished.day);
-    dailyVolume[dateKey] = (dailyVolume[dateKey] ?? 0) + sessionVolume;
+    if(observedMass)dailyVolume[dateKey] = (dailyVolume[dateKey] ?? 0) + sessionVolume;
     activeDayKeys.add(
       '${finished.year}-${finished.month}-${finished.day}',
     );
@@ -332,8 +344,8 @@ DashboardMetrics calculateDashboardMetrics(
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
-          final volume = set.performedVolume;
-          if (volume.isFinite && volume >= 0) previousTotalVolume += volume;
+          final volume=recordedMassVolume(ex.exerciseId,set);
+          if(volume!=null)previousTotalVolume+=volume;
         }
       }
     }
@@ -341,7 +353,7 @@ DashboardMetrics calculateDashboardMetrics(
 
   // A zero/unknown baseline cannot be described as +100% growth.
   final contextualVolume=[...currentPeriodSessions,...previousPeriodSessions].any(EquipmentComparisonPolicy.contextual);
-  final volumePercentChange = EquipmentComparisonPolicy.comparable(currentPeriodSessions,previousPeriodSessions)
+  final volumePercentChange = dailyVolume.isNotEmpty&&EquipmentComparisonPolicy.comparable(currentPeriodSessions,previousPeriodSessions)
       ?periodPercentChange(totalVolume, previousTotalVolume):null;
 
   final currentWorkoutCount = currentPeriodSessions.length;
@@ -368,6 +380,7 @@ DashboardMetrics calculateDashboardMetrics(
     totalVolume: totalVolume,
     volumePercentChange: volumePercentChange,
     contextualVolume:contextualVolume,
+    hasRecordedMassVolume:dailyVolume.isNotEmpty,
     volumeChartData: chartData,
     workoutCount: currentWorkoutCount,
     totalSets: totalSets,

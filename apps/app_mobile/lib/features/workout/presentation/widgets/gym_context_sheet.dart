@@ -25,10 +25,10 @@ class GymLaunchChoice{
 }
 
 class GymContextSheet{
-  static Future<String?> _name(BuildContext context,{required String title})async{
-    var name='';
+  static Future<String?> _name(BuildContext context,{required String title,String initialValue=''})async{
+    var name=initialValue;
     return showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>
-      AlertDialog(scrollable:true,title:Text(title),content:TextFormField(maxLength:80,
+      AlertDialog(scrollable:true,title:Text(title),content:TextFormField(initialValue:initialValue,maxLength:80,
         decoration:const InputDecoration(labelText:'Nombre del gimnasio o lugar'),
         onChanged:(v)=>change(()=>name=v)),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
@@ -44,10 +44,10 @@ class GymContextSheet{
       contentBuilder:(ctx)=>Column(mainAxisSize:MainAxisSize.min,children:[
         Text(routine.name,style:AppTypography.headlineSmall),
         const Text('El lugar no cambia tu programa. Confirma el equipo antes de registrar cargas.'),
-        if(profiles.habitual!=null)ListTile(leading:const Icon(Icons.home_outlined),title:Text(profiles.habitual!),
+        if(profiles.habitual!=null)ListTile(leading:const Icon(Icons.home_outlined),title:Text(profiles.displayGym(profiles.habitual!)),
           subtitle:const Text('Gimnasio habitual'),onTap:()=>Navigator.pop(ctx,('saved',profiles.habitual))),
         for(final name in profiles.names.where((n)=>n!=profiles.habitual))
-          ListTile(leading:const Icon(Icons.location_on_outlined),title:Text(name),
+          ListTile(leading:const Icon(Icons.location_on_outlined),title:Text(profiles.displayGym(name)),
             onTap:()=>Navigator.pop(ctx,('saved',name))),
         ListTile(leading:const Icon(Icons.add_location_alt_outlined),title:const Text('Visita temporal'),
           subtitle:const Text('Solo para esta sesión'),onTap:()=>Navigator.pop(ctx,('visit',null))),
@@ -57,8 +57,27 @@ class GymContextSheet{
       ]));
     if(pick==null||!context.mounted)return null;
     if(pick.$1=='none')return const GymLaunchChoice(null);
-    final name=pick.$1=='visit'?await _name(context,title:'Visita temporal'):pick.$2;
-    if(name==null||!context.mounted)return null;
+    final input=pick.$1=='visit'?await _name(context,title:'Visita temporal'):pick.$2;
+    if(input==null||!context.mounted)return null;
+    final name=profiles.canonicalGym(input);
+    if(routine.isFreeSession)return GymLaunchChoice(GymSessionSelection(gymName:name));
+    final confirmed=pick.$1=='saved'&&name==profiles.habitual
+      ?profiles.confirmedRoutineSelection(name,routine,catalog):null;
+    if(confirmed!=null){
+      final decision=await BottomActionSheet.show<String>(context:context,title:'Equipamiento confirmado',
+        contentBuilder:(ctx)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(profiles.displayGym(name),style:AppTypography.headlineSmall),
+          for(final id in confirmed.equipmentBySlot.values)
+            Text(profiles.equipmentDisplayName(catalog.firstWhere((e)=>e.id==id),name,catalog)),
+          const SizedBox(height:12),
+          AdaptiveActionRow(children:[
+            OutlinedButton(onPressed:()=>Navigator.pop(ctx,'review'),child:const Text('Revisar máquinas')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,'confirm'),child:const Text('Confirmar')),
+          ]),
+        ]));
+      if(!context.mounted||decision==null)return null;
+      if(decision=='confirm')return GymLaunchChoice(confirmed);
+    }
     final defaults=profiles.confirmedPreferences(name,catalog);
     final selected=<int,String>{};
     final replacements=<int,String>{};
@@ -78,7 +97,7 @@ class GymContextSheet{
       StatefulBuilder(builder:(ctx,change)=>AppSheetFrame(title:'Adaptar sesión',
         onClose:()=>Navigator.pop(ctx),content:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(name,style:AppTypography.headlineSmall),
+            Text(profiles.displayGym(name),style:AppTypography.headlineSmall),
             const Text('Confirma las máquinas disponibles. Puedes sustituir u omitir un movimiento sin modificar la rutina. Las alternativas por músculo no implican equivalencia mecánica.'),
             for(final entry in slots.entries)
               Builder(builder:(context){
@@ -101,7 +120,7 @@ class GymContextSheet{
                       DropdownButtonFormField<String>(key:ValueKey('gym_slot_${slot}_$movement'),value:options.any((e)=>e.id==selected[slot])?selected[slot]:'',
                         isExpanded:true,decoration:const InputDecoration(labelText:'Equipamiento'),
                         items:[const DropdownMenuItem(value:'',child:Text('Sin identificar')),
-                          for(final e in options)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
+                          for(final e in options)DropdownMenuItem(value:e.id,child:Text(profiles.equipmentDisplayName(e,name,catalog),overflow:TextOverflow.ellipsis))],
                         onChanged:(v)=>change(()=>selected[slot]=v??'')),
                     ],
                     Wrap(spacing:8,children:[
@@ -155,10 +174,18 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
     await ref.read(gymProfilesProvider.notifier).add(name,
       habitual:ref.read(gymProfilesProvider).names.isEmpty);
   });
+  Future<void> _rename(String name)=>_run(()async{
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    final label=await GymContextSheet._name(context,title:'Renombrar gimnasio',
+      initialValue:ref.read(gymProfilesProvider).displayGym(name));
+    if(label==null||!mounted)return;
+    WorkoutOperationGuard.requireStorageEpoch(epoch);
+    await ref.read(gymProfilesProvider.notifier).renameGym(name,label,ref.read(exerciseListProvider));
+  });
   Future<void> _remove(String name)=>_run(()async{
     final epoch=WorkoutOperationGuard.captureStorageEpoch();
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text('Quitar $name'),content:const Text('Solo se elimina el acceso guardado. El historial y las máquinas registradas se conservan.'),
+      title:Text('Quitar ${ref.read(gymProfilesProvider).displayGym(name)}'),content:const Text('Solo se elimina el acceso guardado. El historial y las máquinas registradas se conservan.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Quitar'))]));
     if(confirmed!=true||!mounted)return;
@@ -177,10 +204,15 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
         for(final name in profiles.names)...[
           PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             ListTile(contentPadding:EdgeInsets.zero,leading:Icon(profiles.habitual==name?Icons.home_outlined:Icons.location_on_outlined),
-              title:Text(name),subtitle:Text(profiles.habitual==name?'Habitual':'Toca para marcar como habitual'),
+              title:Text(profiles.displayGym(name)),subtitle:Text(profiles.habitual==name?'Habitual':'Toca para marcar como habitual'),
               onTap:_busy?null:()=>_run(()=>ref.read(gymProfilesProvider.notifier).prefer(name)),
-              trailing:IconButton(tooltip:'Quitar $name',onPressed:_busy?null:()=>_remove(name),icon:const Icon(Icons.close))),
-            Text('${catalog.where((e)=>EquipmentIdentity.belongsToGym(e,name)&&!profiles.isArchived(e.id)).length} registros de equipamiento',style:AppTypography.bodySmall),
+              trailing:AppContextMenu<String>(tooltip:'Opciones de gimnasio',enabled:!_busy,
+                onSelected:(action){if(action=='rename'){_rename(name);}else{_remove(name);}},
+                itemBuilder:(_)=>const [
+                  PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar')),
+                  PopupMenuItem(value:'remove',child:AppMenuLabel(icon:Icons.close,label:'Quitar acceso')),
+                ])),
+            Text('${profiles.inventory(name,catalog).where((g)=>g.registrations.any((e)=>!profiles.isArchived(e.id))).length} máquinas disponibles',style:AppTypography.bodySmall),
             Align(alignment:Alignment.centerLeft,child:TextButton.icon(icon:const Icon(Icons.settings_outlined),
               label:const Text('Equipamiento'),onPressed:_busy?null:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>GymEquipmentPage(gym:name))))),
           ])),
@@ -278,26 +310,70 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
         builder:(_)=>const ExerciseLibraryPage(isSelectionMode:true,baseMovementOnly:true)));
       if(!mounted||exercise==null)return;
       WorkoutOperationGuard.requireStorageEpoch(epoch);
+      final profiles=ref.read(gymProfilesProvider);
+      final catalog=ref.read(exerciseListProvider);
+      final groups=profiles.inventory(widget.gym,catalog);
       var machine='';
       final name=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>
         AlertDialog(scrollable:true,title:const Text('Registrar máquina'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-          Text(exercise.name),Text(widget.gym),
-          TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Identificación de la máquina'),
+          Text(exercise.name),Text(profiles.displayGym(widget.gym)),
+          if(groups.isNotEmpty)...[
+            const Text('Vincular una máquina registrada'),
+            for(final group in groups)
+              ListTile(title:Text(profiles.displayMachine(group)),
+                onTap:()=>Navigator.pop(ctx,group.identityLabel)),
+            const Divider(),
+          ],
+          TextFormField(maxLength:80,decoration:const InputDecoration(labelText:'Identificación de una máquina'),
             onChanged:(v)=>change(()=>machine=v)),
         ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
           FilledButton(onPressed:machine.trim().isEmpty?null:()=>Navigator.pop(ctx,machine.trim()),child:const Text('Registrar'))])));
       if(!mounted||name==null)return;
       WorkoutOperationGuard.requireStorageEpoch(epoch);
-      final id=EquipmentIdentity.idFor(exercise.id,widget.gym,name);
+      final liveProfiles=ref.read(gymProfilesProvider);
+      final canonical=liveProfiles.canonicalMachine(widget.gym,name,ref.read(exerciseListProvider));
+      final id=EquipmentIdentity.idFor(exercise.id,widget.gym,canonical);
       if(ref.read(gymProfilesProvider).isArchived(id)){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Esta máquina está archivada. Puedes reactivarla desde su registro.')));
         return;
       }
-      final saved=await ref.read(exerciseListProvider.notifier).registerEquipment(exercise.id,widget.gym,name);
+      final saved=await ref.read(exerciseListProvider.notifier).registerEquipment(exercise.id,widget.gym,canonical);
       WorkoutOperationGuard.requireStorageEpoch(epoch);
       if(mounted)await MachineSettingsSheet.show(context,saved.id,saved.name);
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo registrar la máquina.')));
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+  Future<void> _renameMachine(GymMachineGroup group)async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{
+      final epoch=WorkoutOperationGuard.captureStorageEpoch();
+      final label=await GymContextSheet._name(context,title:'Renombrar máquina',
+        initialValue:ref.read(gymProfilesProvider).displayMachine(group));
+      if(!mounted||label==null)return;
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      await ref.read(gymProfilesProvider.notifier).renameMachine(widget.gym,group.id,label,ref.read(exerciseListProvider));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar el nombre.')));
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+  Future<void> _archivePhysical(GymMachineGroup group,bool archived)async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{
+      final epoch=WorkoutOperationGuard.captureStorageEpoch();
+      final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:Text(archived?'¿Archivar máquina?':'¿Reactivar máquina?'),
+        content:Text(archived?'Todos sus movimientos quedarán fuera de nuevas selecciones. No se borra su historial.':
+          'Los registros archivados individualmente seguirán archivados.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar'))]));
+      if(!mounted||confirmed!=true)return;
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      await ref.read(gymProfilesProvider.notifier).setPhysicalMachineArchived(widget.gym,group.id,archived,ref.read(exerciseListProvider));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo guardar el cambio.')));
     }finally{if(mounted)setState(()=>_busy=false);}
   }
   Future<void> _archive(Exercise machine,bool archived)async{
@@ -306,7 +382,7 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
     try{
       final epoch=WorkoutOperationGuard.captureStorageEpoch();
       final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:Text(archived?'¿Archivar máquina?':'¿Reactivar máquina?'),
+        title:Text(archived?'¿Archivar registro?':'¿Reactivar registro?'),
         content:Text(archived?'Se ocultará de las nuevas selecciones. No se borran registros ni se modifican rutinas existentes.':'Volverá a estar disponible para nuevas selecciones.'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(archived?'Archivar':'Reactivar'))]));
@@ -339,14 +415,14 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
     final catalog=ref.watch(exerciseListProvider);
     final profiles=ref.watch(gymProfilesProvider);
     final fallback=ref.watch(settingsProvider.select((s)=>s.weightUnit));
-    final machines=catalog.where((e)=>EquipmentIdentity.belongsToGym(e,widget.gym)).toList()
-      ..sort((a,b)=>a.name.compareTo(b.name));
+    final groups=profiles.inventory(widget.gym,catalog);
+    final baseNames={for(final e in catalog)if(!EquipmentIdentity.isVariant(e.id))e.id:e.name};
     final preferred=profiles.confirmedPreferences(widget.gym,catalog);
     final ui=AppUiTokens.of(context);
-    Widget row(Exercise machine)=>ListTile(contentPadding:EdgeInsets.zero,title:Text(machine.name),
+    Widget row(Exercise machine)=>ListTile(contentPadding:EdgeInsets.zero,title:Text(baseNames[EquipmentIdentity.baseId(machine.id)]??machine.name),
       subtitle:Text('${profiles.specFor(machine.id).measurement==MachineMeasurement.mass?profiles.unitFor(machine.id,fallback).label.toUpperCase():profiles.specFor(machine.id).measurement.label} · ${profiles.specFor(machine.id).kind.label}${preferred.containsValue(machine.id)?' · Preferida':''}'),
       trailing:AppContextMenu<String>(
-        tooltip:'Opciones de equipamiento',enabled:!_busy,onSelected:(action){
+        tooltip:'Opciones de equipamiento',enabled:!_busy&&!profiles.isPhysicalArchived(EquipmentIdentity.physicalMachineKey(machine.id)??''),onSelected:(action){
           if(action=='archive'||action=='restore'){_archive(machine,action=='archive');}
           else{_prefer(machine,action=='clear');}
         },itemBuilder:(_)=>[
@@ -358,21 +434,38 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
           PopupMenuItem(value:profiles.isArchived(machine.id)?'restore':'archive',
             child:AppMenuLabel(
               icon:profiles.isArchived(machine.id)?Icons.unarchive_outlined:Icons.archive_outlined,
-              label:profiles.isArchived(machine.id)?'Reactivar':'Archivar')),
+              label:profiles.isArchived(machine.id)?'Reactivar registro':'Archivar registro')),
         ]),
       onTap:_busy?null:()=>MachineSettingsSheet.show(context,machine.id,machine.name));
     return Scaffold(appBar:AppBar(title:const Text('Equipamiento')),
       body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
-        Text(widget.gym,style:AppTypography.headlineSmall),
+        Text(profiles.displayGym(widget.gym),style:AppTypography.headlineSmall),
         SizedBox(height:ui.itemGap),
         FilledButton.icon(key:const ValueKey('gym_register_machine'),onPressed:_busy?null:_register,icon:const Icon(Icons.add),label:const Text('Registrar máquina')),
         SizedBox(height:ui.itemGap),
-        if(!machines.any((e)=>!profiles.isArchived(e.id)))const Text('No hay máquinas disponibles.'),
-        for(final machine in machines.where((e)=>!profiles.isArchived(e.id)))row(machine),
-        if(machines.any((e)=>profiles.isArchived(e.id)))...[
-          SizedBox(height:ui.sectionGap),
-          Text('Archivadas',style:AppTypography.headlineSmall),
-          for(final machine in machines.where((e)=>profiles.isArchived(e.id)))row(machine),
+        if(groups.isEmpty)const Text('No hay máquinas registradas.'),
+        for(final group in groups)...[
+          PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            ListTile(contentPadding:EdgeInsets.zero,title:Text(profiles.displayMachine(group),style:AppTypography.headlineSmall),
+              subtitle:Text('${group.registrations.length} registros de movimiento${profiles.isPhysicalArchived(group.id)?' · Archivada':''}'),
+              trailing:AppContextMenu<String>(tooltip:'Opciones de máquina',enabled:!_busy,
+                onSelected:(action){
+                  if(action=='rename'){_renameMachine(group);}
+                  else{_archivePhysical(group,action=='archive');}
+                },
+                itemBuilder:(_)=>[
+                  const PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar máquina')),
+                  PopupMenuItem(value:profiles.isPhysicalArchived(group.id)?'restore':'archive',
+                    child:AppMenuLabel(icon:profiles.isPhysicalArchived(group.id)?Icons.unarchive_outlined:Icons.archive_outlined,
+                      label:profiles.isPhysicalArchived(group.id)?'Reactivar máquina':'Archivar máquina')),
+                ])),
+            for(final machine in group.registrations.where((e)=>!profiles.isArchived(e.id)))row(machine),
+            if(group.registrations.any((e)=>profiles.isArchived(e.id)))...[
+              Text('Registros archivados',style:AppTypography.labelLarge),
+              for(final machine in group.registrations.where((e)=>profiles.isArchived(e.id)))row(machine),
+            ],
+          ])),
+          SizedBox(height:ui.itemGap),
         ],
       ]));
   }

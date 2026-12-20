@@ -203,7 +203,10 @@ void main() {
       .withMachineUnit(machine.id,WeightUnit.lb)
       .withMachineSpec(machine.id,const MachineSpec(kind:ResistanceKind.elastic,measurement:MachineMeasurement.levels,pattern:'Empuje'))
       .remember('Habitual',{base.id:machine.id},[base,machine]);
-    await metadata.put(GymProfiles.key,profiles.withMachineArchived(machine.id,true).toJson());
+    final group=profiles.inventory('Habitual',[base,machine]).single;
+    final renamed=profiles.renameGym('Habitual','Actual',[base,machine])
+      .renameMachine('Actual',group.id,'Equipo renombrado',[base,machine]);
+    await metadata.put(GymProfiles.key,renamed.withMachineArchived(machine.id,true).toJson());
     final workout=originalWorkout('gym-session')..gymNameSnapshot='Visita';
     final level=profiles.recordingExercise(machine);
     workout.exercises.add(HiveWorkoutExercise(exerciseId:level.id,plannedExerciseId:base.id,sets:[HiveWorkoutSet(weight:0,reps:8,completed:true,resistanceLabel:'Nivel 3')]));
@@ -216,6 +219,8 @@ void main() {
     await service.restoreBackup(parsed.parsedData!,schemaVersion:parsed.schemaVersion!);
     final restored=GymProfiles.fromJson(metadata.get(GymProfiles.key));
     expect(restored.habitual,'Habitual');
+    expect(restored.displayGym('Habitual'),'Actual');
+    expect(restored.displayMachine(restored.inventory('Actual',[base,machine]).single),'Equipo renombrado');
     expect(restored.unitFor(machine.id,WeightUnit.kg),WeightUnit.lb);
     expect(restored.isArchived(machine.id),isTrue);
     expect(restored.confirmedPreferences('Habitual',[base,machine]),isEmpty);

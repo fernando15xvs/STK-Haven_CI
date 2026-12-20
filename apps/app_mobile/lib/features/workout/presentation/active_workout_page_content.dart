@@ -1,3 +1,4 @@
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
@@ -586,7 +587,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           .clamp(0, 1 << 30)
                           .toInt();
                   return Text(
-                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets series${session.gymNameSnapshot==null?'':' · ${session.gymNameSnapshot}'}',
+                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets series${session.gymNameSnapshot==null?'':' · ${ref.watch(gymProfilesProvider).displayGym(session.gymNameSnapshot!)}'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.labelLarge.copyWith(
@@ -715,6 +716,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                         padding: const EdgeInsets.only(top: 4, bottom: 8),
                         child: OutlinedButton.icon(
                           onPressed: () async {
+                            final int epoch;
+                            try{epoch=WorkoutOperationGuard.captureStorageEpoch();}on StateError{return;}
                             final Exercise? selected =
                                 await Navigator.push<Exercise>(
                                   context,
@@ -725,9 +728,13 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                                   ),
                                 );
                             if (selected != null && context.mounted && ref.read(activeWorkoutProvider).session?.id==session.id) {
-                              ref
-                                  .read(activeWorkoutProvider.notifier)
-                                  .addExercise(selected);
+                              try{WorkoutOperationGuard.requireStorageEpoch(epoch);}on StateError{return;}
+                              final live=ref.read(exerciseListProvider).where((e)=>e.id==selected.id).firstOrNull;
+                              if(live==null||ref.read(gymProfilesProvider).isArchived(live.id)){
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('El ejercicio ya no está disponible.')));
+                                return;
+                              }
+                              ref.read(activeWorkoutProvider.notifier).addExercise(live);
                             }
                           },
                           icon: Icon(
@@ -1136,6 +1143,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
         'Este ejercicio ya tiene resultados. Conserva sus registros y añade otro ejercicio si cambias de máquina.')));
       return;
     }
+    final int epoch;
+    try{epoch=WorkoutOperationGuard.captureStorageEpoch();}on StateError{return;}
     final catalog=ref.read(exerciseListProvider);
     final base=catalog.where((e)=>e.id==EquipmentIdentity.baseId(occurrence.exerciseId)).firstOrNull;
     if(base==null)return;
@@ -1152,7 +1161,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
           subtitle:const Text('No utilizar registros previos de otras máquinas'),
           trailing:EquipmentIdentity.isUnidentified(occurrence.exerciseId)?const Icon(Icons.check):null,
           onTap:()=>Navigator.pop(sheetContext,'__unknown_equipment__')),
-        for(final e in saved)ListTile(title:Text(e.name),
+        for(final e in saved)ListTile(title:Text(gym==null?e.name:profiles.equipmentDisplayName(e,gym,catalog)),
           trailing:occurrence.exerciseId==e.id?const Icon(Icons.check):null,
           onTap:()=>Navigator.pop(sheetContext,e.id)),
         ListTile(leading:const Icon(Icons.add),title:const Text('Registrar otra máquina'),
@@ -1179,16 +1188,17 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
               child:const Text('Registrar'))])));
       if(names==null||!mounted)return;
       try{
-        if(ref.read(gymProfilesProvider).isArchived(EquipmentIdentity.idFor(base.id,names.$1,names.$2)))throw StateError('La máquina está archivada.');
+        WorkoutOperationGuard.requireStorageEpoch(epoch);
         target=await ref.read(exerciseListProvider.notifier).registerEquipment(base.id,names.$1,names.$2);
       }catch(_){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo registrar el equipamiento.')));
         return;
       }
     }else{
-      target=catalog.where((e)=>e.id==choice).firstOrNull;
+      target=ref.read(exerciseListProvider).where((e)=>e.id==choice).firstOrNull;
     }
     if(!mounted||target==null)return;
+    try{WorkoutOperationGuard.requireStorageEpoch(epoch);}on StateError{return;}
     final current=ref.read(activeWorkoutProvider).session;
     if(current==null||current.id!=original.id)return;
     final index=current.exercises.indexWhere((e)=>e.instanceId==occurrence.instanceId&&e.exerciseId==occurrence.exerciseId);

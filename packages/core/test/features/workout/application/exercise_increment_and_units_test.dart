@@ -163,6 +163,65 @@ void main() {
     expect(GymProfiles.fromJson({'names':['A']}).archivedMachineIds,isEmpty);
   });
 
+  test('physical inventory and renames leave movement IDs and historical locations intact',(){
+    final aBase=Exercise(id:'a',name:'Movimiento A',muscleGroup:'');
+    final bBase=Exercise(id:'b',name:'Movimiento B',muscleGroup:'');
+    final a=EquipmentIdentity.create(aBase,'Sede A','Equipo 1');
+    final b=EquipmentIdentity.create(bBase,'Sede A','Equipo 1');
+    final other=EquipmentIdentity.create(aBase,'Sede B','Equipo 1');
+    final catalog=[aBase,bBase,a,b,other];
+    final original=const GymProfiles().add('Sede A',habitual:true).add('Sede B')
+      .remember('Sede A',{aBase.id:a.id},catalog);
+    final group=original.inventory('Sede A',catalog).single;
+    expect(group.registrations.map((e)=>e.id).toSet(),{a.id,b.id});
+    expect(a.id,isNot(b.id));
+    expect(EquipmentIdentity.physicalMachineKey(a.id),EquipmentIdentity.physicalMachineKey(b.id));
+    expect(EquipmentIdentity.physicalMachineKey(other.id),isNot(group.id));
+    final renamed=GymProfiles.fromJson(original.renameGym('Sede A','Principal',catalog)
+      .renameMachine('Principal',group.id,'Equipo principal',catalog)
+      .withMachineArchived(b.id,true).toJson());
+    expect(renamed.habitual,'Sede A');
+    expect(renamed.displayGym('Sede A'),'Principal');
+    expect(renamed.canonicalGym('Principal'),'Sede A');
+    expect(renamed.confirmedPreferences('Principal',catalog),{aBase.id:a.id});
+    expect(renamed.inventory('Principal',catalog).single.id,group.id);
+    expect(renamed.displayMachine(renamed.inventory('Principal',catalog).single),'Equipo principal');
+    expect(renamed.canonicalMachine('Principal','Equipo principal',catalog),'Equipo 1');
+    expect(renamed.add('Principal').names,original.names);
+    expect(renamed.remove('Sede A').add('Principal').names,contains('Sede A'));
+    expect(()=>renamed.renameGym('Sede A','Sede B',catalog),throwsArgumentError);
+    expect(EquipmentIdentity.belongsToGym(EquipmentIdentity.nonMass(a,levels:true),'Sede A'),isTrue);
+    expect(EquipmentIdentity.belongsToGym(EquipmentIdentity.nonMass(a,levels:true),'Sede B'),isFalse);
+    expect(renamed.isArchived(b.id),isTrue);
+    final archived=GymProfiles.fromJson(renamed.withPhysicalMachineArchived('Principal',group.id,true,catalog).toJson());
+    expect(archived.isArchived(a.id),isTrue);
+    expect(archived.isArchived(b.id),isTrue);
+    expect(archived.isArchived(other.id),isFalse);
+    expect(archived.confirmedPreferences('Principal',catalog),isEmpty);
+    final stale=archived.remember('Principal',{aBase.id:a.id},catalog);
+    expect(stale.preferredEquipment,archived.preferredEquipment);
+    final revived=archived.withPhysicalMachineArchived('Principal',group.id,false,catalog);
+    expect(revived.isArchived(a.id),isFalse);
+    expect(revived.isArchived(b.id),isTrue);
+    expect(revived.confirmedPreferences('Principal',catalog),{aBase.id:a.id});
+  });
+
+  test('short equipment review requires every unique explicit live choice',(){
+    final base=Exercise(id:'a',name:'Movimiento',muscleGroup:'');
+    final machine=EquipmentIdentity.create(base,'Sede','Equipo');
+    final catalog=[base,machine];
+    const slot=RoutineExercise(exerciseId:'a',order:0,targetSets:1,targetRepsMin:0,targetRepsMax:0,restSeconds:0);
+    final routine=Routine(id:'r',name:'Registro',scheduledDays:const [],
+      exercises:const [slot],createdAt:DateTime(2026,12,19));
+    final original=const GymProfiles().add('Sede',habitual:true);
+    expect(original.confirmedRoutineSelection('Sede',routine,catalog),isNull);
+    final saved=original.remember('Sede',{'a':machine.id},catalog);
+    expect(saved.confirmedRoutineSelection('Sede',routine,catalog)!.equipmentBySlot,{0:machine.id});
+    expect(saved.confirmedRoutineSelection('Sede',routine,[base]),isNull);
+    expect(saved.withMachineArchived(machine.id,true).confirmedRoutineSelection('Sede',routine,catalog),isNull);
+    expect(saved.confirmedRoutineSelection('Sede',routine.copyWith(exercises:const [slot,slot]),catalog),isNull);
+  });
+
   test('machine classification has a distinct nonmass identity and reviewed slot choices',(){
     final base=Exercise(id:'press',name:'Press',muscleGroup:'Pecho');
     final alternate=Exercise(id:'fly',name:'Aperturas',muscleGroup:'Pecho');

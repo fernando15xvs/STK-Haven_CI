@@ -171,15 +171,38 @@ class EquipmentIdentity {
 
   /// Existing v1 variants encode the normalized gym/machine pair as a hash.
   /// Recover only a verified match, never infer from a display name alone.
-  static bool belongsToGym(Exercise variant,String gym){
-    if(!isVariant(variant.id)||isUnidentified(variant.id))return false;
+  static bool belongsToGym(Exercise variant,String gym)=>machineLabelForGym(variant,gym)!=null;
+
+  /// The suffix already identifies the normalized location/label independently
+  /// of the movement. Never use it to combine performance across movements.
+  static String? physicalMachineKey(String id){
+    if(!isVariant(id)||isUnidentified(id))return null;
     try{
-      final parts=variant.name.split(' · ');
+      final canonical=machineId(id);
+      if(baseId(canonical).isEmpty)return null;
+      final key=canonical.split(':').last;
+      return RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(key)?key:null;
+    }catch(_){return null;}
+  }
+
+  /// Recover only the original identity label verified against the ID.
+  /// Mode-specific snapshots have an additional suffix on the display name.
+  static String? machineLabelForGym(Exercise variant,String gym){
+    if(physicalMachineKey(variant.id)==null)return null;
+    try{
+      final canonical=machineId(variant.id);
+      var name=variant.name;
+      if(isNonMass(variant.id)){
+        final suffix=variant.id.startsWith(levelsPrefix)?' · Niveles':' · Ajustes';
+        if(name.endsWith(suffix))name=name.substring(0,name.length-suffix.length);
+      }
+      final parts=name.split(' · ');
       for(var i=1;i<parts.length;i++){
-        if(idFor(baseId(variant.id),gym,parts.skip(i).join(' · '))==variant.id)return true;
+        final label=parts.skip(i).join(' · ');
+        if(label.length<=80&&idFor(baseId(canonical),gym,label)==canonical)return label;
       }
     }catch(_){}
-    return false;
+    return null;
   }
 
   /// A session-local unknown machine is deliberately not comparable with any
