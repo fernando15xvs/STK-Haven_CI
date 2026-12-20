@@ -105,19 +105,30 @@ class GymProfiles {
   GymProfiles remember(String gym,Map<String,String> choices,Iterable<Exercise> catalog){
     final valid=canonicalGym(gym);
     final filtered=<String,String>{};
+    final presentIds=<String>{};
+    final archivedChoices=<String>{};
     for(final e in catalog){
-      if(e.id.startsWith(EquipmentIdentity.prefix)&&!isArchived(e.id)&&EquipmentIdentity.belongsToGym(e,valid)){
-        final base=EquipmentIdentity.baseId(e.id);
-        if(choices[base]==e.id)filtered[base]=e.id;
+      presentIds.add(e.id);
+      if(!e.id.startsWith(EquipmentIdentity.prefix)||!EquipmentIdentity.belongsToGym(e,valid))continue;
+      final base=EquipmentIdentity.baseId(e.id);
+      if(choices[base]!=e.id)continue;
+      if(isArchived(e.id)){
+        archivedChoices.add(base);
+      }else{
+        filtered[base]=e.id;
       }
     }
     final next=Map<String,Map<String,String>>.from(preferredEquipment);
-    // Only replace choices explicitly reviewed in the current routine.
+    // Explicit removals and known invalid cross-gym/movement selections
+    // retain the established replace-and-validate contract. A missing row
+    // or a verified same-scope archived choice is merely unavailable:
+    // preserve the prior preference without making it selectable.
     final existing=Map<String,String>.from(next[gymKey(valid)]??const {});
-    for(final base in choices.keys){
-      // An unavailable nonempty choice is stale, not an instruction to erase
-      // a previously valid preference. Empty remains explicit removal.
-      if(choices[base]!.isEmpty||filtered.containsKey(base))existing.remove(base);
+    for(final choice in choices.entries){
+      if(choice.value.isEmpty||
+          (presentIds.contains(choice.value)&&!archivedChoices.contains(choice.key))){
+        existing.remove(choice.key);
+      }
     }
     existing.addAll(filtered);
     next[gymKey(valid)]=Map.unmodifiable(existing);

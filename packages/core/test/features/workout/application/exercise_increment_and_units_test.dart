@@ -200,6 +200,15 @@ void main() {
     expect(archived.confirmedPreferences('Principal',catalog),isEmpty);
     final stale=archived.remember('Principal',{aBase.id:a.id},catalog);
     expect(stale.preferredEquipment,archived.preferredEquipment);
+    final missing=renamed.remember('Principal',{aBase.id:a.id},[aBase,bBase,b,other]);
+    expect(missing.preferredEquipment,renamed.preferredEquipment);
+    expect(missing.confirmedPreferences('Principal',[aBase,bBase,b,other]),isEmpty);
+    expect(missing.confirmedPreferences('Principal',catalog),{aBase.id:a.id});
+    final foreign=renamed.withMachineArchived(other.id,true)
+      .remember('Principal',{aBase.id:other.id},catalog);
+    expect(foreign.confirmedPreferences('Principal',catalog),isEmpty);
+    final wrongMovement=renamed.remember('Principal',{aBase.id:b.id},catalog);
+    expect(wrongMovement.confirmedPreferences('Principal',catalog),isEmpty);
     final revived=archived.withPhysicalMachineArchived('Principal',group.id,false,catalog);
     expect(revived.isArchived(a.id),isFalse);
     expect(revived.isArchived(b.id),isTrue);

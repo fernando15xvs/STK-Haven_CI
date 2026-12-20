@@ -4,6 +4,7 @@ import 'package:core/domain/models/exercise.dart';
 import 'package:core/domain/models/settings_state.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/exercises/application/providers/exercise_provider.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:core/features/progress/application/calendar_heatmap_calculator.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart';
@@ -24,6 +25,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _History extends WorkoutHistoryNotifier {
   @override
   List<WorkoutSession> build() => const [];
+}
+
+class _RecordedHistory extends WorkoutHistoryNotifier {
+  _RecordedHistory(this.record);
+  final WorkoutSession record;
+
+  @override
+  List<WorkoutSession> build() => [record];
 }
 
 class _Exercises extends ExerciseListNotifier {
@@ -71,15 +80,35 @@ void main() {
     tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final observed=DateTime(2026,11,28,12);
+    final machine=EquipmentIdentity.nonMass(EquipmentIdentity.create(
+      Exercise(id:'qa-movement',name:'Movimiento QA',muscleGroup:''),
+      'Local QA','Equipo QA'),levels:true);
+    final record=WorkoutSession(id:'qa-level-record',routineNameSnapshot:'Registro QA',
+      gymNameSnapshot:'Local QA',startedAt:observed.subtract(const Duration(minutes:5)),
+      finishedAt:observed.subtract(const Duration(minutes:1)),durationSeconds:240,
+      exercises:[WorkoutExercise(exerciseId:machine.id,exerciseNameSnapshot:machine.name,
+        muscleGroupSnapshot:'',sets:const [
+          WorkoutSet(weight:0,reps:2,completed:true,resistanceLabel:'Nivel A'),
+        ])]);
+    final metrics=calculateDashboardMetrics([record],filter:TimeFilter.month,now:observed);
+    expect(metrics.workoutCount,1);
+    expect(metrics.hasRecordedMassVolume,isFalse);
+    expect(metrics.volumeChartData,isEmpty);
     await tester.pumpWidget(ProviderScope(overrides:[
-      progressMetricsProvider.overrideWith((ref)=>calculateDashboardMetrics(const [],filter:TimeFilter.month,now:DateTime.now())),
-      workoutHistoryProvider.overrideWith(_History.new),
+      progressObservationClockProvider.overrideWith((ref)=>observed),
+      progressMetricsProvider.overrideWith((ref)=>calculateDashboardMetrics(
+        ref.watch(workoutHistoryProvider),filter:ref.watch(timeFilterProvider),now:observed)),
+      workoutHistoryProvider.overrideWith(()=>_RecordedHistory(record)),
       exerciseListProvider.overrideWith(_Exercises.new),
       settingsProvider.overrideWith(_Settings.new),
     ],child:MaterialApp(home:Scaffold(body:const ProgressSummaryTab()))));
     await tester.pumpAndSettle();
+    expect(find.text('Volumen registrado'),findsOneWidget);
     expect(find.text('Sin datos de carga registrada'),findsOneWidget);
     expect(find.byType(ProgressVolumeHeadline),findsNothing);
+    expect(find.byType(VolumeChart),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_summary_empty')),findsNothing);
     expect(tester.takeException(),isNull);
   });
 
