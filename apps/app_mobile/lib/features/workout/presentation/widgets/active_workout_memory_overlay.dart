@@ -93,13 +93,13 @@ class _ActiveWorkoutMemoryOverlayState
             );
             final previousAligned = _findExercise(
               previousSession,
-              exercise.exerciseId,
+              exercise.instanceId,
             );
             final settings = sheetRef.watch(gymProfilesProvider).settingsFor(exercise.exerciseId,sheetRef.watch(settingsProvider));
             final canUndo = sheetRef.watch(
               activeWorkoutProvider.select((state) => state.canUndo),
             );
-            final recommendedSide = exercise.unilateral
+            final recommendedSide = exercise.hasUnilateralSeries
                 ? _recommendedSide(sheetRef, exerciseIndex, exercise)
                 : null;
 
@@ -252,7 +252,7 @@ class _ActiveWorkoutMemoryOverlayState
                 if (QuickSetEntryDialog.canOpen(exercise)) IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Entrada rápida peso → reps → RIR',
-                  onPressed: exercise.completed
+                  onPressed: exercise.resolved
                       ? null
                       : () => QuickSetEntryDialog.show(
                             context,
@@ -302,7 +302,8 @@ class _ActiveWorkoutMemoryOverlayState
     WorkoutExercise exercise,
   ) {
     for (var setIndex = 0; setIndex < exercise.sets.length; setIndex++) {
-      if (!exercise.sets[setIndex].completed) {
+      if (!exercise.sets[setIndex].resolved &&
+          exercise.usesUnilateralTracking(exercise.sets[setIndex])) {
         return ref
             .read(activeWorkoutProvider.notifier)
             .recommendedUnilateralFirstSide(exerciseIndex, setIndex);
@@ -313,11 +314,11 @@ class _ActiveWorkoutMemoryOverlayState
 
   static WorkoutExercise? _findExercise(
     WorkoutSession? session,
-    String exerciseId,
+    String instanceId,
   ) {
     if (session == null) return null;
     for (final exercise in session.exercises) {
-      if (exercise.exerciseId == exerciseId) return exercise;
+      if (exercise.instanceId == instanceId) return exercise;
     }
     return null;
   }
@@ -329,7 +330,7 @@ class _ActiveWorkoutMemoryOverlayState
   ) {
     for (var index = 1; index < exercise.sets.length; index++) {
       final set = exercise.sets[index];
-      if (set.completed || set.leftCompleted || set.rightCompleted) continue;
+      if (set.hasEvidence) continue;
       if (ref
           .read(activeWorkoutProvider.notifier)
           .copyPreviousSet(exerciseIndex, index)) {

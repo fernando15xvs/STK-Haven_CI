@@ -25,7 +25,8 @@ class UnilateralSetCoordinator {
     required double weight, required int reps, required int? rir,
     bool sameWeightForBothSides = false,
   }) {
-    if (current.completedForSide(side)) return current;
+    if (current.completedForSide(side) || current.omittedForSide(side) ||
+        current.recordedOutcome != null) return current;
     final other = side == WorkoutSide.left ? WorkoutSide.right : WorkoutSide.left;
     final locked = sameWeightForBothSides && current.completedForSide(other);
     final load = locked ? current.weightForSide(other) : weight;
@@ -35,7 +36,7 @@ class UnilateralSetCoordinator {
     var next = side == WorkoutSide.left
       ? current.copyWith(leftWeight:load,leftReps:reps,leftRir:rir,clearLeftRir:rir==null)
       : current.copyWith(rightWeight:load,rightReps:reps,rightRir:rir,clearRightRir:rir==null);
-    if (sameWeightForBothSides && !current.completedForSide(other)) {
+    if (sameWeightForBothSides && !current.completedForSide(other) && !current.omittedForSide(other)) {
       next = other == WorkoutSide.left
         ? next.copyWith(leftWeight:load,leftReps:current.repsForSide(other),
             leftRir:current.rirForSide(other),clearLeftRir:current.rirForSide(other)==null)
@@ -48,7 +49,8 @@ class UnilateralSetCoordinator {
   /// Atomic edit + completion. Invalid input must never toggle stale values.
   static UnilateralSideToggleResult? completeEntry(WorkoutSet current,WorkoutSide side,
       WorkoutEntryValues entry,{bool sameWeightForBothSides=false}) {
-    if(current.completedForSide(side)||!entry.canComplete)return null;
+    if(current.completedForSide(side)||current.omittedForSide(side)||
+        current.recordedOutcome!=null||!entry.canComplete)return null;
     final draft=editSide(current,side,weight:entry.weight,reps:entry.reps,rir:entry.rir,
       sameWeightForBothSides:sameWeightForBothSides);
     final accepted=WorkoutEntryValues.fromSet(draft,side:side);
@@ -64,6 +66,9 @@ class UnilateralSetCoordinator {
     bool sameWeightForBothSides = false,
     bool useSideValues = false,
   }) {
+    if (current.omittedForSide(side) || current.recordedOutcome != null) {
+      return UnilateralSideToggleResult(set: current, shouldStartInterSideRest: false);
+    }
     final wasSelected = current.completedForSide(side);
     final select = !wasSelected;
 
@@ -126,7 +131,7 @@ class UnilateralSetCoordinator {
     return UnilateralSideToggleResult(
       set: next,
       shouldStartInterSideRest:
-          select && !next.completed && next.sideRestSeconds > 0,
+          select && !next.resolved && next.sideRestSeconds > 0,
     );
   }
 

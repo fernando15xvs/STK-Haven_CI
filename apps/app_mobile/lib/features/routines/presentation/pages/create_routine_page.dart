@@ -20,6 +20,7 @@ import 'package:gym_tracker/features/exercises/presentation/pages/exercise_libra
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/routine_weekday_selector.dart';
+import 'package:gym_tracker/features/routines/presentation/widgets/routine_series_mode_editor.dart';
 
 class CreateRoutinePage extends ConsumerStatefulWidget {
   final Routine? editingRoutine;
@@ -138,6 +139,20 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
     bool sameWeight=current?.sameWeightForBothSides??settings.unilateralSameWeightByDefault;
     RoutineExercisePhase phase = current?.phase ?? RoutineExercisePhase.main;
     bool unilateral = current?.unilateral ?? false;
+    var seriesModes = Map<String, SeriesRecordingMode>.of(
+      current?.seriesModes ?? const {},
+    );
+
+    RoutineExercise modeDraft() => RoutineExercise(
+      exerciseId: exercise.id, order: index ?? _selectedExercises.length,
+      targetSets: sets, targetRepsMin: repsMin, targetRepsMax: repsMax,
+      restSeconds: rest, warmupSets: warmupSets, approachSets: approachSets,
+      phase: phase, unilateral: unilateral,
+      preparationUnilateral: preparationUnilateral, seriesModes: seriesModes,
+    );
+
+    bool hasUnilateral() => modeDraft().hasSeriesMode(SeriesRecordingMode.unilateral);
+
     UnilateralTarget unilateralTarget =
         current?.unilateralTarget ?? UnilateralTarget.other;
 
@@ -286,12 +301,13 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                 ),
 
                 _ConfigSection(
-                  title: 'Trabajo unilateral',
+                  title: 'Modalidad de las series',
                   child: Column(
                     children: [
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Registrar izquierda y derecha'),
+                        title: const Text('Predeterminado unilateral'),
+                        subtitle: const Text('Apagado: bilateral. Puedes cambiar cada serie por separado.'),
                         value: unilateral,
                         activeTrackColor: AppColors.of(context).primary,
                         onChanged: (value) => markDirty(() {
@@ -306,7 +322,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                           unilateral = value;
                         }),
                       ),
-                      if (unilateral) ...[
+                      if (unilateral || hasUnilateral()) ...[
                         ExpansionTile(
                           tilePadding: EdgeInsets.zero,
                           title: Text('Opciones por lado', style: AppTypography.bodyMedium),
@@ -501,6 +517,17 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                _ConfigSection(
+                  title: 'Personalizar series',
+                  collapsible: true,
+                  initiallyExpanded: seriesModes.isNotEmpty,
+                  subtitle: 'Bilateral o unilateral por serie',
+                  child: RoutineSeriesModeEditor(
+                    exercise: modeDraft(),
+                    onChanged: (value) => markDirty(() => seriesModes = value),
+                  ),
+                ),
+                const SizedBox(height: 14),
                         ],
                       ),
                     ),
@@ -550,16 +577,17 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                             : null,
                         phase: phase,
                         unilateral: unilateral,
+                        seriesModes: modeDraft().validSeriesModes,
                         unilateralTarget: unilateralTarget,
                         preparationUnilateral:
                             unilateral && phase == RoutineExercisePhase.main
                             ? preparationUnilateral
                             : true,
-                        unilateralSideRestSeconds: unilateral
+                        unilateralSideRestSeconds: unilateral || hasUnilateral()
                             ? sideRestSeconds
                             : null,
-                        sameWeightForBothSides:unilateral?sameWeight:null,
-                        preferredUnilateralStartSide: unilateral
+                        sameWeightForBothSides:(unilateral || hasUnilateral())?sameWeight:null,
+                        preferredUnilateralStartSide: unilateral || hasUnilateral()
                             ? preferredStartSide
                             : null,
                         supersetGroupId: current?.supersetGroupId,
@@ -1063,7 +1091,10 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                     item.phase.shortLabel,
                   if (item.warmupSets > 0) '${item.warmupSets} calent.',
                   if (item.approachSets > 0) '${item.approachSets} aprox.',
-                  if (item.unilateral) '${item.unilateralTarget.label} I/D',
+                  if (item.hasSeriesMode(SeriesRecordingMode.unilateral))
+                    item.hasSeriesMode(SeriesRecordingMode.bilateral)
+                        ? 'Bilateral y unilateral'
+                        : 'Unilateral · ${item.unilateralTarget.label}',
                   if (item.isInSuperset) 'Superserie',
                 ];
 

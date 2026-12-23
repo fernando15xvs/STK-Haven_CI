@@ -1,4 +1,5 @@
 import 'package:core/features/workout/application/workout_entry_values.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/core/utils/weight_converter.dart';
@@ -12,13 +13,13 @@ class QuickSetEntryDialog {
   const QuickSetEntryDialog._();
 
   static int nextPendingIndex(WorkoutExercise exercise) {
-    final working=exercise.sets.indexWhere((s)=>s.setType==WorkoutSetType.working&&!s.completed);
-    return working>=0?working:exercise.sets.indexWhere((s)=>!s.completed);
+    final working=exercise.sets.indexWhere((s)=>s.setType==WorkoutSetType.working&&!s.resolved);
+    return working>=0?working:exercise.sets.indexWhere((s)=>!s.resolved);
   }
 
   static bool canOpen(WorkoutExercise exercise) {
     final index=nextPendingIndex(exercise);
-    return index>=0&&!exercise.usesUnilateralTracking(exercise.sets[index]);
+    return index>=0&&!EquipmentIdentity.isNonMass(exercise.exerciseId)&&!exercise.usesUnilateralTracking(exercise.sets[index]);
   }
 
   static Future<void> show(
@@ -191,8 +192,8 @@ class _QuickSetEntryDialogBodyState
 
   void _save() {
     final notifier=ref.read(activeWorkoutProvider.notifier);
-    final live=notifier.entrySet(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,unilateral:false);
-    if(live==null||live.completed||!identical(live,widget.initial)){
+    final live=notifier.entrySet(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,unilateral:false,setId:widget.initial.setId);
+    if(live==null||live.resolved||!identical(live,widget.initial)){
       setState(()=>_validationMessage='Esta serie ya no está disponible.');
       return;
     }
@@ -204,7 +205,7 @@ class _QuickSetEntryDialogBodyState
       setState(()=>_validationMessage='Revisa peso, repeticiones y RIR. Peso 0 válido.');
       return;
     }
-    if(notifier.recordBilateralEntry(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,entry:entry)){
+    if(notifier.recordBilateralEntry(widget.exerciseIndex,widget.setIndex,instanceId:widget.exercise.instanceId,setId:widget.initial.setId,entry:entry)){
       MobileKeyboard.dismiss();
       Navigator.pop(context);
     }else{setState(()=>_validationMessage='No se pudo registrar la serie.');}

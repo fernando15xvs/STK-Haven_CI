@@ -66,8 +66,13 @@ class RoutineOverviewPage extends ConsumerWidget {
                     if (exercise.warmupSets > 0 || exercise.approachSets > 0)
                       Text([if (exercise.warmupSets > 0) '${exercise.warmupSets} calentamiento',
                         if (exercise.approachSets > 0) '${exercise.approachSets} aproximación'].join(' · ')),
-                    if (exercise.unilateral || exercise.isInSuperset)
-                      Text([if (exercise.unilateral) 'Unilateral', if (exercise.isInSuperset) 'Superserie'].join(' · ')),
+                    if (exercise.hasSeriesMode(SeriesRecordingMode.unilateral) || exercise.isInSuperset)
+                      Text([
+                        if (exercise.hasSeriesMode(SeriesRecordingMode.unilateral))
+                          exercise.hasSeriesMode(SeriesRecordingMode.bilateral)
+                              ? 'Bilateral y unilateral' : 'Unilateral',
+                        if (exercise.isInSuperset) 'Superserie',
+                      ].join(' · ')),
                   ]),
                 )),
             ],

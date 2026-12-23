@@ -123,6 +123,38 @@ class RoutineExercise {
           ? SeriesRecordingMode.unilateral
           : SeriesRecordingMode.bilateral);
 
+  String get mainSeriesType => switch (phase) {
+        RoutineExercisePhase.main => 'working',
+        RoutineExercisePhase.mobility => 'mobility',
+        RoutineExercisePhase.stretching => 'stretching',
+      };
+
+  /// Stable per-type slots: reducing or changing a phase never reassigns
+  /// an override to a different type or ordinal.
+  Map<String, int> get plannedSeriesCounts => {
+        if (phase == RoutineExercisePhase.main) ...{
+          'warmup': warmupSets,
+          'approach': approachSets,
+        },
+        mainSeriesType: targetSets,
+      };
+
+  Map<String, SeriesRecordingMode> get validSeriesModes => Map.unmodifiable({
+        for (final entry in plannedSeriesCounts.entries)
+          for (var ordinal = 0; ordinal < entry.value; ordinal++)
+            if (seriesModes.containsKey('${entry.key}:$ordinal'))
+              '${entry.key}:$ordinal': seriesModes['${entry.key}:$ordinal']!,
+      });
+
+  bool hasSeriesMode(SeriesRecordingMode mode) {
+    for (final entry in plannedSeriesCounts.entries) {
+      for (var ordinal = 0; ordinal < entry.value; ordinal++) {
+        if (modeForSeries(entry.key, ordinal) == mode) return true;
+      }
+    }
+    return false;
+  }
+
   int get totalPlannedSets => targetSets + warmupSets + approachSets;
   bool get isInSuperset => supersetGroupId != null;
 

@@ -172,7 +172,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
       int remainingRest = 0;
       bool resting = false;
-      var restored = draft;
+      var restored = pending == null && _canEdit ? _ensureDraftSeriesIds(draft) : draft;
       if (_canEdit && draft.currentRestEndsAt != null) {
         remainingRest = draft.currentRestEndsAt!
             .difference(DateTime.now())
@@ -189,7 +189,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         } else {
           // Timer may have finished while the process was asleep or dead.
           // Remove stale OS/UI state immediately at session restoration.
-          restored = _clearRestInDraft(draft);
+          restored = _clearRestInDraft(restored);
           remainingRest = 0;
           unawaited(_native.cancelRestTimerNotification());
         }
@@ -210,6 +210,33 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     // an OS/plugin restart. Do not leave a permanently pinned "0:00".
     unawaited(_native.cancelRestTimerNotification());
     return const ActiveWorkoutState();
+  }
+
+  // Old active drafts can predate series identities. Assign them in memory,
+  // preserving every result and persisting on the next ordinary draft write.
+  // Frozen finish snapshots are never changed.
+  WorkoutSession _ensureDraftSeriesIds(WorkoutSession draft) {
+    final seen = <String>{};
+    var changed = false;
+    final exercises = draft.exercises.map((exercise) {
+      final sets = exercise.sets.map((set) {
+        if (set.setId.isNotEmpty && seen.add(set.setId)) return set;
+        changed = true;
+        final id = const Uuid().v4();
+        seen.add(id);
+        return set.copyWith(setId: id);
+      }).toList();
+      return exercise.copyWith(sets: sets);
+    }).toList();
+    if (!changed) return draft;
+    return WorkoutSession(
+      id: draft.id, routineId: draft.routineId,
+      routineNameSnapshot: draft.routineNameSnapshot,
+      gymNameSnapshot: draft.gymNameSnapshot,
+      startedAt: draft.startedAt, finishedAt: draft.finishedAt,
+      exercises: exercises, durationSeconds: draft.durationSeconds,
+      notes: draft.notes, currentRestEndsAt: draft.currentRestEndsAt,
+    );
   }
 
   WorkoutSession _clearRestInDraft(WorkoutSession draft) {
@@ -571,29 +598,30 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   /// Resolve the live set before editing; a stale row/dialog must not write
   /// into another exercise after a reorder or replace.
   WorkoutSet? entrySet(int exerciseIndex,int setIndex,{required String instanceId,
-      required bool unilateral}) {
+      required bool unilateral, String? setId}) {
     if (!_canEdit) return null;
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return null;
     final exercise=session.exercises[exerciseIndex];
     if(exercise.instanceId!=instanceId||EquipmentIdentity.isNonMass(exercise.exerciseId)||setIndex<0||setIndex>=exercise.sets.length)return null;
     final set=exercise.sets[setIndex];
+    if (setId != null && set.setId != setId) return null;
     return exercise.usesUnilateralTracking(set)==unilateral?set:null;
   }
 
   bool recordBilateralEntry(int exerciseIndex,int setIndex,{
-    required String instanceId,required WorkoutEntryValues entry,
+    required String instanceId,required WorkoutEntryValues entry, String? setId,
   }) {
     if (!_canEdit) return false;
-    final current=entrySet(exerciseIndex,setIndex,instanceId:instanceId,unilateral:false);
-    if(current==null||current.completed||!entry.canComplete)return false;
+    final current=entrySet(exerciseIndex,setIndex,instanceId:instanceId,unilateral:false,setId:setId);
+    if(current==null||current.resolved||!entry.canComplete)return false;
     updateSet(exerciseIndex,setIndex,entry.applyTo(current,completed:true));
     return true;
   }
 
   /// Explicit non-mass entry. Labels stay text and are never interpreted as kg.
   bool recordResistance(int exerciseIndex,int setIndex,{required String instanceId,
-      required String label,required int reps,WorkoutSide? side}){
+      required String label,required int reps,WorkoutSide? side,String? setId}){
     if (!_canEdit) return false;
     final session=state.session;
     final clean=label.trim();
@@ -603,12 +631,13 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if(e.instanceId!=instanceId||!EquipmentIdentity.isNonMass(e.exerciseId)||
         setIndex<0||setIndex>=e.sets.length)return false;
     final current=e.sets[setIndex];
-    if(current.completed||e.usesUnilateralTracking(current)!=(side!=null))return false;
+    if((setId!=null&&current.setId!=setId)||current.resolved||
+        e.usesUnilateralTracking(current)!=(side!=null))return false;
     WorkoutSet next;
     if(side==null){
       next=current.copyWith(weight:0,reps:reps,resistanceLabel:clean,completed:true,clearRir:true);
     }else{
-      if(current.completedForSide(side))return false;
+      if(current.completedForSide(side)||current.omittedForSide(side))return false;
       final left=side==WorkoutSide.left;
       next=current.copyWith(weight:0,clearRecordedOutcome:true,clearRir:true,
         leftWeight:left?0:null,rightWeight:left?null:0,
@@ -771,6 +800,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if (!exercise.usesUnilateralTracking(current)||EquipmentIdentity.isNonMass(exercise.exerciseId)) return false;
     final settings = ref.read(settingsProvider);
     final side=left?WorkoutSide.left:WorkoutSide.right;
+    if (current.omittedForSide(side) || current.recordedOutcome != null) return false;
     final result = entry==null
       ? UnilateralSetCoordinator.toggleSide(current,side,
           sameWeightForBothSides:exercise.sameWeightForBothSides??settings.unilateralSameWeightByDefault,useSideValues:useSideValues)
@@ -956,6 +986,43 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       {WorkoutSide? side}) =>
     _mutateSeries(exerciseIndex, setIndex, instanceId, setId, (exercise, set) =>
       SeriesRecordingPolicy.restore(set, side: side));
+
+  bool markSeriesFailed(int exerciseIndex, int setIndex, String instanceId, String setId) =>
+    _mutateSeries(exerciseIndex, setIndex, instanceId, setId, (_, set) =>
+      set.hasEvidence ? set : set.copyWith(recordedOutcome: 'failed'));
+
+  /// Retain every recorded side; reopen only explicit omissions.
+  bool restoreExerciseOmissions(int exerciseIndex, String instanceId) {
+    final session = state.session;
+    if (!_canEdit || session == null || exerciseIndex < 0 ||
+        exerciseIndex >= session.exercises.length) return false;
+    final current = session.exercises[exerciseIndex];
+    if (current.instanceId != instanceId) return false;
+    final sets = current.sets.map((set) =>
+      set.recordedOutcome == 'skipped' || set.leftOmitted || set.rightOmitted
+        ? SeriesRecordingPolicy.restore(set) : set).toList();
+    if (List.generate(sets.length, (i) => identical(sets[i], current.sets[i])).every((same) => same)) return false;
+    _captureUndo();
+    final exercises = session.exercises.toList();
+    exercises[exerciseIndex] = current.copyWith(sets: sets);
+    state = state.copyWith(session: _rebuildSession(exercises, session.currentRestEndsAt));
+    _persistDraft();
+    return true;
+  }
+
+  /// Deletion in the active editor is for untouched slots only.
+  bool removePendingSeries(int exerciseIndex, int setIndex, String instanceId, String setId) {
+    final session = state.session;
+    if (!_canEdit || session == null || exerciseIndex < 0 ||
+        exerciseIndex >= session.exercises.length) return false;
+    final exercise = session.exercises[exerciseIndex];
+    if (exercise.instanceId != instanceId || exercise.sets.length <= 1 ||
+        setIndex < 0 || setIndex >= exercise.sets.length) return false;
+    final set = exercise.sets[setIndex];
+    if (set.setId != setId || set.hasEvidence) return false;
+    removeSet(exerciseIndex, setIndex);
+    return true;
+  }
 
   bool _mutateSeries(int exerciseIndex, int setIndex, String instanceId, String setId,
       WorkoutSet Function(WorkoutExercise, WorkoutSet) transform) {

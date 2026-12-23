@@ -81,7 +81,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
 
   int _currentExerciseIndex(WorkoutSession session) {
     final index = session.exercises.indexWhere(
-      (exercise) => !exercise.completed,
+      (exercise) => !exercise.resolved,
     );
     if (index >= 0) return index;
     return session.exercises.isEmpty ? 0 : session.exercises.length - 1;
@@ -897,8 +897,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   @override
   void didUpdateWidget(covariant _ExerciseBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.workoutExercise.completed &&
-        widget.workoutExercise.completed &&
+    if (!oldWidget.workoutExercise.resolved &&
+        widget.workoutExercise.resolved &&
         !widget.forceExpanded) {
       _manuallyExpanded = false;
     }
@@ -907,6 +907,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   Future<void> _configureUnilateral() async {
     final originalSession=ref.read(activeWorkoutProvider).session?.id;
     final originalExercise=widget.workoutExercise.instanceId;
+    final originalMovement=widget.workoutExercise.exerciseId;
     bool unilateral = widget.workoutExercise.unilateral;
     UnilateralTarget target = widget.workoutExercise.unilateralTarget;
     bool preparationUnilateral = widget.workoutExercise.preparationUnilateral;
@@ -938,16 +939,16 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                   children: [
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Separar izquierda y derecha'),
+                      title: const Text('Predeterminado unilateral'),
                       subtitle: const Text(
-                        'Las series configuradas como unilaterales se completan '
-                        'cuando registras ambos lados.',
+                        'Si cambias el predeterminado, se actualizarán las series sin registros. '
+                        'Puedes personalizar una serie desde sus acciones.',
                       ),
                       value: unilateral,
                       onChanged: (value) =>
                           setDialogState(() => unilateral = value),
                     ),
-                    if (unilateral) ...[
+                    if (unilateral || widget.workoutExercise.hasUnilateralSeries) ...[
                       SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mismo peso en ambos lados'),value:sameWeight,
                         onChanged:(v)=>setDialogState(()=>sameWeight=v)),
                       DropdownButtonFormField<PreferredWorkoutSide>(initialValue:preferredStartSide,
@@ -1042,7 +1043,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     if (result == null || !mounted) return;
     final latest=ref.read(activeWorkoutProvider).session;
     if(latest==null||latest.id!=originalSession)return;
-    final index=latest.exercises.indexWhere((e)=>e.instanceId==originalExercise);
+    final index=latest.exercises.indexWhere((e)=>e.instanceId==originalExercise && e.exerciseId==originalMovement);
     if(index<0)return;
     ref
         .read(activeWorkoutProvider.notifier)
@@ -1208,18 +1209,9 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
       'El ejercicio cambió o ya tiene resultados registrados.')));
   }
 
-  Widget _resistanceRow(int index,WorkoutSet set,{WorkoutSide? side}){
-    final done=side==null?set.completed:set.completedForSide(side);
-    final label=side==null?set.resistanceLabel:side==WorkoutSide.left?set.leftResistanceLabel:set.rightResistanceLabel;
-    final reps=side==null?set.reps:set.repsForSide(side);
-    return ListTile(contentPadding:EdgeInsets.zero,dense:true,
-      title:Text('${index+1} · ${set.setType.label}${side==null?'':' · ${side.label}'}'),
-      subtitle:Text(done?'Ajuste ${label??'sin identificar'} · $reps reps':set.recordedOutcome=='skipped'?'Omitida':'Sin registrar'),
-      trailing:done?const Icon(Icons.check_circle_outline):TextButton(onPressed:()=>_recordResistance(index,set,side:side),child:const Text('Registrar')));
-  }
-
-  Future<void> _recordResistance(int index,WorkoutSet set,{WorkoutSide? side})async{
+  Future<void> _recordResistance(WorkoutSet set,{WorkoutSide? side})async{
     final occurrence=widget.workoutExercise;
+    final sessionId = ref.read(activeWorkoutProvider).session?.id;
     var label='';
     var reps='';
     final result=await showDialog<(String,int)>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
@@ -1234,59 +1226,117 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
           ()=>Navigator.pop(ctx,(label,NumericInput.parseInteger(reps)!)),child:const Text('Guardar registro')),
       ])));
     if(result==null||!mounted)return;
-    final saved=ref.read(activeWorkoutProvider.notifier).recordResistance(widget.exIndex,index,
-      instanceId:occurrence.instanceId,label:result.$1,reps:result.$2,side:side);
+    final live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != sessionId) return;
+    final exIndex = live.exercises.indexWhere((e) => e.instanceId == occurrence.instanceId &&
+        e.exerciseId == occurrence.exerciseId);
+    if (exIndex < 0) return;
+    final liveIndex = live.exercises[exIndex].sets.indexWhere((item) => item.setId == set.setId);
+    if (liveIndex < 0 || set.setId.isEmpty) return;
+    final saved=ref.read(activeWorkoutProvider.notifier).recordResistance(exIndex,liveIndex,
+      instanceId:occurrence.instanceId,setId:set.setId,label:result.$1,reps:result.$2,side:side);
     if(!saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('La serie cambió o el registro no es válido.')));
   }
 
+  Future<void> _addSeries(WorkoutSetType type) async {
+    final sessionId = ref.read(activeWorkoutProvider).session?.id;
+    final occurrence = widget.workoutExercise;
+    final mode = await showDialog<SeriesRecordingMode>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Añadir serie de ${type.label.toLowerCase()}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, SeriesRecordingMode.unilateral), child: const Text('Unilateral')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, SeriesRecordingMode.bilateral), child: const Text('Bilateral')),
+        ],
+      ),
+    );
+    if (mode == null || !mounted) return;
+    final live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != sessionId) return;
+    final index = live.exercises.indexWhere((e) => e.instanceId == occurrence.instanceId &&
+        e.exerciseId == occurrence.exerciseId);
+    if (index < 0) return;
+    ref.read(activeWorkoutProvider.notifier).addSet(index, setType: type, recordingMode: mode);
+  }
+
   Future<void> _omitExercise() async {
-    final occurrence=widget.workoutExercise;
-    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('Omitir series pendientes'),
-      content:const Text('Se conservarán las series ya realizadas y los lados registrados. Las series sin resultados se marcarán como omitidas.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Omitir'))]));
-    if(confirmed!=true||!mounted)return;
-    ref.read(activeWorkoutProvider.notifier).omitExercise(widget.exIndex,occurrence.instanceId);
+    final occurrence = widget.workoutExercise;
+    final sessionId = ref.read(activeWorkoutProvider).session?.id;
+    final hasRecords = occurrence.sets.any((set) => set.hasRecordedWork);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(hasRecords ? 'Omitir series pendientes' : 'Omitir ejercicio'),
+        content: const Text('Se conservarán las series realizadas y los lados registrados. No se modifica la rutina. Puedes reabrir las omisiones.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Omitir')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != sessionId) return;
+    final index = live.exercises.indexWhere((e) => e.instanceId == occurrence.instanceId &&
+        e.exerciseId == occurrence.exerciseId);
+    if (index < 0) return;
+    final changed = ref.read(activeWorkoutProvider.notifier).omitExercise(index, occurrence.instanceId);
+    if (changed && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Pendientes omitidos. Puedes reabrirlos desde las opciones del ejercicio.'),
+      ));
+    }
   }
 
   Future<void> _replaceExercise() async {
-    final hasCompletedWork = widget.workoutExercise.sets.any(
-      (set) => set.completed || set.leftCompleted || set.rightCompleted,
-    );
-    if (hasCompletedWork) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No puedes sustituir este ejercicio después de completar series. Añade otro ejercicio para conservar el historial correctamente.',
-          ),
-        ),
-      );
-      return;
-    }
-
+    final original = ref.read(activeWorkoutProvider).session;
+    final occurrence = widget.workoutExercise;
+    if (original == null || !occurrence.sets.any((set) => !set.hasEvidence)) return;
     final selected = await Navigator.push<Exercise>(
       context,
       MaterialPageRoute(
         builder: (_) => const ExerciseLibraryPage(isSelectionMode: true),
       ),
     );
-    if (selected == null || !mounted) return;
-    if (selected.id == widget.workoutExercise.exerciseId) return;
-
-    final replaced = ref
-        .read(activeWorkoutProvider.notifier)
-        .replaceExercise(widget.exIndex, selected);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          replaced
-              ? 'Ejercicio sustituido por ${selected.name}.'
-              : 'No se pudo sustituir el ejercicio porque ya tiene series efectivas completadas.',
-        ),
+    if (selected == null || !mounted || selected.id == occurrence.exerciseId) return;
+    var live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != original.id) return;
+    var index = live.exercises.indexWhere((item) => item.instanceId == occurrence.instanceId &&
+        item.exerciseId == occurrence.exerciseId);
+    if (index < 0) return;
+    final pending = live.exercises[index].sets.where((set) => !set.hasEvidence).length;
+    if (pending == 0) return;
+    final mode = await showDialog<SeriesRecordingMode>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Sustituir solo hoy'),
+        content: Text('Cambiar $pending series pendientes a ${selected.name}. '
+          'Las series registradas, parciales y omitidas del ejercicio original se conservarán. '
+          'La próxima sesión de la rutina mantendrá el ejercicio original. '
+          'Los registros de la sustitución comenzarán vacíos. Elige su modalidad.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, SeriesRecordingMode.unilateral), child: const Text('Unilateral')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, SeriesRecordingMode.bilateral), child: const Text('Bilateral')),
+        ],
       ),
     );
+    if (mode == null || !mounted) return;
+    live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != original.id) return;
+    index = live.exercises.indexWhere((item) => item.instanceId == occurrence.instanceId &&
+        item.exerciseId == occurrence.exerciseId);
+    if (index < 0) return;
+    final replaced = ref.read(activeWorkoutProvider.notifier).replacePendingExercise(
+      index, occurrence.instanceId, selected, mode: mode,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+      replaced ? 'Sustitución guardada solo para esta sesión.' : 'La sesión cambió o no hay series disponibles para sustituir.',
+    )));
   }
 
   @override
@@ -1302,21 +1352,32 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     }
     final toolAdvice=ExerciseToolAdvisor.forExercise(definition).primary;
     final suggestions = ref.watch(activeWorkoutSuggestionsProvider);
-    final suggestion = suggestions[widget.workoutExercise.exerciseId];
-    final unilateral = widget.workoutExercise.unilateral;
+    final unilateral = widget.workoutExercise.hasUnilateralSeries;
+    final mixed = unilateral && widget.workoutExercise.sets.any(
+      (set) => !widget.workoutExercise.usesUnilateralTracking(set),
+    );
+    final canReplace = widget.workoutExercise.sets.any((set) => !set.hasEvidence);
+    final canRestore = widget.workoutExercise.sets.any((set) =>
+      set.recordedOutcome == 'skipped' || set.leftOmitted || set.rightOmitted);
+    final hasRecords = widget.workoutExercise.sets.any((set) => set.hasRecordedWork);
+    // Exercise-wide progression is ambiguous for mixed recordings.
+    final mixedWorking = widget.workoutExercise.sets.where((set) => !set.warmup)
+        .map(widget.workoutExercise.modalityFor).toSet().length > 1;
+    final suggestion = mixedWorking ? null : suggestions[widget.workoutExercise.exerciseId];
     final sharedWeight = widget.workoutExercise.sameWeightForBothSides ?? settings.unilateralSameWeightByDefault;
-    final leftSuggestion = unilateral ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.left))[widget.workoutExercise.exerciseId] : null;
-    final rightSuggestion = unilateral ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.right))[widget.workoutExercise.exerciseId] : null;
+    final leftSuggestion = unilateral && !mixedWorking ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.left))[widget.workoutExercise.exerciseId] : null;
+    final rightSuggestion = unilateral && !mixedWorking ? ref.watch(activeWorkoutSideSuggestionsProvider(WorkoutSide.right))[widget.workoutExercise.exerciseId] : null;
     final commonIncrease = sharedWeight && leftSuggestion?.type == ProgressionType.increase &&
         rightSuggestion?.type == ProgressionType.increase &&
         leftSuggestion?.suggestedWeightKg == rightSuggestion?.suggestedWeightKg;
     final independentIncrease = unilateral && !sharedWeight && (leftSuggestion?.type == ProgressionType.increase || rightSuggestion?.type == ProgressionType.increase);
     final prevSession = ref.watch(activeWorkoutPreviousSessionProvider);
     final completed = widget.workoutExercise.completed;
+    final resolved = widget.workoutExercise.resolved;
     final expanded =
         widget.forceExpanded ||
         (_manuallyExpanded ??
-            (widget.isCurrent && !widget.workoutExercise.completed));
+            (widget.isCurrent && !resolved));
 
     WorkoutExercise? prevExercise;
     if (prevSession != null) {
@@ -1337,6 +1398,18 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
         .toList(growable: false);
     final leftDone = unilateralSets.where((set) => set.leftCompleted).length;
     final rightDone = unilateralSets.where((set) => set.rightCompleted).length;
+    final bilateralSets = widget.workoutExercise.sets.where(
+      (set) => !widget.workoutExercise.usesUnilateralTracking(set),
+    ).toList();
+    final bilateralDone = bilateralSets.where((set) => set.completed).length;
+    final skipped = widget.workoutExercise.sets.where((set) => set.resolution == SeriesResolution.skipped).length;
+    final partial = widget.workoutExercise.sets.where((set) => set.resolution == SeriesResolution.partial).length;
+    final failed = widget.workoutExercise.sets.where((set) => set.resolution == SeriesResolution.failed).length;
+    final stateLabels = [
+      if (skipped > 0) '$skipped omitidas',
+      if (partial > 0) '$partial parciales',
+      if (failed > 0) '$failed fallidas',
+    ];
 
     double totalVolume = 0;
     for (final set in workingSets) {
@@ -1382,6 +1455,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     child: Icon(
                       completed
                           ? Icons.check
+                          : resolved ? Icons.remove_circle_outline
                           : widget.workoutExercise.isInSuperset
                           ? Icons.link
                           : Icons.fitness_center,
@@ -1409,7 +1483,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         const SizedBox(height: 3),
                         if (widget.workoutExercise.hasUnilateralSeries)
                           Text(
-                            '${widget.workoutExercise.unilateralTarget == UnilateralTarget.other ? 'Unilateral' : widget.workoutExercise.unilateralTarget.label} · Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
+                            '${mixed ? 'Mixto · Bilateral $bilateralDone/${bilateralSets.length}' : 'Unilateral'} · Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
                               color: AppColors.of(context).textSecondary,
                             ),
@@ -1421,6 +1495,10 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                               color: AppColors.of(context).textSecondary,
                             ),
                           ),
+                        if (stateLabels.isNotEmpty)
+                          Text(stateLabels.join(' · '), style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.of(context).textSecondary,
+                          )),
                       ],
                     ),
                   ),
@@ -1490,6 +1568,10 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             _changeEquipment();
                           } else if(action=='omit_exercise'){
                             _omitExercise();
+                          } else if (action == 'restore_exercise') {
+                            ref.read(activeWorkoutProvider.notifier).restoreExerciseOmissions(
+                              widget.exIndex, widget.workoutExercise.instanceId,
+                            );
                           } else if(action=='machine_settings'){
                             MachineSettingsSheet.show(context,widget.workoutExercise.exerciseId,widget.workoutExercise.exerciseNameSnapshot);
                           } else if (action == 'unilateral') {
@@ -1521,10 +1603,12 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           ),
                           const PopupMenuItem<String>(value:'equipment',child:AppMenuLabel(icon:Icons.settings_outlined,label:'Cambiar equipamiento')),
                           if(canOmit)
-                            const PopupMenuItem<String>(value:'omit_exercise',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:'Omitir series pendientes')),
+                            PopupMenuItem<String>(value:'omit_exercise',child:AppMenuLabel(icon:Icons.remove_circle_outline,label:hasRecords ? 'Omitir series pendientes' : 'Omitir ejercicio')),
+                          if (canRestore)
+                            const PopupMenuItem<String>(value:'restore_exercise',child:AppMenuLabel(icon:Icons.undo,label:'Reabrir omisiones')),
                           if(GymProfiles.namedMachine(widget.workoutExercise.exerciseId))
                             const PopupMenuItem<String>(value:'machine_settings',child:AppMenuLabel(icon:Icons.tune_rounded,label:'Configurar máquina')),
-                          const PopupMenuItem<String>(
+                          if (canReplace) const PopupMenuItem<String>(
                             value: 'replace',
                             child: AppMenuLabel(
                               icon: Icons.swap_horiz,
@@ -1543,10 +1627,10 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                             value: 'unilateral',
                             child: AppMenuLabel(
                               icon: Icons.compare_arrows,
-                              label: widget.workoutExercise.unilateral
-                                  ? 'Unilateral: ${widget.workoutExercise.unilateralTarget.label}'
+                              label: unilateral
+                                  ? 'Opciones de modalidad'
                                   : 'Configurar unilateral',
-                              active: widget.workoutExercise.unilateral,
+                              active: unilateral,
                             ),
                           ),
                         ],
@@ -1627,16 +1711,10 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     const SizedBox(height: 10),
                   ],
                   const SizedBox(height: 10),
-                  if(nonMass)...[
-                    const Text('Registro de niveles o ajustes · sin kg ni lb'),
-                    for(final (index,set) in widget.workoutExercise.sets.indexed)...[
-                      if(widget.workoutExercise.usesUnilateralTracking(set))
-                        for(final side in WorkoutSide.values)
-                          _resistanceRow(index,set,side:side)
-                      else _resistanceRow(index,set),
-                    ],
-                  ]else ...[
-                  if (!_showGuidance && !completed && independentIncrease)
+                  if(nonMass)
+                    const Text('Registro de niveles o ajustes · sin kg ni lb')
+                  else ...[
+                  if (!_showGuidance && !resolved && independentIncrease)
                     ListTile(
                       contentPadding: EdgeInsets.zero, dense: true,
                       leading: Icon(Icons.trending_up, color: AppColors.of(context).primary),
@@ -1644,7 +1722,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => setState(() => _showGuidance = true),
                     ),
-                  if (!_showGuidance && !completed && (!unilateral || sharedWeight) && suggestion!=null && (suggestion.type==ProgressionType.increase||suggestion.reason==ProgressionReason.incrementExceedsSafeStep))
+                  if (!_showGuidance && !resolved && (!unilateral || sharedWeight) && suggestion!=null && (suggestion.type==ProgressionType.increase||suggestion.reason==ProgressionReason.incrementExceedsSafeStep))
                     ListTile(
                       contentPadding:EdgeInsets.zero,dense:true,
                       leading:Icon(Icons.trending_up,color:AppColors.of(context).primary),
@@ -1695,6 +1773,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       const SizedBox(width:88),
                     ],
                   ),
+                  ],
                   const SizedBox(height: 6),
                   ...List.generate(widget.workoutExercise.sets.length, (
                     setIndex,
@@ -1707,12 +1786,15 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         : null;
                     return _SetRow(
                       key: ValueKey(
-                        '${widget.workoutExercise.instanceId}_${widget.workoutExercise.sets.length}_${set.setType.name}_$setIndex',
+                        '${widget.workoutExercise.instanceId}_${set.setId}_${set.recordingMode?.name}_${set.setId.isEmpty ? setIndex : ''}',
                       ),
                       exIndex: widget.exIndex,
                       instanceId:widget.workoutExercise.instanceId,
                       setIndex: setIndex,
                       initialSet: set,
+                      nonMass: nonMass,
+                      onRecordResistance: (side) => _recordResistance(set, side: side),
+                      showMode: mixed,
                       isRirEnabled:
                           settings.isRirEnabled &&
                           set.setType == WorkoutSetType.working,
@@ -1731,9 +1813,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                   }),
                   const SizedBox(height: 6),
                   AppContextMenu<WorkoutSetType>(
-                    onSelected: (type) => ref
-                        .read(activeWorkoutProvider.notifier)
-                        .addSet(widget.exIndex, setType: type),
+                    onSelected: _addSeries,
                     itemBuilder: (_) => WorkoutSetType.values
                         .map(
                           (type) => PopupMenuItem(
@@ -1771,6 +1851,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  if (!nonMass) ...[
                   // Keep weight/reps/RIR and set completion directly in view.
                   // References remain accessible without dominating every card.
                   Align(
@@ -1804,7 +1885,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       Text('Serie al límite: revisa la carga y deja margen en las siguientes series.',
                         style: AppTypography.bodySmall.copyWith(color: AppColors.of(context).warning)),
                     ],
-                    if (unilateral && !sharedWeight) ...[
+                    if (unilateral && !mixedWorking && !sharedWeight) ...[
                       for (final side in [WorkoutSide.left, WorkoutSide.right]) ...[
                         const SizedBox(height: 10),
                         Text(side == WorkoutSide.left ? 'Lado izquierdo' : 'Lado derecho', style: AppTypography.labelMedium),
@@ -1826,7 +1907,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       _ProgressionReferenceCard(
                         suggestion: suggestion,
                         unit: settings.weightUnit,
-                        onApply: suggestion.type==ProgressionType.increase&&!completed&&!widget.workoutExercise.unilateral?(){
+                        onApply: suggestion.type==ProgressionType.increase&&!completed&&!unilateral?(){
                           final latest=ref.read(activeWorkoutSuggestionsProvider)[widget.workoutExercise.exerciseId];
                           if(latest==null||latest.type!=ProgressionType.increase||latest.suggestedWeightKg!=suggestion.suggestedWeightKg)return;
                           ref.read(activeWorkoutProvider.notifier).applyReferenceLoad(widget.exIndex,widget.workoutExercise.instanceId,latest.suggestedWeightKg);
@@ -1886,6 +1967,8 @@ class _SetRow extends ConsumerStatefulWidget {
   final String instanceId;
   final int setIndex;
   final WorkoutSet initialSet;
+  final bool nonMass, showMode;
+  final ValueChanged<WorkoutSide?> onRecordResistance;
   final bool isRirEnabled;
   final bool showRirColumn;
   final WeightUnit weightUnit;
@@ -1902,6 +1985,9 @@ class _SetRow extends ConsumerStatefulWidget {
     required this.instanceId,
     required this.setIndex,
     required this.initialSet,
+    required this.nonMass,
+    required this.showMode,
+    required this.onRecordResistance,
     required this.isRirEnabled,
     required this.showRirColumn,
     required this.weightUnit,
@@ -1991,7 +2077,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
   }
 
   WorkoutSet? _liveSet() => ref.read(activeWorkoutProvider.notifier).entrySet(
-    widget.exIndex,widget.setIndex,instanceId:widget.instanceId,unilateral:widget.unilateral);
+    widget.exIndex,widget.setIndex,instanceId:widget.instanceId,unilateral:widget.unilateral,setId:widget.initialSet.setId);
 
   WorkoutEntryValues _draft(WorkoutSet current)=>WorkoutEntryValues.draft(
     previous:WorkoutEntryValues.fromSet(current),weightText:_weightCtrl.text,
@@ -2001,7 +2087,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
   void _persistFields() {
     if(widget.unilateral)return;
     final current=_liveSet();
-    if(current==null||current.completed)return;
+    if(current==null||current.resolved)return;
     final updated=_draft(current).applyTo(current);
     if(updated.weight==current.weight&&updated.reps==current.reps&&updated.rir==current.rir)return;
     ref.read(activeWorkoutProvider.notifier).updateSet(widget.exIndex,widget.setIndex,updated);
@@ -2012,7 +2098,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
 
   void _toggle() {
     final current=_liveSet();
-    if(current==null)return;
+    if(current==null||(!current.completed&&current.resolved))return;
     final notifier=ref.read(activeWorkoutProvider.notifier);
     if(current.completed){
       notifier.updateSet(widget.exIndex,widget.setIndex,current.copyWith(completed:false));
@@ -2025,7 +2111,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Revisa peso, repeticiones y RIR. Peso 0 válido; repeticiones mayores que cero.')));
       return;
     }
-    if(notifier.recordBilateralEntry(widget.exIndex,widget.setIndex,instanceId:widget.instanceId,entry:entry)){
+    if(notifier.recordBilateralEntry(widget.exIndex,widget.setIndex,instanceId:widget.instanceId,setId:widget.initialSet.setId,entry:entry)){
       MobileKeyboard.dismiss();
       if(widget.vibrationEnabled)HapticFeedback.mediumImpact();
     }
@@ -2037,6 +2123,11 @@ class _SetRowState extends ConsumerState<_SetRow> {
         widget.exIndex >= session.exercises.length ||
         widget.setIndex >= session.exercises[widget.exIndex].sets.length) return;
     final exercise = session.exercises[widget.exIndex];
+    if (exercise.instanceId != widget.instanceId ||
+        exercise.sets[widget.setIndex].setId != widget.initialSet.setId ||
+        exercise.sets[widget.setIndex].hasEvidence) return;
+    final sessionId = session.id;
+    final setId = widget.initialSet.setId;
     if (exercise.sets.length <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cada ejercicio necesita al menos una serie.')),
@@ -2044,6 +2135,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
       return;
     }
     final instanceId = exercise.instanceId;
+    final exerciseId = exercise.exerciseId;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -2069,12 +2161,58 @@ class _SetRowState extends ConsumerState<_SetRow> {
     );
     if (confirmed != true || !mounted) return;
     final live = ref.read(activeWorkoutProvider).session;
-    if (live == null ||
+    if (live == null || live.id != sessionId ||
         widget.exIndex >= live.exercises.length ||
         live.exercises[widget.exIndex].instanceId != instanceId ||
+        live.exercises[widget.exIndex].exerciseId != exerciseId ||
         widget.setIndex >= live.exercises[widget.exIndex].sets.length) return;
     ref.read(activeWorkoutProvider.notifier)
-        .removeSet(widget.exIndex, widget.setIndex);
+        .removePendingSeries(widget.exIndex, widget.setIndex, instanceId, setId);
+  }
+
+  Future<void> _applySeriesAction(String action) async {
+    final original = ref.read(activeWorkoutProvider).session;
+    if (original == null || widget.exIndex >= original.exercises.length ||
+        original.exercises[widget.exIndex].instanceId != widget.instanceId) return;
+    final sessionId = original.id;
+    final exerciseId = original.exercises[widget.exIndex].exerciseId;
+    final instanceId = widget.instanceId;
+    final setId = widget.initialSet.setId;
+    final mode = widget.unilateral ? SeriesRecordingMode.bilateral : SeriesRecordingMode.unilateral;
+    if (action == 'mode') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Cambiar modalidad de esta serie'),
+          content: const Text('Solo afecta a esta sesión. Los valores pendientes de esta serie se reinician; no se convierten entre modalidades.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cambiar')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    final live = ref.read(activeWorkoutProvider).session;
+    if (live == null || live.id != sessionId ||
+        widget.exIndex >= live.exercises.length ||
+        live.exercises[widget.exIndex].instanceId != instanceId ||
+        live.exercises[widget.exIndex].exerciseId != exerciseId ||
+        widget.setIndex >= live.exercises[widget.exIndex].sets.length ||
+        live.exercises[widget.exIndex].sets[widget.setIndex].setId != setId) return;
+    final notifier = ref.read(activeWorkoutProvider.notifier);
+    final side = action.endsWith('_left') ? WorkoutSide.left :
+        action.endsWith('_right') ? WorkoutSide.right : null;
+    if (action == 'mode') {
+      notifier.changeSeriesMode(widget.exIndex, widget.setIndex, instanceId, setId,
+        mode);
+    } else if (action == 'pending' || action.startsWith('restore_')) {
+      notifier.restoreSeries(widget.exIndex, widget.setIndex, instanceId, setId, side: side);
+    } else if (action == 'skipped' || action.startsWith('omit_')) {
+      notifier.omitSeries(widget.exIndex, widget.setIndex, instanceId, setId, side: side);
+    } else if (action == 'failed') {
+      notifier.markSeriesFailed(widget.exIndex, widget.setIndex, instanceId, setId);
+    }
   }
 
   Widget _outcomeMenu(bool done) => AppContextMenu<String>(
@@ -2095,31 +2233,70 @@ class _SetRowState extends ConsumerState<_SetRow> {
                             _confirmRemoveSet();
                             return;
                           }
-                          if (done || widget.initialSet.leftCompleted ||
-                              widget.initialSet.rightCompleted) return;
-                          final current=_liveSet();
-                          if(current==null||current.completed||current.leftCompleted||current.rightCompleted)return;
-                          final updated = (widget.unilateral ? current : _draft(current).applyTo(current,completed:false)).copyWith(
-                            recordedOutcome: outcome == 'pending' ? null : outcome,
-                            clearRecordedOutcome: outcome == 'pending',
-                          );
-                          ref.read(activeWorkoutProvider.notifier).updateSet(
-                            widget.exIndex, widget.setIndex, updated,
-                          );
+                          _applySeriesAction(outcome);
                         },
                         itemBuilder: (_) => [
-                          if (!done && !widget.initialSet.leftCompleted &&
-                              !widget.initialSet.rightCompleted) ...[
-                            const PopupMenuItem(value: 'pending', child: AppMenuLabel(icon: Icons.radio_button_unchecked, label: 'Pendiente')),
-                            const PopupMenuItem(value: 'skipped', child: AppMenuLabel(icon: Icons.remove_circle_outline, label: 'Omitida')),
-                            const PopupMenuItem(value: 'failed', child: AppMenuLabel(icon: Icons.flag_outlined, label: 'Fallida')),
-                          ],
-                          const PopupMenuItem(
+                          if (!widget.initialSet.hasEvidence)
+                            PopupMenuItem(value: 'mode', child: AppMenuLabel(
+                              icon: Icons.compare_arrows,
+                              label: widget.unilateral ? 'Cambiar a bilateral' : 'Cambiar a unilateral',
+                            )),
+                          if (!widget.initialSet.resolved)
+                            PopupMenuItem(value: 'skipped', child: AppMenuLabel(icon: Icons.remove_circle_outline,
+                              label: widget.initialSet.hasRecordedWork ? 'Omitir lado pendiente' : 'Omitir serie')),
+                          if (widget.unilateral && !done && widget.initialSet.recordedOutcome == null)
+                            for (final side in WorkoutSide.values)
+                              if (!widget.initialSet.completedForSide(side) && !widget.initialSet.omittedForSide(side))
+                                PopupMenuItem(value: 'omit_${side.name}', child: AppMenuLabel(icon: Icons.remove_circle_outline, label: 'Omitir ${side.label.toLowerCase()}')),
+                          if (widget.initialSet.leftOmitted || widget.initialSet.rightOmitted)
+                            for (final side in WorkoutSide.values)
+                              if (widget.initialSet.omittedForSide(side))
+                                PopupMenuItem(value: 'restore_${side.name}', child: AppMenuLabel(icon: Icons.undo, label: 'Reabrir ${side.label.toLowerCase()}')),
+                          if (!done && (widget.initialSet.recordedOutcome != null ||
+                              widget.initialSet.leftOmitted || widget.initialSet.rightOmitted))
+                            const PopupMenuItem(value: 'pending', child: AppMenuLabel(icon: Icons.undo, label: 'Reabrir serie')),
+                          if (!widget.initialSet.hasEvidence)
+                            const PopupMenuItem(value: 'failed', child: AppMenuLabel(icon: Icons.flag_outlined, label: 'Marcar fallida')),
+                          PopupMenuItem(
+                            enabled: !widget.initialSet.hasEvidence,
                             value: 'delete',
                             child: AppMenuLabel(icon: Icons.delete_outline, label: 'Eliminar serie', destructive: true),
+                            // A recorded set must not be deleted by this action.
                           ),
                         ],
                       );
+
+  Widget _resistanceSeries(BuildContext context) {
+    final set = widget.initialSet;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        _SetTypeBadge(type: set.setType),
+        const SizedBox(width: 6),
+        Expanded(child: Text('${widget.setIndex + 1} · ${widget.unilateral ? 'Unilateral' : 'Bilateral'}',
+          style: AppTypography.labelSmall)),
+        _outcomeMenu(set.completed),
+      ]),
+      if (widget.unilateral && set.completed && !set.hasDetailedSideData)
+        Text('Registro compartido · Ajuste ${set.resistanceLabel ?? 'sin identificar'} · ${set.reps} reps')
+      else for (final side in <WorkoutSide?>[if (widget.unilateral) ...WorkoutSide.values else null])
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(side?.label ?? 'Nivel o ajuste'),
+          subtitle: Text(
+            (side == null ? set.completed : set.completedForSide(side))
+              ? 'Ajuste ${(side == null ? set.resistanceLabel : side == WorkoutSide.left ? set.leftResistanceLabel : set.rightResistanceLabel) ?? 'sin identificar'} · ${side == null ? set.reps : set.repsForSide(side)} reps'
+              : set.recordedOutcome == 'failed' ? 'Fallida'
+              : set.recordedOutcome == 'skipped' || (side != null && set.omittedForSide(side)) ? 'Omitida'
+              : 'Sin registrar',
+          ),
+          trailing: (side == null ? set.completed : set.completedForSide(side))
+              ? const Icon(Icons.check_circle_outline)
+              : set.resolved || set.recordedOutcome != null || (side != null && set.omittedForSide(side))
+                ? null
+                : TextButton(onPressed: () => widget.onRecordResistance(side), child: const Text('Registrar')),
+        ),
+    ]);
+  }
 
   Widget _unilateralRow(BuildContext context) {
     final set=widget.initialSet;
@@ -2129,7 +2306,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
     final bool settings = widget.sameWeightForBothSides ?? defaultSameWeight;
     final order=widget.preferredStartSide==PreferredWorkoutSide.right
       ? const [WorkoutSide.right,WorkoutSide.left] : const [WorkoutSide.left,WorkoutSide.right];
-    final fields=[for(final side in order)if(!set.completedForSide(side))...[
+    final fields=[for(final side in order)if(!set.completed&&!set.completedForSide(side)&&!set.omittedForSide(side)&&set.recordedOutcome==null)...[
       if(!settings||!set.completedForSide(side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left))_sideNodes[side]![0],
       _sideNodes[side]![1],if(widget.isRirEnabled)_sideNodes[side]![2],
     ]];
@@ -2139,13 +2316,16 @@ class _SetRowState extends ConsumerState<_SetRow> {
         const SizedBox(width:4),
         Text('${widget.setIndex+1}',style:AppTypography.labelSmall),
         const SizedBox(width:8),
-        Expanded(child:Text('Unilateral · ${(set.leftCompleted?1:0)+(set.rightCompleted?1:0)}/2',
+        Expanded(child:Text(set.completed && !set.hasDetailedSideData ? 'Unilateral · compartido' : 'Unilateral · ${(set.leftCompleted?1:0)+(set.rightCompleted?1:0)}/2',
           style:AppTypography.labelSmall)),
         _outcomeMenu(set.completed),
       ]),
       if(widget.prevSet case final previous? when previous.completed && !previous.hasDetailedSideData)
         Text('Registro previo sin desglose: ${_compactPrevious(previous.performanceWeight,previous.performanceReps,widget.weightUnit)}',style:AppTypography.labelSmall),
-      for(final side in order)
+      if (set.completed && !set.hasDetailedSideData)
+        Text('Registro compartido · ${_compactPrevious(set.performanceWeight,set.performanceReps,widget.weightUnit)}',
+          style: AppTypography.bodySmall)
+      else for(final side in order)
         _UnilateralSideRow(
           key:ValueKey(side),
           side:side,set:set,previous:widget.prevSet,
@@ -2168,7 +2348,18 @@ class _SetRowState extends ConsumerState<_SetRow> {
   @override
   Widget build(BuildContext context) {
     final done = widget.initialSet.completed;
+    final editable = !widget.initialSet.resolved;
+    if (widget.nonMass) return _resistanceSeries(context);
     if (widget.unilateral) return GestureDetector(onLongPress: _confirmRemoveSet, child: _unilateralRow(context));
+    if (!done && !editable) {
+      return Row(children: [
+        _SetTypeBadge(type: widget.initialSet.setType),
+        const SizedBox(width: 8),
+        Expanded(child: Text('${widget.setIndex + 1} · ${widget.initialSet.recordedOutcome == 'failed' ? 'Fallida' : 'Omitida'}',
+          style: AppTypography.bodySmall.copyWith(color: AppColors.of(context).textSecondary))),
+        _outcomeMenu(done),
+      ]);
+    }
     String prevText = '-';
     if (widget.prevSet?.completed == true) {
       final prevW = WeightConverter.displayWeight(
@@ -2178,7 +2369,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
       prevText = '${_fmt(prevW)}×${widget.prevSet!.reps}';
     }
 
-    return KeyboardFieldGroup(fields:done?const <FocusNode>[]:_bilateralFields,child:GestureDetector(
+    return KeyboardFieldGroup(fields:editable?_bilateralFields:const <FocusNode>[],child:GestureDetector(
       onLongPress: _confirmRemoveSet,
       child: AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
@@ -2190,6 +2381,8 @@ class _SetRowState extends ConsumerState<_SetRow> {
         ),
         child: Column(
           children: [
+            if (widget.showMode)
+              Align(alignment: Alignment.centerLeft, child: Text('Bilateral', style: AppTypography.labelSmall)),
             Row(
               children: [
                 SizedBox(
@@ -2217,7 +2410,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                     controller: _weightCtrl,
                     focusNode:_bilateralNodes[0],fields:_bilateralFields,
                     accessibilityLabel: 'Peso de la serie ${widget.setIndex + 1} en ${widget.weightUnit.label}',
-                    enabled: !done,
+                    enabled: editable,
                     done: done,
                     onChanged: (_) => _onFieldChanged(),
                     onEditingComplete: _flushDebounce,
@@ -2231,7 +2424,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                     focusNode:_bilateralNodes[1],fields:_bilateralFields,
                     accessibilityLabel: 'Repeticiones de la serie ${widget.setIndex + 1}',
                     integerOnly: true,
-                    enabled: !done,
+                    enabled: editable,
                     done: done,
                     onChanged: (_) => _onFieldChanged(),
                     onEditingComplete: _flushDebounce,
@@ -2247,7 +2440,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                     focusNode:_bilateralNodes[2],fields:_bilateralFields,
                             accessibilityLabel: 'Repeticiones en reserva de la serie ${widget.setIndex + 1}',
                             integerOnly: true,
-                            enabled: !done,
+                            enabled: editable,
                             done: done,
                             hint: '-',
                             onChanged: (_) => _onFieldChanged(),
@@ -2264,7 +2457,7 @@ class _SetRowState extends ConsumerState<_SetRow> {
                         IconButton(
                           key: ValueKey('workout_set_toggle_${widget.exIndex}_${widget.setIndex}'),
                           tooltip: done ? 'Marcar serie pendiente' : 'Completar serie',
-                          onPressed: _toggle,
+                          onPressed: done || editable ? _toggle : null,
                           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                           padding: EdgeInsets.zero,
                           visualDensity: VisualDensity.compact,
@@ -2368,10 +2561,10 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
   @override
   void dispose(){_weight.dispose();_reps.dispose();_rir.dispose();super.dispose();}
   WorkoutSet? _liveSet()=>ref.read(activeWorkoutProvider.notifier).entrySet(widget.exerciseIndex,
-    widget.setIndex,instanceId:widget.instanceId,unilateral:true);
+    widget.setIndex,instanceId:widget.instanceId,unilateral:true,setId:widget.set.setId);
   void _save(){
     final current=_liveSet();
-    if(current==null||current.completedForSide(widget.side))return;
+    if(current==null||current.completedForSide(widget.side)||current.omittedForSide(widget.side)||current.recordedOutcome!=null)return;
     final entry=WorkoutEntryValues.draft(previous:WorkoutEntryValues.fromSet(current,side:widget.side),
       weightText:_weight.text,repsText:_reps.text,rirText:_rir.text,
       displayedPreviousWeight:_load(current),unit:widget.weightUnit,rirEnabled:widget.enableRir);
@@ -2380,7 +2573,7 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
   }
   void _complete(){
     final current=_liveSet();
-    if(current==null)return;
+    if(current==null||current.omittedForSide(widget.side)||current.recordedOutcome!=null)return;
     final notifier=ref.read(activeWorkoutProvider.notifier);
     WorkoutEntryValues? entry;
     if(!current.completedForSide(widget.side)){
@@ -2403,6 +2596,15 @@ class _UnilateralSideRowState extends ConsumerState<_UnilateralSideRow> {
   @override
   Widget build(BuildContext context){
     final done=widget.set.completedForSide(widget.side);
+    final omitted=widget.set.omittedForSide(widget.side)||widget.set.recordedOutcome=='skipped';
+    if (omitted || widget.set.recordedOutcome == 'failed') {
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        title: Text(widget.side.label),
+        trailing: Text(omitted ? 'Omitida' : 'Fallida', style: AppTypography.bodySmall),
+      );
+    }
     final other=widget.side==WorkoutSide.left?WorkoutSide.right:WorkoutSide.left;
     final weightLocked=widget.sameWeight&&widget.set.completedForSide(other);
     final previous=widget.previous;
