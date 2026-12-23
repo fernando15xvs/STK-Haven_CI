@@ -179,12 +179,62 @@ class ActiveWorkoutRepository {
             .toList(),
       };
 
+  /// Stable compatibility projection for editable legacy drafts. The same
+  /// session and slot always receive the same ID, even if storage is reread
+  /// before the first edit. Valid existing IDs and all recorded values survive.
+  /// This is pure: it never writes or migrates a frozen historical snapshot.
+  static WorkoutSession withStableSeriesIds(WorkoutSession session) {
+    final reserved = <String>{
+      for (final exercise in session.exercises)
+        for (final set in exercise.sets)
+          if (set.setId.isNotEmpty) set.setId,
+    };
+    final seen = <String>{};
+    var changed = false;
+    final exercises = <WorkoutExercise>[];
+    for (final (exerciseIndex, exercise) in session.exercises.indexed) {
+      var exerciseChanged = false;
+      final sets = <WorkoutSet>[];
+      for (final (setIndex, set) in exercise.sets.indexed) {
+        if (set.setId.isNotEmpty && seen.add(set.setId)) {
+          sets.add(set);
+          continue;
+        }
+        // Use a namespaced deterministic ID, disambiguating even a malformed
+        // duplicate or an existing collision with the generated identity.
+        var salt = 0;
+        late String id;
+        do {
+          id = const Uuid().v5('6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+            jsonEncode(['stk-haven/legacy-series/v1', session.id,
+              exerciseIndex, setIndex, salt++]));
+        } while (reserved.contains(id) || seen.contains(id));
+        seen.add(id);
+        sets.add(set.copyWith(setId: id));
+        exerciseChanged = true;
+        changed = true;
+      }
+      exercises.add(exerciseChanged ? exercise.copyWith(sets: sets) : exercise);
+    }
+    if (!changed) return session;
+    return WorkoutSession(
+      id: session.id, routineId: session.routineId,
+      routineNameSnapshot: session.routineNameSnapshot,
+      gymNameSnapshot: session.gymNameSnapshot,
+      startedAt: session.startedAt, finishedAt: session.finishedAt,
+      exercises: exercises, durationSeconds: session.durationSeconds,
+      notes: session.notes, currentRestEndsAt: session.currentRestEndsAt,
+    );
+  }
+
   /// Legacy history did not serialize the local exercise occurrence identity.
   /// Compare recorded values, including new series IDs, notes and timing,
   /// without rebuilding the current draft from history.
   static bool matchesSavedSnapshot(WorkoutSession draft, WorkoutSession saved) {
     Map<String, dynamic> comparable(WorkoutSession session) {
-      final payload = encodeSnapshot(session);
+      // Only normalize missing/duplicate legacy IDs; compare actual series IDs,
+      // modes, omissions, results, ordering and time without wildcard matches.
+      final payload = encodeSnapshot(withStableSeriesIds(session));
       for (final exercise in payload['exercises'] as List) {
         (exercise as Map).remove('instanceId');
       }

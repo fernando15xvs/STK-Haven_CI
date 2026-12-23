@@ -172,7 +172,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
       int remainingRest = 0;
       bool resting = false;
-      var restored = pending == null && _canEdit ? _ensureDraftSeriesIds(draft) : draft;
+      var restored = draft;
       if (_canEdit && draft.currentRestEndsAt != null) {
         remainingRest = draft.currentRestEndsAt!
             .difference(DateTime.now())
@@ -189,10 +189,16 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         } else {
           // Timer may have finished while the process was asleep or dead.
           // Remove stale OS/UI state immediately at session restoration.
-          restored = _clearRestInDraft(restored);
+          restored = _clearRestInDraft(draft);
           remainingRest = 0;
           unawaited(_native.cancelRestTimerNotification());
         }
+      }
+
+      if (pending == null && _canEdit) {
+        // Use the same deterministic projection as the repository's exact
+        // snapshot comparison. No unsynchronized random IDs on restore.
+        restored = ActiveWorkoutRepository.withStableSeriesIds(restored);
       }
 
       if (Hive.isBoxOpen(HiveBoxes.metadata) &&
@@ -210,33 +216,6 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     // an OS/plugin restart. Do not leave a permanently pinned "0:00".
     unawaited(_native.cancelRestTimerNotification());
     return const ActiveWorkoutState();
-  }
-
-  // Old active drafts can predate series identities. Assign them in memory,
-  // preserving every result and persisting on the next ordinary draft write.
-  // Frozen finish snapshots are never changed.
-  WorkoutSession _ensureDraftSeriesIds(WorkoutSession draft) {
-    final seen = <String>{};
-    var changed = false;
-    final exercises = draft.exercises.map((exercise) {
-      final sets = exercise.sets.map((set) {
-        if (set.setId.isNotEmpty && seen.add(set.setId)) return set;
-        changed = true;
-        final id = const Uuid().v4();
-        seen.add(id);
-        return set.copyWith(setId: id);
-      }).toList();
-      return exercise.copyWith(sets: sets);
-    }).toList();
-    if (!changed) return draft;
-    return WorkoutSession(
-      id: draft.id, routineId: draft.routineId,
-      routineNameSnapshot: draft.routineNameSnapshot,
-      gymNameSnapshot: draft.gymNameSnapshot,
-      startedAt: draft.startedAt, finishedAt: draft.finishedAt,
-      exercises: exercises, durationSeconds: draft.durationSeconds,
-      notes: draft.notes, currentRestEndsAt: draft.currentRestEndsAt,
-    );
   }
 
   WorkoutSession _clearRestInDraft(WorkoutSession draft) {
@@ -1644,7 +1623,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final resumedStartedAt = now.subtract(
       Duration(seconds: savedSession.durationSeconds),
     );
-    final resumed = WorkoutSession(
+    final resumed = ActiveWorkoutRepository.withStableSeriesIds(WorkoutSession(
       id: savedSession.id,
       routineId: savedSession.routineId,
       routineNameSnapshot: savedSession.routineNameSnapshot,
@@ -1659,7 +1638,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               : exercise,
       ],
       notes: savedSession.notes,
-    );
+    ));
     final repository = ref.read(activeWorkoutRepositoryProvider);
     if (existing == null) {
       await repository.createDraft(resumed);

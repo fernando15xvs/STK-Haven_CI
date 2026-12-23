@@ -2,6 +2,7 @@ import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/series_recording_policy.dart';
 import 'package:core/features/workout/application/unilateral_set_coordinator.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
 import 'package:test/test.dart';
 
 const bilateral = SeriesRecordingMode.bilateral;
@@ -11,7 +12,52 @@ RoutineExercise template({int count = 2, Map<String, SeriesRecordingMode> modes 
     RoutineExercise(exerciseId: 'movement', order: 0, targetSets: count,
       targetRepsMin: 0, targetRepsMax: 0, restSeconds: 0, seriesModes: modes);
 
+WorkoutSession snapshot(List<WorkoutSet> sets) => WorkoutSession(
+  id: 'legacy-session', routineId: 'routine', routineNameSnapshot: 'Routine',
+  startedAt: DateTime.utc(2026, 12, 1),
+  finishedAt: DateTime.utc(2026, 12, 1, 1), durationSeconds: 3600,
+  exercises: [
+    WorkoutExercise(instanceId: 'slot', exerciseId: 'movement',
+      exerciseNameSnapshot: 'Movement', muscleGroupSnapshot: 'Group',
+      sets: sets),
+  ],
+);
+
 void main() {
+  test('legacy series identity is reproducible and does not weaken snapshot checks', () {
+    const legacy = WorkoutSet(weight: 1, reps: 1, completed: true);
+    const pending = WorkoutSet(weight: 0, reps: 0, completed: false,
+      recordingMode: unilateral, leftOmitted: true);
+    const named = WorkoutSet(setId: 'retained', weight: 1, reps: 1, completed: true);
+    final original = snapshot([legacy, pending, named, named]);
+    final migrated = ActiveWorkoutRepository.withStableSeriesIds(original);
+    final reread = ActiveWorkoutRepository.decodeSnapshot(
+      ActiveWorkoutRepository.encodeSnapshot(original),
+    );
+    final again = ActiveWorkoutRepository.withStableSeriesIds(reread);
+    final sets = migrated.exercises.single.sets;
+    final ids = sets.map((set) => set.setId).toList();
+    expect(ids.every((id) => id.isNotEmpty), isTrue);
+    expect(ids.toSet(), hasLength(4));
+    expect(ids[2], 'retained');
+    expect(again.exercises.single.sets.map((set) => set.setId), ids);
+    expect(identical(ActiveWorkoutRepository.withStableSeriesIds(migrated), migrated), isTrue);
+    expect(sets[0].completed, isTrue);
+    expect(sets[0].reps, 1);
+    expect(sets[1].recordingMode, unilateral);
+    expect(sets[1].leftOmitted, isTrue);
+    expect(sets[1].rightCompleted, isFalse);
+    expect(original.exercises.single.sets[0].setId, isEmpty);
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(original, migrated), isTrue);
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(reread, migrated), isTrue);
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(migrated,
+      snapshot([sets[0].copyWith(reps: 2), ...sets.skip(1)])), isFalse);
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(migrated,
+      snapshot([sets[0].copyWith(setId: 'different-valid-id'), ...sets.skip(1)])), isFalse);
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(migrated,
+      snapshot([sets[0], sets[1].copyWith(leftOmitted: false), ...sets.skip(2)])), isFalse);
+  });
+
   test('independent routines and mixed slots preserve explicit overrides', () {
     final a = template(count: 1);
     final b = template(modes: {'working:1': unilateral});
