@@ -89,6 +89,29 @@ void main() {
     expect(restored.resolved, isFalse);
   });
 
+  test('legacy partial is preserved by default and resolved only on explicit omission', () {
+    const legacyPartial = WorkoutSet(
+      weight: 0, reps: 0, completed: false,
+      leftCompleted: true, leftWeight: 10, leftReps: 4,
+    );
+    final original = exercise([legacyPartial]);
+    final preserved = EquipmentComparisonPolicy.omitPending(original);
+    expect(identical(preserved.sets.single, legacyPartial), isTrue);
+    expect(preserved.sets.single.resolved, isFalse);
+
+    final omitted = EquipmentComparisonPolicy.omitPending(
+      original, resolveLegacyPartial: true,
+    ).sets.single;
+    expect(omitted.leftCompleted, isTrue);
+    expect(omitted.leftWeight, 10);
+    expect(omitted.leftReps, 4);
+    expect(omitted.rightOmitted, isTrue);
+    expect(omitted.rightWeight, isNull);
+    expect(omitted.completed, isFalse);
+    expect(omitted.resolution, SeriesResolution.partial);
+    expect(omitted.resolved, isTrue);
+  });
+
   test('an entirely omitted session has no performed evidence', () {
     final skipped = SeriesRecordingPolicy.omit(pending);
     expect(skipped.recordedOutcome, 'skipped');

@@ -75,10 +75,21 @@ class EquipmentComparisonPolicy {
         set.recordingMode == null && set.completed)) return true;
     return sets.any((s)=>s.hasRecordedReps)&&sets.every(resolved);
   }
-  static WorkoutExercise omitPending(WorkoutExercise current){
-    return current.copyWith(sets:[
-      for(final s in current.sets)
-        SeriesRecordingPolicy.omit(s),
+  /// Bulk omission preserves partial legacy evidence unless the caller has
+  /// explicitly requested to omit the remaining work in an active exercise.
+  /// New per-series modes already identify the pending side unambiguously.
+  static WorkoutExercise omitPending(
+    WorkoutExercise current, {
+    bool resolveLegacyPartial = false,
+  }) {
+    return current.copyWith(sets: [
+      for (final set in current.sets)
+        if (!resolveLegacyPartial &&
+            set.recordingMode == null &&
+            (set.leftCompleted || set.rightCompleted))
+          set
+        else
+          SeriesRecordingPolicy.omit(set),
     ]);
   }
 }

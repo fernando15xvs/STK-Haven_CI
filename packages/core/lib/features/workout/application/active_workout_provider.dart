@@ -979,7 +979,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
     final current=session.exercises[exerciseIndex];
     if(current.instanceId!=instanceId)return false;
-    final next=EquipmentComparisonPolicy.omitPending(current);
+    final next=EquipmentComparisonPolicy.omitPending(
+      current, resolveLegacyPartial: true,
+    );
     if (List.generate(next.sets.length, (i) => identical(next.sets[i], current.sets[i])).every((same) => same)) return false;
     _captureUndo();
     final exercises=List<WorkoutExercise>.from(session.exercises);

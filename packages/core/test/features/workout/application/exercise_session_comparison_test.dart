@@ -1,3 +1,4 @@
+import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/exercise_session_comparison.dart';
 import 'package:test/test.dart';
@@ -130,5 +131,30 @@ void main() {
     // Progression comparison remains conservative for asymmetric sides.
     expect(comparison.currentBestWeight, 20);
     expect(comparison.previousBestWeight, 18);
+  });
+
+  test('does not compare explicit side data with an old shared value', () {
+    final legacy = _bilateralExercise(18).copyWith(unilateral: true);
+    final explicit = legacy.copyWith(sets: const [
+      WorkoutSet(
+        weight: 0, reps: 0, completed: true,
+        recordingMode: SeriesRecordingMode.unilateral,
+        leftCompleted: true, rightCompleted: true,
+        leftWeight: 20, leftReps: 8, rightWeight: 22, rightReps: 8,
+      ),
+    ]);
+    final history = _session(id: 'legacy', routineId: 'a', routineName: 'A',
+        date: DateTime(2026, 9, 3), exercise: legacy);
+    final current = _session(id: 'explicit', routineId: 'b', routineName: 'B',
+        date: DateTime(2026, 9, 7), exercise: explicit);
+    expect(ExerciseSessionComparison.build(
+        currentSession: current, history: [history]), isEmpty);
+
+    // These distinct movement modes must never share a summary comparison.
+    final bilateral = history.exercises.single.copyWith(unilateral: false);
+    final alternate = _session(id: 'bilateral', routineId: 'a', routineName: 'A',
+        date: DateTime(2026, 9, 3), exercise: bilateral);
+    expect(ExerciseSessionComparison.build(
+        currentSession: current, history: [alternate]), isEmpty);
   });
 }

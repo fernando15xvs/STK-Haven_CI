@@ -32,8 +32,19 @@ class ExerciseSessionComparison {
       if (previousSets.isEmpty) continue;
       final currentModes = currentSets.map(current.modalityFor).toSet();
       final previousModes = previousSets.map(previous.modalityFor).toSet();
-      if (currentModes.length != 1 || previousModes.length != 1 ||
-          currentModes.single != previousModes.single) continue;
+      if (currentModes.length != 1 || previousModes.length != 1) continue;
+
+      // Before per-series modes, unilateral history could store a shared
+      // value or separate sides. Preserve its historical normalized summary
+      // comparison without inventing side values. Explicit new recordings
+      // must still match the recorded modality exactly.
+      final legacyOnly = [...currentSets, ...previousSets]
+          .every((set) => set.recordingMode == null);
+      final legacyUnilateralPair = legacyOnly &&
+          currentModes.single != RecordedSeriesModality.bilateral &&
+          previousModes.single != RecordedSeriesModality.bilateral;
+      if (currentModes.single != previousModes.single &&
+          !legacyUnilateralPair) continue;
 
       result.add(
         ExercisePerformanceComparison(
