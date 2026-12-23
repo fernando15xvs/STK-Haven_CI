@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:core/core/utils/fitness_math.dart';
+import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/progress_metrics_service.dart' show isRecordedWorkingSet;
 
@@ -65,6 +67,11 @@ class ExerciseSessionPerformance {
   final RecordedSidePerformance? leftRecorded,rightRecorded;
   final bool hasSharedWorkingSets;
   final bool wasUnilateral;
+  /// Modes come from recorded working slots, not the current routine default.
+  final Set<RecordedSeriesModality> modalities;
+  final int partialWorkingSets;
+  final String? gymKey;
+  bool get hasMixedModalities => modalities.length > 1;
 
   const ExerciseSessionPerformance({
     required this.sessionId,
@@ -85,6 +92,7 @@ class ExerciseSessionPerformance {
     this.hasCompleteVolume = true,
     this.usesLimitingSide = false,
     this.leftRecorded,this.rightRecorded,this.hasSharedWorkingSets=false,this.wasUnilateral=false,
+    this.modalities = const {}, this.partialWorkingSets = 0, this.gymKey,
   });
 
   bool get hasRecordedPair => bestReps > 0 && bestWeight.isFinite && bestWeight >= 0;
@@ -112,15 +120,21 @@ class ExerciseSessionComparison {
 
   double get weightDelta => latest.bestWeight - previous.bestWeight;
   int get repsDelta => latest.bestReps - previous.bestReps;
-  bool get hasComparablePair => latest.hasRecordedPair && previous.hasRecordedPair && latest.usesLimitingSide == previous.usesLimitingSide;
+  bool get hasComparableContext =>
+      latest.gymKey == previous.gymKey &&
+      !latest.hasMixedModalities && !previous.hasMixedModalities &&
+      (latest.modalities.isEmpty || previous.modalities.isEmpty ||
+        latest.modalities.single == previous.modalities.single) &&
+      latest.usesLimitingSide == previous.usesLimitingSide;
+  bool get hasComparablePair => latest.hasRecordedPair && previous.hasRecordedPair && hasComparableContext;
   double? get comparableWeightDelta => hasComparablePair ? weightDelta : null;
   int? get comparableRepsDelta => hasComparablePair ? repsDelta : null;
-  double? get comparableVolumeDelta => latest.recordedVolume != null && previous.recordedVolume != null && latest.usesLimitingSide == previous.usesLimitingSide ? volumeDelta : null;
-  double? get rirDelta => latest.averageRir == null || previous.averageRir == null
+  double? get comparableVolumeDelta => latest.recordedVolume != null && previous.recordedVolume != null && hasComparableContext ? volumeDelta : null;
+  double? get rirDelta => !hasComparableContext || latest.averageRir == null || previous.averageRir == null
       ? null
       : latest.averageRir! - previous.averageRir!;
   double get estimated1RmDelta => latest.estimated1RM - previous.estimated1RM;
-  double? get comparableEstimated1RmDelta => latest.usesLimitingSide == previous.usesLimitingSide && latest.estimated1RM > 0 && previous.estimated1RM > 0 && latest.estimated1RM.isFinite && previous.estimated1RM.isFinite ? estimated1RmDelta : null;
+  double? get comparableEstimated1RmDelta => hasComparableContext && latest.estimated1RM > 0 && previous.estimated1RM > 0 && latest.estimated1RM.isFinite && previous.estimated1RM.isFinite ? estimated1RmDelta : null;
   double get volumeDelta => latest.volume - previous.volume;
 }
 
@@ -143,6 +157,19 @@ class ExerciseProgressTrend {
   final double lastSessionVolume;
   final DateTime? lastPerformedAt;
   final bool hasRecordedSetVolume;
+  final Map<RecordedSeriesModality, ExerciseProgressTrend> modalityTrends;
+  Set<RecordedSeriesModality> get modalities =>
+      {for (final session in sessions) ...session.modalities};
+  ExerciseProgressTrend? trendFor(RecordedSeriesModality mode) =>
+      modalityTrends[mode] ?? (modalities.length == 1 && modalities.contains(mode) ? this : null);
+  ExerciseSessionPerformance? sessionFor(RecordedSeriesModality mode, String sessionId) {
+    final scoped = trendFor(mode);
+    if (scoped == null) return null;
+    for (final session in scoped.sessions) {
+      if (session.sessionId == sessionId) return session;
+    }
+    return null;
+  }
 
   const ExerciseProgressTrend({
     required this.current1RM,
@@ -163,6 +190,7 @@ class ExerciseProgressTrend {
     this.lastSessionVolume = 0,
     this.lastPerformedAt,
     this.hasRecordedSetVolume = false,
+    this.modalityTrends = const {},
   });
 
   bool get hasRecordedLoad => sessions.any((s)=>s.hasRecordedPair);
@@ -254,6 +282,7 @@ class ExerciseProgressTrend {
   /// within a narrow two-percent band; it is not a diagnosis nor an automatic
   /// reason to deload.
   bool get hasPlateauSignal {
+    if (modalities.length > 1 || sessions.map((s)=>s.gymKey).toSet().length>1) return false;
     final valid = sessions.where((item) => item.estimated1RM > 0).toList();
     if (valid.length < 3) return false;
     final recent = valid.sublist(valid.length - 3);
@@ -288,7 +317,7 @@ class ExerciseProgressCalculator {
   static ({double weight,int reps})? recordedSide(WorkoutSet set,WorkoutSide side) {
     final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
     final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
-    if(!set.completedForSide(side)||weight==null||reps==null||!weight.isFinite||weight<0||reps<=0)return null;
+    if(!set.completedForSide(side)||set.omittedForSide(side)||weight==null||reps==null||!weight.isFinite||weight<0||reps<=0)return null;
     return (weight:weight,reps:reps);
   }
 
@@ -317,6 +346,7 @@ class ExerciseProgressCalculator {
     DateTime? from,
     DateTime? to,
     int maxChartPoints = 120,
+    RecordedSeriesModality? modality,
   }) {
     final performances = <ExerciseSessionPerformance>[];
     var completedWorkSets = 0;
@@ -341,23 +371,49 @@ class ExerciseProgressCalculator {
       var usesLimitingSide = false;
       var hasSharedWorkingSets=false;
       var wasUnilateral=false;
+      var partialWorkingSets=0;
+      final modes=<RecordedSeriesModality>{};
       final leftRecords=_SideAccumulator(),rightRecords=_SideAccumulator();
 
       for (final exercise in session.exercises.where(
         (item) => item.exerciseId == exerciseId,
       )) {
         for (final set in exercise.sets) {
-          if (!isRecordedWorkingSet(set)) continue;
-
+          final mode=exercise.modalityFor(set);
+          if (modality!=null && mode!=modality) continue;
+          final complete=isRecordedWorkingSet(set);
+          final partial=set.setType==WorkoutSetType.working && !set.completed &&
+              mode==RecordedSeriesModality.unilateralBySide &&
+              (recordedSide(set,WorkoutSide.left)!=null ||
+               recordedSide(set,WorkoutSide.right)!=null ||
+               (set.leftCompleted && set.leftResistanceLabel!=null) ||
+               (set.rightCompleted && set.rightResistanceLabel!=null));
+          if (!complete && !partial) continue;
+          modes.add(mode);
+          wasUnilateral=wasUnilateral||mode!=RecordedSeriesModality.bilateral;
+          if (partial) {
+            partialWorkingSets++;
+            // Partial observations are visible in the explicit side projection,
+            // but do not alter legacy aggregate completed-set metrics.
+            if (modality==RecordedSeriesModality.unilateralBySide && !EquipmentIdentity.isNonMass(exerciseId) && !set.hasResistanceLabel) {
+              leftRecords.add(set,WorkoutSide.left);
+              rightRecords.add(set,WorkoutSide.right);
+              usesLimitingSide=true;
+            }
+            continue;
+          }
           sessionCompletedSets++;
           completedWorkSets++;
-          wasUnilateral=wasUnilateral||exercise.unilateral||set.hasDetailedSideData;
           hasSharedWorkingSets=hasSharedWorkingSets||!set.hasDetailedSideData;
-          if(set.hasDetailedSideData){
+          if(EquipmentIdentity.isNonMass(exerciseId)||set.hasResistanceLabel){
+            hasCompleteVolume=false;
+            continue;
+          }
+          if(mode==RecordedSeriesModality.unilateralBySide){
             leftRecords.add(set,WorkoutSide.left);
             rightRecords.add(set,WorkoutSide.right);
           }
-          final pair = representativePair(set);
+          final pair = mode==RecordedSeriesModality.unilateralBySide && !set.hasDetailedSideData ? null : representativePair(set);
           // Preserve the legacy per-side average convention, but do not
           // fill missing explicit side evidence with shared legacy fields.
           final rawVolume = set.performedVolume;
@@ -367,7 +423,7 @@ class ExerciseProgressCalculator {
           hasRecordedSetVolume = hasRecordedSetVolume || validVolume;
           sessionVolume += setVolume;
           totalVolume += setVolume;
-          usesLimitingSide = usesLimitingSide || set.hasDetailedSideData;
+          usesLimitingSide = usesLimitingSide || mode==RecordedSeriesModality.unilateralBySide;
           final performanceWeight = pair?.weight ?? 0.0;
           final performanceReps = pair?.reps ?? 0;
           if(performanceReps>maxRepsInSession)maxRepsInSession=performanceReps;
@@ -401,7 +457,7 @@ class ExerciseProgressCalculator {
         }
       }
 
-      if (sessionCompletedSets == 0) continue;
+      if (sessionCompletedSets == 0 && partialWorkingSets == 0) continue;
       final left=leftRecords.result,right=rightRecords.result;
       performances.add(
         ExerciseSessionPerformance(
@@ -420,10 +476,13 @@ class ExerciseProgressCalculator {
           rightEstimated1RM:right?.estimated1RM,
           leftVolume:left?.volume,
           rightVolume:right?.volume,
-          hasCompleteVolume: hasCompleteVolume,
+          hasCompleteVolume: hasCompleteVolume && sessionCompletedSets > 0 && partialWorkingSets == 0,
           usesLimitingSide: usesLimitingSide,
           leftRecorded:left,rightRecorded:right,
           hasSharedWorkingSets:hasSharedWorkingSets,wasUnilateral:wasUnilateral,
+          modalities:Set<RecordedSeriesModality>.unmodifiable(modes),
+          partialWorkingSets:partialWorkingSets,
+          gymKey:GymProfiles.gymKey(session.gymNameSnapshot??''),
         ),
       );
     }
@@ -461,6 +520,7 @@ class ExerciseProgressCalculator {
       for (final candidate in performances) {
         if (!candidate.date.isBefore(comparisonStart) &&
             candidate.date.isBefore(latestDate) &&
+            candidate.gymKey==performances.last.gymKey &&
             candidate.estimated1RM > 0) {
           baseline = candidate;
           break;
@@ -470,7 +530,8 @@ class ExerciseProgressCalculator {
 
     double? absoluteChange30Days;
     double? percentChange30Days;
-    if (baseline != null && current1Rm > 0) {
+    final observedModes={for(final session in performances)...session.modalities};
+    if (baseline != null && current1Rm > 0 && observedModes.length <= 1) {
       absoluteChange30Days = current1Rm - baseline.estimated1RM;
       percentChange30Days =
           (absoluteChange30Days / baseline.estimated1RM) * 100;
@@ -532,6 +593,11 @@ class ExerciseProgressCalculator {
       lastSessionVolume: performances.last.volume,
       lastPerformedAt: performances.last.date,
       hasRecordedSetVolume: hasRecordedSetVolume,
+      modalityTrends: modality==null && (observedModes.length>1 || performances.any((s)=>s.partialWorkingSets>0)) ? Map<RecordedSeriesModality,ExerciseProgressTrend>.unmodifiable({
+        for(final mode in observedModes)
+          mode:calculateTrend(history,exerciseId,from:from,to:to,
+            maxChartPoints:maxChartPoints,modality:mode),
+      }) : const {},
     );
   }
 

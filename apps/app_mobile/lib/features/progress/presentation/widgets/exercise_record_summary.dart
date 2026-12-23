@@ -1,5 +1,6 @@
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/domain/models/settings_state.dart';
+import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -36,13 +37,49 @@ class ExerciseSidePairs extends StatelessWidget {
         valueColor:recordedValueColor(context,data!=null)),
   ]);
 }
+String recordedModalityLabel(RecordedSeriesModality mode)=>switch(mode){
+  RecordedSeriesModality.bilateral=>'Bilateral',
+  RecordedSeriesModality.unilateralBySide=>'Unilateral por lado',
+  RecordedSeriesModality.unilateralShared=>'Unilateral compartido',
+};
+
+/// Modalities use the same accent; the label and arrangement communicate
+/// differences. A mixed session shows only evidence from that exact session.
+class ExerciseModalityPairs extends StatelessWidget {
+  const ExerciseModalityPairs({super.key,required this.trend,required this.session,required this.unit});
+  final ExerciseProgressTrend trend;
+  final ExerciseSessionPerformance session;
+  final WeightUnit unit;
+  @override
+  Widget build(BuildContext context){
+    final ui=AppUiTokens.of(context);
+    if(session.modalities.isEmpty){
+      return session.usesLimitingSide
+          ? ExerciseSidePairs(session:session,unit:unit)
+          : Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:recordedValueColor(context,session.hasRecordedPair)));
+    }
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      for(final mode in RecordedSeriesModality.values)
+        if(trend.sessionFor(mode,session.sessionId) case final ExerciseSessionPerformance value)...[
+          SizedBox(height:ui.itemGap/2),
+          Text(recordedModalityLabel(mode),style:AppTypography.labelMedium.copyWith(color:AppColors.of(context).textSecondary)),
+          if(mode==RecordedSeriesModality.unilateralBySide)
+            ExerciseSidePairs(session:value,unit:unit)
+          else Text(recordedExercisePair(value,unit),style:AppTypography.headlineSmall.copyWith(color:recordedValueColor(context,value.hasRecordedPair))),
+          if(value.partialWorkingSets>0)
+            Text('${value.partialWorkingSets} ${value.partialWorkingSets==1?'serie parcial':'series parciales'}',style:AppTypography.bodySmall),
+        ],
+    ]);
+  }
+}
 class ExerciseRecordSummary extends StatelessWidget {
   const ExerciseRecordSummary({super.key,required this.name,required this.muscle,
-    required this.session,required this.unit,required this.onTap});
+    required this.session,required this.unit,required this.onTap,this.trend});
   final String name,muscle;
   final ExerciseSessionPerformance session;
   final WeightUnit unit;
   final VoidCallback onTap;
+  final ExerciseProgressTrend? trend;
   @override
   Widget build(BuildContext context){
     final ui=AppUiTokens.of(context),colors=AppColors.of(context);
@@ -57,10 +94,11 @@ class ExerciseRecordSummary extends StatelessWidget {
           Icon(Icons.chevron_right_rounded,color:colors.textSecondary),
         ]),
         SizedBox(height:ui.itemGap),
-        Text(session.usesLimitingSide?'Última sesión · Por lado':session.wasUnilateral?'Última sesión · Registro compartido':'Última sesión · Carga máxima',
+        Text(session.hasMixedModalities?'Última sesión · Modalidad mixta':session.modalities.contains(RecordedSeriesModality.unilateralBySide)?'Última sesión · Por lado':session.wasUnilateral?'Última sesión · Registro compartido':'Última sesión · Carga máxima',
           style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
         SizedBox(height:ui.itemGap/2),
-        if(session.usesLimitingSide)ExerciseSidePairs(session:session,unit:unit)
+        if(trend!=null&&(session.hasMixedModalities||session.partialWorkingSets>0))ExerciseModalityPairs(trend:trend!,session:session,unit:unit)
+        else if(session.usesLimitingSide)ExerciseSidePairs(session:session,unit:unit)
         else Text(recordedExercisePair(session,unit),style:AppTypography.headlineSmall.copyWith(color:recordedValueColor(context,session.hasRecordedPair))),
       ]));
   }

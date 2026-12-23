@@ -1,5 +1,6 @@
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/domain/models/exercise.dart';
+import 'package:core/domain/models/workout_session.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/progress_intelligence_page.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -12,9 +13,12 @@ class FocusedExerciseProgressPage extends StatelessWidget {
   const FocusedExerciseProgressPage({
     super.key,
     required this.exercise,
+    this.initialGymKey,this.initialModality,
   });
 
   final Exercise exercise;
+  final String? initialGymKey;
+  final RecordedSeriesModality? initialModality;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -29,6 +33,7 @@ class FocusedExerciseProgressPage extends StatelessWidget {
         ),
         body: ProgressExercisesPanel(
           initialExerciseId: exercise.id,
+          initialGymKey:initialGymKey,initialModality:initialModality,
           nameInAppBar: true,
           onOpenSession: (item,id) => Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => ExerciseHistoryPage(exercise:item,sessionId:id),

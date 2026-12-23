@@ -143,7 +143,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
                               ExerciseHistorySetRow(
                                 set: set,
                                 weightUnit: weightUnit,
-                                unilateral:item.unilateral,
+                                modality:item.modalityFor(set),
                               ),
                       ],
                     ),

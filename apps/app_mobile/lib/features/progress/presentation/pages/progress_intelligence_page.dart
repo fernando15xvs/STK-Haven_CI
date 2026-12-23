@@ -61,6 +61,8 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
     this.onOpenExercise,
     this.onOpenHistory,
     this.onOpenPerformance,
+    this.onOpenScopedPerformance,
+    this.initialGymKey,this.initialModality,
     this.initialExerciseId,
     this.useSharedPeriod = false,
     this.onOpenTraining,
@@ -72,6 +74,9 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
   final ValueChanged<Exercise>? onOpenHistory;
   /// Dedicated detailed chart route; the main list stays compact.
   final ValueChanged<Exercise>? onOpenPerformance;
+  final void Function(Exercise,String?,RecordedSeriesModality?)? onOpenScopedPerformance;
+  final String? initialGymKey;
+  final RecordedSeriesModality? initialModality;
 
   /// When set, only this exercise is shown, with 'Todo' selected initially.
   /// Used by the technical ficha's "Ver mi rendimiento" action.
@@ -90,20 +95,23 @@ class ProgressExercisesPanel extends ConsumerStatefulWidget {
 }
 
 enum _RecordKind {
-  all('Todos'), conventional('Convencionales'),
-  detailed('Con desglose unilateral'), shared('Unilaterales sin desglose');
+  all('Todos'), conventional('Bilaterales'),
+  detailed('Unilaterales por lado'), shared('Unilaterales compartidos');
   const _RecordKind(this.label);
   final String label;
-  bool matches(ExerciseProgressTrend trend)=>switch(this){
-    _RecordKind.all=>true,
-    _RecordKind.conventional=>!trend.hasUnilateralRecords,
-    _RecordKind.detailed=>trend.sessions.any((s)=>s.hasExplicitSideRecords),
-    _RecordKind.shared=>trend.hasUnilateralRecords&&!trend.sessions.any((s)=>s.hasExplicitSideRecords),
+  RecordedSeriesModality? get modality=>switch(this){
+    _RecordKind.all=>null,
+    _RecordKind.conventional=>RecordedSeriesModality.bilateral,
+    _RecordKind.detailed=>RecordedSeriesModality.unilateralBySide,
+    _RecordKind.shared=>RecordedSeriesModality.unilateralShared,
   };
+  ExerciseProgressTrend? scope(ExerciseProgressTrend trend)=>
+      modality==null?trend:trend.trendFor(modality!);
 }
 class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel> {
   ProgressPeriod _period = ProgressPeriod.days90;
   String? _focusedEquipment;
+  String? _focusedGym;
   ExerciseProgressOrder _order = ExerciseProgressOrder.recent;
   String? _muscle;
   String? _gymKey;
@@ -118,6 +126,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
   void initState() {
     super.initState();
     if (widget.initialExerciseId != null) _period = ProgressPeriod.all;
+    _focusedGym=widget.initialGymKey;
     // Main Progreso uses a compact filter drawer; keep standalone routes'
     // filters visible to preserve their established controls.
     _filtersExpanded =
@@ -129,6 +138,13 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
     _searchFocus.dispose();
     _compactSearchController.dispose();
     super.dispose();
+  }
+
+  bool get _canOpenPerformance=>widget.onOpenPerformance!=null||widget.onOpenScopedPerformance!=null;
+  void _openPerformance(Exercise exercise){
+    final scoped=widget.onOpenScopedPerformance;
+    if(scoped!=null)scoped(exercise,_gymKey,_recordKind.modality);
+    else widget.onOpenPerformance?.call(exercise);
   }
 
   static const _directoryOrders=[ExerciseProgressOrder.recent,ExerciseProgressOrder.alphabetical,ExerciseProgressOrder.sessions];
@@ -176,7 +192,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
                   for(final choice in equipment.entries)DropdownMenuItem<String?>(value:choice.key,child:Text(choice.value,overflow:TextOverflow.ellipsis))],
                 onChanged:(v)=>update(()=>machine=v)),
             ],
-            if(widget.onOpenPerformance!=null)...[
+            if(_canOpenPerformance)...[
               SizedBox(height:AppUiTokens.of(ctx).itemGap),
               AppFilterSection(title:'Tipo de registro',children:[Wrap(spacing:AppSpacing.xs,runSpacing:AppSpacing.xxs,children:[
                 for(final option in _RecordKind.values)AppFilterChoice(key:ValueKey('progress_record_kind_${option.name}'),label:Text(option.label),selected:kind==option,onSelected:(_)=>update(()=>kind=option)),
@@ -269,11 +285,14 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       if(trend.hasRecordedWork)scopedEntries.add(_ProgressEntry(exercise:entry.exercise,trend:trend));
     }
     final search = normalizeProgressSearch(_search);
-    final matching = scopedEntries.where((entry) =>
-        _recordKind.matches(entry.trend) && normalizeProgressSearch(entry.exercise.name).contains(search) &&
-        (selectedMuscle == null ||
-            groupFor(entry.exercise) == selectedMuscle))
-        .toList();
+    final matching = <_ProgressEntry>[];
+    for(final entry in scopedEntries){
+      final filtered=_recordKind.scope(entry.trend);
+      if(filtered==null||!filtered.hasRecordedWork)continue;
+      if(!normalizeProgressSearch(entry.exercise.name).contains(search) ||
+          (selectedMuscle!=null&&groupFor(entry.exercise)!=selectedMuscle))continue;
+      matching.add(_ProgressEntry(exercise:entry.exercise,trend:filtered));
+    }
     matching.sort((a, b) => compareExerciseProgress(
       order: _order,
       firstName: a.exercise.name,
@@ -294,27 +313,46 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       ]);
     }
     if(widget.initialExerciseId!=null){
+      final focusId=focusedId!;
       final ui=AppUiTokens.of(context);
-      final entry=entries.isEmpty?null:entries.first;
-      final lifetime=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
-        focusedId!,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
-      final historicalExercise=exercises.where((e)=>e.id==focusedId).firstOrNull;
+      final allLifetime=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
+        focusId,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
+      final focusGyms=analyticsCache.recordedGymChoices([allLifetime]);
+      final chosenGym=focusGyms.length>1
+          ? (focusGyms.containsKey(_focusedGym)?_focusedGym:focusGyms.keys.first)
+          : null;
+      final lifetime=chosenGym==null?allLifetime:analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
+        focusId,gymKey:chosenGym,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
+      final historicalExercise=exercises.where((e)=>e.id==focusId).firstOrNull;
+      final scopedTrend=chosenGym==null?entries.firstOrNull?.trend:analyticsCache.trend(
+        analytics.ExerciseAnalyticsRequest(focusId,gymKey:chosenGym,
+          period:analytics.ProgressPeriod(from:from,to:endExclusive,
+            maxChartPoints:settings.performanceMode==PerformanceMode.savings?48:120)));
+      final entry=historicalExercise!=null&&scopedTrend!=null&&scopedTrend.hasRecordedWork
+          ? _ProgressEntry(exercise:historicalExercise,trend:scopedTrend):null;
       return ListView(
         key:const ValueKey('focused_exercise_scroll'),
         padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:ui.itemGap,bottom:ui.sectionGap)),
         children:[
           if(related.length>1)...[
-            AppFilterField<String>(compact:true,label:'Equipamiento',value:related.any((e)=>e.id==focusedId)?focusedId:related.first.id,
+            AppFilterField<String>(compact:true,label:'Equipamiento',value:related.any((e)=>e.id==focusId)?focusId:related.first.id,
               options:[for(final e in related)DropdownMenuItem(value:e.id,child:Text(e.name,overflow:TextOverflow.ellipsis))],
-              onChanged:(v)=>setState(()=>_focusedEquipment=v)),
+              onChanged:(v)=>setState((){_focusedEquipment=v;_focusedGym=null;})),
             const Text('Cada equipamiento conserva su propia evolución.'),
+            SizedBox(height:ui.itemGap),
+          ],
+          if(focusGyms.length>1)...[
+            AppFilterField<String>(compact:true,controlKey:const ValueKey('progress_focused_gym'),
+              label:'Gimnasio del registro',value:chosenGym!,
+              options:[for(final gym in focusGyms.entries)DropdownMenuItem(value:gym.key,child:Text(gym.value,overflow:TextOverflow.ellipsis))],
+              onChanged:(v)=>setState(()=>_focusedGym=v)),
             SizedBox(height:ui.itemGap),
           ],
           if(entry==null||!widget.nameInAppBar)...[
             const AppSectionHeader(title:'Evolución y sesiones'),
             SizedBox(height:ui.itemGap),
           ],
-          if(EquipmentIdentity.isNonMass(focusedId))...[ 
+          if(EquipmentIdentity.isNonMass(focusId))...[
             const Text('Registro de ajustes o niveles. No se calcula evolución de kg, volumen de carga ni récords de fuerza.'),
             if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial de ajustes')),
           ]else if(entry==null)...[
@@ -323,8 +361,8 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
             if(historicalExercise!=null&&widget.onOpenHistory!=null)TextButton.icon(
               onPressed:()=>widget.onOpenHistory!(historicalExercise),icon:const Icon(Icons.history),label:const Text('Ver historial completo')),
           ]else _ExerciseInsightCard(
-            key:ValueKey('focused_equipment_${entry.exercise.id}'),entry:entry,unit:profiles.unitFor(entry.exercise.id,settings.weightUnit),lifetime:lifetime,
-            permanentlyExpanded:true,nameInAppBar:widget.nameInAppBar,
+            key:ValueKey(chosenGym==null?'focused_equipment_${entry.exercise.id}':'focused_equipment_${entry.exercise.id}_$chosenGym'),entry:entry,unit:profiles.unitFor(entry.exercise.id,settings.weightUnit),lifetime:lifetime,
+            permanentlyExpanded:true,nameInAppBar:widget.nameInAppBar,initialMode:widget.initialModality,
             period:_period,onPeriodChanged:(v)=>setState(()=>_period=v),
             onOpenHistory:widget.onOpenHistory,onOpenExercise:widget.onOpenExercise,
             onOpenSession:widget.onOpenSession==null?null:(id)=>widget.onOpenSession!(entry.exercise,id)),
@@ -346,7 +384,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
               SizedBox(height:AppUiTokens.of(context).itemGap),
               Row(children:[
                 Expanded(child:AppSearchField(key:const ValueKey('progress_exercises_search'),
-                  controller:_compactSearchController,focusNode:_searchFocus,showClear:widget.onOpenPerformance!=null,
+                  controller:_compactSearchController,focusNode:_searchFocus,showClear:_canOpenPerformance,
                   hint:'Buscar ejercicio',onChanged:(value)=>setState(()=>_search=value))),
                 AppFilterButton(key:const ValueKey('progress_exercises_toggle_filters'),
                   count:facets.length,
@@ -363,7 +401,7 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
           );
     // The primary route scrolls header, filters and results together. The
     // compatibility panel retains its existing expandable-card controls.
-    if(widget.useSharedPeriod&&widget.onOpenPerformance!=null) {
+    if(widget.useSharedPeriod&&_canOpenPerformance) {
       final ui=AppUiTokens.of(context);
       final grouped=<String,List<_ProgressEntry>>{};
       for(final item in matching){grouped.putIfAbsent(EquipmentComparisonPolicy.baseId(item.exercise.id),()=>[]).add(item);}
@@ -381,11 +419,12 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
           final group=rows[index-1];
           Widget summary(_ProgressEntry entry)=>EquipmentIdentity.isNonMass(entry.exercise.id)?ListTile(
             key:ValueKey('progress_exercise_${entry.exercise.id}'),title:Text(entry.exercise.name),subtitle:Text('${entry.trend.sessionCount} sesiones · Ajustes sin unidad de masa'),
-            trailing:const Icon(Icons.chevron_right),onTap:()=>widget.onOpenPerformance!(entry.exercise)):ExerciseRecordSummary(
+            trailing:const Icon(Icons.chevron_right),onTap:()=>_openPerformance(entry.exercise)):ExerciseRecordSummary(
             key:ValueKey('progress_exercise_${entry.exercise.id}'),name:entry.exercise.name,
-            muscle:entry.trend.hasUnilateralRecords?'${groupFor(entry.exercise)} · Unilateral':groupFor(entry.exercise),
+            muscle:entry.trend.modalities.length>1?'${groupFor(entry.exercise)} · Mixto':entry.trend.hasUnilateralRecords?'${groupFor(entry.exercise)} · Unilateral':groupFor(entry.exercise),
+            trend:entry.trend,
             session:entry.trend.latestSession!,unit:profiles.unitFor(entry.exercise.id,settings.weightUnit),
-            onTap:()=>widget.onOpenPerformance!(entry.exercise));
+            onTap:()=>_openPerformance(entry.exercise));
           if(group.value.length==1)return Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:summary(group.value.single));
           final base=ref.read(exerciseListProvider).where((e)=>e.id==group.key).firstOrNull;
           return Padding(padding:ui.pageInsets(top:0,bottom:ui.itemGap),child:PremiumCard(child:ExpansionTile(
@@ -522,7 +561,7 @@ Widget _periodField(ProgressPeriod period,ValueChanged<ProgressPeriod> onChanged
   options:[for(final option in ProgressPeriod.values)DropdownMenuItem(value:option,child:Text(option.label))],
   onChanged:(v){if(v!=null)onChanged(v);});
 
-class _ExerciseInsightCard extends StatelessWidget {
+class _ExerciseInsightCard extends StatefulWidget {
   const _ExerciseInsightCard({
     super.key,
     required this.entry,
@@ -532,7 +571,7 @@ class _ExerciseInsightCard extends StatelessWidget {
     this.onOpenHistory,
     this.permanentlyExpanded = false,
     this.nameInAppBar=false,
-    this.period,this.onPeriodChanged,this.onOpenSession,
+    this.period,this.onPeriodChanged,this.onOpenSession,this.initialMode,
   });
 
   final _ProgressEntry entry;
@@ -544,16 +583,66 @@ class _ExerciseInsightCard extends StatelessWidget {
   final ProgressPeriod? period;
   final ValueChanged<ProgressPeriod>? onPeriodChanged;
   final ValueChanged<String>? onOpenSession;
+  final RecordedSeriesModality? initialMode;
+
+  @override
+  State<_ExerciseInsightCard> createState()=>_ExerciseInsightCardState();
+}
+class _ExerciseInsightCardState extends State<_ExerciseInsightCard>{
+  RecordedSeriesModality? _mode;
+  @override
+  void initState(){super.initState();_mode=widget.initialMode;}
+  @override
+  Widget build(BuildContext context){
+    final modes=widget.lifetime.modalities;
+    final recent=widget.entry.trend.latestSession!.modalities;
+    final defaultMode=RecordedSeriesModality.values.firstWhere(
+      (mode)=>recent.contains(mode),orElse:()=>RecordedSeriesModality.bilateral);
+    final selected=modes.contains(_mode)?_mode!:modes.contains(defaultMode)?defaultMode:
+      modes.isEmpty?defaultMode:modes.first;
+    return _ExerciseInsightBody(entry:widget.entry,unit:widget.unit,lifetime:widget.lifetime,
+      onOpenExercise:widget.onOpenExercise,onOpenHistory:widget.onOpenHistory,
+      permanentlyExpanded:widget.permanentlyExpanded,nameInAppBar:widget.nameInAppBar,
+      period:widget.period,onPeriodChanged:widget.onPeriodChanged,onOpenSession:widget.onOpenSession,
+      mode:selected,onModeChanged:(v)=>setState(()=>_mode=v));
+  }
+}
+class _ExerciseInsightBody extends StatelessWidget {
+  const _ExerciseInsightBody({
+    required this.entry,
+    required this.unit,
+    required this.lifetime,
+    this.onOpenExercise,
+    this.onOpenHistory,
+    this.permanentlyExpanded = false,
+    this.nameInAppBar=false,
+    this.period,this.onPeriodChanged,this.onOpenSession,
+    required this.mode,required this.onModeChanged,
+  });
+
+  final _ProgressEntry entry;
+  final WeightUnit unit;
+  final ExerciseProgressTrend lifetime;
+  final ValueChanged<Exercise>? onOpenExercise;
+  final ValueChanged<Exercise>? onOpenHistory;
+  final bool permanentlyExpanded,nameInAppBar;
+  final ProgressPeriod? period;
+  final ValueChanged<ProgressPeriod>? onPeriodChanged;
+  final ValueChanged<String>? onOpenSession;
+  final RecordedSeriesModality mode;
+  final ValueChanged<RecordedSeriesModality> onModeChanged;
 
   @override
   Widget build(BuildContext context) {
-    final trend = entry.trend;
-    final latest = trend.latestSession!;
+    final allTrend=entry.trend;
+    final latest=allTrend.latestSession!;
+    final modeLifetime=lifetime.trendFor(mode)??lifetime;
+    final trend=allTrend.trendFor(mode)??const ExerciseProgressTrend(current1RM:0,history1RM:[]);
     final comparison = trend.latestComparison;
     // Do not claim an e1RM trend when either observation has no estimate.
     final recordedDelta = comparison?.comparableWeightDelta;
 
-    final hasSides=lifetime.hasUnilateralRecords;
+    final hasSides=mode==RecordedSeriesModality.unilateralBySide;
 
     // The focused route has exactly one exercise: its data must never collapse.
     // Legacy multi-card contexts retain ExpansionTile behavior.
@@ -571,11 +660,22 @@ class _ExerciseInsightCard extends StatelessWidget {
             ),
 
           SizedBox(height:AppUiTokens.of(context).itemGap),
-          _SelectableExerciseTrend(trend: trend, unit: unit,
+          if(lifetime.modalities.length>1)...[
+            AppFilterField<RecordedSeriesModality>(compact:true,controlKey:const ValueKey('progress_exercise_modality'),
+              label:'Modalidad de análisis',value:mode,
+              options:[for(final value in RecordedSeriesModality.values.where(lifetime.modalities.contains))
+                DropdownMenuItem(value:value,child:Text(recordedModalityLabel(value)))],
+              onChanged:(value){if(value!=null)onModeChanged(value);}),
+            SizedBox(height:AppUiTokens.of(context).itemGap),
+          ],
+          if(trend.sessions.isEmpty)...[
+            if(period!=null&&onPeriodChanged!=null)_periodField(period!,onPeriodChanged!),
+            const Text('Sin registros de esta modalidad en el período.'),
+          ]else _SelectableExerciseTrend(key:ValueKey('trend_${mode.name}'),trend: trend, unit: unit,
             exerciseName:entry.exercise.name,period:period,onPeriodChanged:onPeriodChanged,onOpenSession:onOpenSession,hasSides:hasSides),
 
           SizedBox(height:AppUiTokens.of(context).sectionGap),
-          _ExerciseRecords(trend:trend,lifetime:lifetime,unit:unit),
+          _ExerciseRecords(key:ValueKey('records_${mode.name}'),trend:trend,lifetime:modeLifetime,unit:unit),
           SizedBox(height:AppUiTokens.of(context).sectionGap),
           PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text('Comparación entre sesiones',style:AppTypography.headlineSmall),
@@ -660,11 +760,12 @@ class _ExerciseInsightCard extends StatelessWidget {
                     if(!nameInAppBar)Text(entry.exercise.name,style:AppTypography.headlineMedium),
                     Text('${entry.exercise.muscleGroup} · ${lifetime.sessionCount} sesiones registradas',style:AppTypography.bodySmall),
                     SizedBox(height:AppUiTokens.of(context).itemGap),
-                    Text(latest.usesLimitingSide?'Última sesión del período · Por lado':hasSides?'Última sesión del período · Registro compartido':'Última sesión del período · Carga registrada',style:AppTypography.bodySmall),
-                    if(latest.usesLimitingSide)ExerciseSidePairs(session:latest,unit:unit)
+                    Text(latest.hasMixedModalities?'Última sesión del período · Mixta':latest.modalities.contains(RecordedSeriesModality.unilateralBySide)?'Última sesión del período · Por lado':latest.wasUnilateral?'Última sesión del período · Registro compartido':'Última sesión del período · Carga registrada',style:AppTypography.bodySmall),
+                    if(latest.hasMixedModalities||latest.partialWorkingSets>0)ExerciseModalityPairs(trend:allTrend,session:latest,unit:unit)
+                    else if(latest.usesLimitingSide)ExerciseSidePairs(session:latest,unit:unit)
                     else Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,latest.hasRecordedPair))),
                     Text('${AppDateText.short(latest.date)} · ${latest.routineName.isEmpty?'Entrenamiento libre':latest.routineName}',style:AppTypography.bodySmall),
-                    if(!hasSides)Text(comparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(comparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
+                    if(!hasSides&&allTrend.modalities.length==1&&trend.latestSession?.sessionId==latest.sessionId)Text(comparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(comparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
                   ])),
                 Padding(
                   padding: EdgeInsets.only(top:AppUiTokens.of(context).itemGap,bottom:AppUiTokens.of(context).cardPadding),
@@ -700,13 +801,15 @@ class _ExerciseInsightCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            Text(
+            if(latest.hasMixedModalities||latest.usesLimitingSide||latest.partialWorkingSets>0)
+              ExerciseModalityPairs(trend:allTrend,session:latest,unit:unit)
+            else Text(
               'Última sesión: ${recordedExercisePair(latest,unit)}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              recordedDelta == null
+              recordedDelta == null||trend.latestSession?.sessionId!=latest.sessionId
                   ? 'Sin comparación'
                   : 'Carga vs. anterior: ${_weightDelta(recordedDelta, unit)}',
               maxLines: 2,
@@ -727,6 +830,7 @@ class _ExerciseInsightCard extends StatelessWidget {
   }
 
   static double? _sideDelta(ExerciseSessionComparison comparison,WorkoutSide side,double? Function(RecordedSidePerformance) value){
+    if(!comparison.hasComparableContext)return null;
     final a=comparison.latest.recordedForSide(side),b=comparison.previous.recordedForSide(side);
     if(a==null||b==null)return null;
     final x=value(a),y=value(b);
@@ -751,7 +855,7 @@ class _ExerciseInsightCard extends StatelessWidget {
 /// One record surface for the period and lifetime, with estimates explicitly
 /// secondary. The original Core observation and its date stay together.
 class _ExerciseRecords extends StatefulWidget {
-  const _ExerciseRecords({required this.trend,required this.lifetime,required this.unit});
+  const _ExerciseRecords({super.key,required this.trend,required this.lifetime,required this.unit});
   final ExerciseProgressTrend trend,lifetime;
   final WeightUnit unit;
   @override
@@ -780,11 +884,10 @@ class _ExerciseRecordsState extends State<_ExerciseRecords> {
         onSelectionChanged:(value)=>setState(()=>_historical=value.single),
       )),
       SizedBox(height:ui.itemGap),
-      if(widget.lifetime.hasUnilateralRecords)...[
+      if(widget.lifetime.modalities.contains(RecordedSeriesModality.unilateralBySide))...[
         for(final side in WorkoutSide.values)...[
           _SideRecordBlock(source:source,side:side,unit:widget.unit),
         ],
-        if(source.sessions.any((s)=>s.hasSharedWorkingSets||!s.usesLimitingSide))const Text('Los registros compartidos no se atribuyen a ningún lado.'),
       ]else ...[
       Text(best?.usesLimitingSide==true?'Mayor referencia por lado':'Mayor carga registrada',style:AppTypography.bodySmall),
       Text(best==null?'Sin datos':recordedExercisePair(best,widget.unit),key:const ValueKey('progress_best_recorded_pair'),
@@ -798,7 +901,7 @@ class _ExerciseRecordsState extends State<_ExerciseRecords> {
       ]),
       if(estimate>0)...[
         SizedBox(height:ui.itemGap),
-        const Divider(),
+        Divider(color:AppColors.of(context).decorativeCardBorder),
         Text(_historical?'Mejor e1RM histórico':'e1RM estimado del período',style:AppTypography.bodySmall),
         Text(FitnessFormatter.formatWeight(estimate,widget.unit).replaceAll('.',','),style:AppTypography.bodyMedium),
         Text(estimateAt==null?'Estimación matemática':'Estimación · ${AppDateText.full(estimateAt)}',style:AppTypography.bodySmall),
@@ -828,7 +931,7 @@ class _SideRecordBlock extends StatelessWidget {
         _Delta(label:'Sesiones con datos',value:'${maxima.sessions}'),
         _Delta(label:'e1RM estimado',value:maxima.estimate==null?'Sin estimación':FitnessFormatter.formatWeight(maxima.estimate!,unit).replaceAll('.',',')),
       ],
-      const Divider(),
+      Divider(color:AppColors.of(context).decorativeCardBorder),
     ]);
   }
 }
@@ -871,7 +974,7 @@ class _Delta extends StatelessWidget {
  * initially; touches and a date picker expose all four recorded metrics. */
 class _SelectableExerciseTrend extends StatefulWidget {
   const _SelectableExerciseTrend({
-    required this.trend,
+    super.key,required this.trend,
     required this.unit,required this.exerciseName,this.period,this.onPeriodChanged,this.onOpenSession,required this.hasSides,
   });
   final ExerciseProgressTrend trend;
@@ -890,7 +993,7 @@ class _SelectableExerciseTrend extends StatefulWidget {
 class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
   ExerciseTrendMetric selected = ExerciseTrendMetric.weight;
   String? _requestedSideMode;
-  String get _sideMode=>_requestedSideMode??(widget.trend.sessions.any((s)=>s.hasExplicitSideRecords)?'both':'shared');
+  String get _sideMode=>_requestedSideMode??'both';
   double? _sideValue(ExerciseSessionPerformance session,WorkoutSide side){
     final value=session.recordedForSide(side);
     if(value==null)return null;
@@ -956,8 +1059,8 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     _selectedSessionId=selectedId;
     final detail = sessions.firstWhere((s) => s.sessionId == selectedId);
     // Missing RIR is NOT zero; never fabricate a chart point.
-    final sideChart=widget.hasSides&&_sideMode!='shared';
-    final allPlotted = sessions.where((s) => (!widget.hasSides||!s.usesLimitingSide)&&_value(s)?.isFinite == true).toList();
+    final sideChart=widget.hasSides;
+    final allPlotted = sessions.where((s) => !widget.hasSides&&_value(s)?.isFinite == true).toList();
     final sampled = ExerciseProgressCalculator.chartSampleIndices(allPlotted.map((s)=>_value(s)!).toList(),widget.trend.chartPointLimit,selected:allPlotted.indexWhere((s)=>s.sessionId==selectedId));
     final plotted=sampled.map((i)=>allPlotted[i]).toList();
     final weighted = selected == ExerciseTrendMetric.weight ||
@@ -986,7 +1089,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         if(widget.hasSides)...[
           SizedBox(height:AppUiTokens.of(context).itemGap),
           AppFilterField<String>(compact:true,controlKey:const ValueKey('progress_side_mode'),label:'Registros visibles',value:_sideMode,
-            options:const [DropdownMenuItem(value:'both',child:Text('Ambos lados')),DropdownMenuItem(value:'left',child:Text('Izquierda')),DropdownMenuItem(value:'right',child:Text('Derecha')),DropdownMenuItem(value:'shared',child:Text('Compartidos (sin desglose)'))],
+            options:const [DropdownMenuItem(value:'both',child:Text('Ambos lados')),DropdownMenuItem(value:'left',child:Text('Izquierda')),DropdownMenuItem(value:'right',child:Text('Derecha'))],
             onChanged:(v){if(v!=null)setState((){_requestedSideMode=v;_zoomed=false;});}),
         ],
         if(selected==ExerciseTrendMetric.estimatedOneRm||selected==ExerciseTrendMetric.rir||selected==ExerciseTrendMetric.volume)
@@ -1065,11 +1168,11 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
           title:Text(AppDateText.full(detail.date),key:ValueKey('progress_selected_${detail.sessionId}')),subtitle:Text('${AppDateText.clock(detail.date.toLocal().hour*60+detail.date.toLocal().minute)} · ${_routine(detail)}'),
           trailing:const Icon(Icons.expand_more),onTap:()=>_pick(selectedId)),
         const SizedBox(height: 10),
-        if(detail.usesLimitingSide)...[
+        if(widget.hasSides)...[
           _SideSessionDetails(session:detail,unit:widget.unit),
-          if(detail.hasSharedWorkingSets)const Text('Incluye también series compartidas sin atribución por lado.'),
+          if(detail.partialWorkingSets>0)Text('${detail.partialWorkingSets} ${detail.partialWorkingSets==1?'serie parcial':'series parciales'}; no se contabilizan como completas.'),
         ]else ...[
-        if(widget.hasSides)const Text('Registro compartido · Sin desglose por lado'),
+        if(detail.modalities.contains(RecordedSeriesModality.unilateralShared))const Text('Registro compartido · Sin desglose por lado'),
         AppMetricGroup(minTileWidth:148, gap:8, children: [
                 _SessionValueTile(
                     label: detail.usesLimitingSide?'Referencia de carga por lado':'Peso máximo',
@@ -1199,7 +1302,7 @@ class _SideSessionDetails extends StatelessWidget {
         _Delta(label:'Series con datos',value:'${value.series}'),
         _Delta(label:'e1RM estimado',value:value.estimated1RM==null?'Sin estimación':FitnessFormatter.formatWeight(value.estimated1RM!,unit)),
       ]else Text('Sin datos registrados',style:AppTypography.bodySmall.copyWith(color:recordedValueColor(context,false))),
-      const Divider(),
+      Divider(color:AppColors.of(context).decorativeCardBorder),
     ],
   ]);
 }

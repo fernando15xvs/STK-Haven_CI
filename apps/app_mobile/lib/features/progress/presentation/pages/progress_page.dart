@@ -85,11 +85,11 @@ class ProgressPage extends ConsumerWidget {
                         _RetainedProgressTab(child: ProgressExercisesPanel(
                           useSharedPeriod: true,
                           onOpenTraining:onOpenTraining,
-                          onOpenPerformance: (exercise) =>
+                          onOpenScopedPerformance: (exercise,gym,mode) =>
                               Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) =>
-                                  FocusedExerciseProgressPage(exercise: exercise),
+                                  FocusedExerciseProgressPage(exercise: exercise,initialGymKey:gym,initialModality:mode),
                             ),
                           ),
                           onOpenExercise: (exercise) =>

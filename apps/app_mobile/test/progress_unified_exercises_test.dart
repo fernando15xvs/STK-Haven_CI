@@ -1,3 +1,4 @@
+import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
 import 'package:gym_tracker/features/progress/presentation/pages/focused_exercise_progress_page.dart';
@@ -201,6 +202,27 @@ class _SideHistory extends WorkoutHistoryNotifier {
             ]),
         ]),
   ];
+}
+
+class _MixedModeHistory extends WorkoutHistoryNotifier {
+  @override
+  List<WorkoutSession> build(){
+    final date=DateTime.now().subtract(const Duration(days:3));
+    return [
+      for(var i=0;i<2;i++)
+        WorkoutSession(id:'mixed-$i',routineNameSnapshot:i==0?'Upper A':'Upper B',
+          startedAt:date.add(Duration(days:i)),finishedAt:date.add(Duration(days:i,minutes:30)),
+          durationSeconds:1800,exercises:[
+            WorkoutExercise(exerciseId:'curl',exerciseNameSnapshot:'Curl de bíceps',
+              muscleGroupSnapshot:'Bíceps',unilateral:true,sets:[
+                const WorkoutSet(weight:24,reps:8,completed:true,recordingMode:SeriesRecordingMode.bilateral),
+                if(i==1)const WorkoutSet(weight:0,reps:0,completed:false,
+                  recordingMode:SeriesRecordingMode.unilateral,leftCompleted:true,leftWeight:12,leftReps:8,
+                  rightOmitted:true,rightWeight:99,rightReps:99),
+              ]),
+          ]),
+    ];
+  }
 }
 
 class _Settings extends SettingsNotifier {
@@ -883,4 +905,37 @@ void main() {
     expect(find.descendant(of:session,matching:find.text('Sin registrar')),findsNWidgets(2));
     expect(tester.takeException(),isNull);
   });
+  testWidgets('mixed modes share one exercise and switch analysis without inventing a side',(tester)async{
+    tester.view.physicalSize=const Size(390,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_Exercises.new),
+      workoutHistoryProvider.overrideWith(_MixedModeHistory.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:const MaterialApp(home:Scaffold(body:ProgressExercisesPanel(initialExerciseId:'curl')))));
+    await tester.pumpAndSettle();
+    final summary=find.byKey(const ValueKey('progress_exercise_curl'));
+    expect(find.descendant(of:summary,matching:find.text('24 kg × 8 reps')),findsOneWidget);
+    expect(find.descendant(of:summary,matching:find.text('12 kg × 8 reps')),findsOneWidget);
+    expect(find.descendant(of:summary,matching:find.text('Sin datos')),findsOneWidget);
+    expect(find.text('99 kg × 99 reps'),findsNothing);
+    final selector=find.byKey(const ValueKey('progress_exercise_modality'));
+    await tester.ensureVisible(selector);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<RecordedSeriesModality>>(selector).value,
+      RecordedSeriesModality.bilateral);
+    tester.widget<DropdownButton<RecordedSeriesModality>>(selector)
+      .onChanged!(RecordedSeriesModality.unilateralBySide);
+    await tester.pumpAndSettle();
+    final sideSelector=find.byKey(const ValueKey('progress_side_mode'));
+    await tester.ensureVisible(sideSelector);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<String>>(sideSelector).value,'both');
+    expect(find.byKey(const ValueKey('progress_side_chart_plot')),findsOneWidget);
+    expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
 }
