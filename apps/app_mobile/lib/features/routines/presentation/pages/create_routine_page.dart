@@ -301,7 +301,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                 ),
 
                 _ConfigSection(
-                  title: 'Modalidad de las series',
+                  title: 'Trabajo unilateral',
                   child: Column(
                     children: [
                       SwitchListTile.adaptive(
