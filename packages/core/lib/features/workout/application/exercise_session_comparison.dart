@@ -30,6 +30,10 @@ class ExerciseSessionComparison {
       final currentSets = _completedWorkingSets(current);
       final previousSets = _completedWorkingSets(previous);
       if (previousSets.isEmpty) continue;
+      final currentModes = currentSets.map(current.modalityFor).toSet();
+      final previousModes = previousSets.map(previous.modalityFor).toSet();
+      if (currentModes.length != 1 || previousModes.length != 1 ||
+          currentModes.single != previousModes.single) continue;
 
       result.add(
         ExercisePerformanceComparison(

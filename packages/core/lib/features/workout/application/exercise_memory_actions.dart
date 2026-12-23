@@ -1,4 +1,5 @@
 import 'package:core/domain/models/workout_session.dart';
+import 'series_recording_policy.dart';
 
 /// Pure helpers for applying Exercise Memory values to an active workout.
 ///
@@ -13,6 +14,7 @@ class ExerciseMemoryActions {
     required WorkoutExercise previousAligned,
     bool sameWeightForBothSides = false,
   }) {
+    if (current.exerciseId != previousAligned.exerciseId) return current;
     final nextSets = <WorkoutSet>[];
 
     for (var index = 0; index < current.sets.length; index++) {
@@ -20,7 +22,7 @@ class ExerciseMemoryActions {
 
       // Never overwrite work that the user has already completed in the
       // current session, including a partially completed unilateral set.
-      if (target.completed || target.leftCompleted || target.rightCompleted || target.recordedOutcome!=null) {
+      if (target.hasEvidence) {
         nextSets.add(target);
         continue;
       }
@@ -31,7 +33,7 @@ class ExerciseMemoryActions {
       }
 
       final source = previousAligned.sets[index];
-      if (!source.completed || source.setType != target.setType) {
+      if (!SeriesRecordingPolicy.compatibleMemory(current, target, previousAligned, source)) {
         nextSets.add(target);
         continue;
       }
@@ -84,14 +86,16 @@ class ExerciseMemoryActions {
     if (setIndex <= 0 || setIndex >= current.sets.length) return current;
 
     final target = current.sets[setIndex];
-    if (target.completed || target.leftCompleted || target.rightCompleted || target.recordedOutcome!=null) {
+    if (target.hasEvidence) {
       return current;
     }
 
     WorkoutSet? source;
     for (var index = setIndex - 1; index >= 0; index--) {
       final candidate = current.sets[index];
-      if (candidate.setType == target.setType) {
+      if (candidate.setType == target.setType &&
+          !candidate.leftOmitted && !candidate.rightOmitted && candidate.recordedOutcome == null &&
+          SeriesRecordingPolicy.modeOf(current, candidate) == SeriesRecordingPolicy.modeOf(current, target)) {
         source = candidate;
         break;
       }

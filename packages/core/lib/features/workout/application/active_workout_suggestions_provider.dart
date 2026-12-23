@@ -57,6 +57,16 @@ Map<String, ProgressionSuggestion> _analyzeActiveWorkout(Ref ref, {WorkoutSide? 
   for (final target in EquipmentComparisonPolicy.contextualTargets(routine,session)) {
     final entry = memory[target.exerciseId];
     if (entry == null) continue;
+    // The legacy engine has one value per movement. Do not let it interpret
+    // different modes or repeated slots as equivalent.
+    final matches = session.exercises.where((e) => e.exerciseId == target.exerciseId).toList();
+    if (matches.length != 1) continue;
+    final current = matches.single;
+    final currentModes = current.sets.where((s) => !s.warmup)
+        .map(current.modalityFor).toSet();
+    final priorModes = entry.completedWorkingSets.map(entry.exercise.modalityFor).toSet();
+    if (currentModes.length != 1 || priorModes.length != 1 ||
+        currentModes.single != priorModes.single) continue;
 
     final sourceTarget = _sourceRoutineTarget(
       routines,
@@ -74,6 +84,10 @@ Map<String, ProgressionSuggestion> _analyzeActiveWorkout(Ref ref, {WorkoutSide? 
     final source = side == null ? entry.session : projectUnilateralPerformance(entry.session, target.exerciseId, side);
     if (source == null) continue;
     final recent = _sessionsForExercise(historyIndex, target.exerciseId, excludeSessionId: entry.session.id);
+    if (current.sets.any((s) => s.recordingMode != null) && recent.any((session) =>
+        session.exercises.where((e) => e.exerciseId == target.exerciseId).any((e) =>
+            e.sets.where((s) => s.completed && !s.warmup).any((s) =>
+                e.modalityFor(s) != currentModes.single)))) continue;
     final analyzed = ProgressionEngine.analyze(
       session: source,
       routineTargets: [target],

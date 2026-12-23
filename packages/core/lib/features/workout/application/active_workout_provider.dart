@@ -1,5 +1,6 @@
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'workout_entry_values.dart';
+import 'series_recording_policy.dart';
 import 'unfinished_workout_reminder_policy.dart';
 import 'dart:async';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
@@ -409,7 +410,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             if (isMainExercise)
               ...List.generate(
                 re.warmupSets,
-                (_) => WorkoutSet(
+                (ordinal) => WorkoutSet(
+                  setId: const Uuid().v4(),
+                  recordingMode: substituted ? SeriesRecordingMode.bilateral : re.modeForSeries('warmup', ordinal),
                   weight: 0,
                   reps: 0,
                   completed: false,
@@ -421,7 +424,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             if (isMainExercise)
               ...List.generate(
                 re.approachSets,
-                (_) => WorkoutSet(
+                (ordinal) => WorkoutSet(
+                  setId: const Uuid().v4(),
+                  recordingMode: substituted ? SeriesRecordingMode.bilateral : re.modeForSeries('approach', ordinal),
                   weight: 0,
                   reps: 0,
                   completed: false,
@@ -432,7 +437,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               ),
             ...List.generate(
               re.targetSets,
-              (_) => WorkoutSet(
+              (ordinal) => WorkoutSet(
+                setId: const Uuid().v4(),
+                recordingMode: substituted ? SeriesRecordingMode.bilateral : re.modeForSeries(phaseSetType.name, ordinal),
                 weight: 0,
                 reps: 0,
                 completed: false,
@@ -491,7 +498,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               if(EquipmentIdentity.isNonMass(currentExercise.exerciseId))return currentExercise;
               WorkoutExercise? aligned;
               for (final candidate in previous.exercises) {
-                if (candidate.exerciseId == currentExercise.exerciseId) {
+                if (candidate.instanceId == currentExercise.instanceId) {
                   aligned = candidate;
                   break;
                 }
@@ -635,7 +642,14 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final sets = List<WorkoutSet>.from(exercises[exerciseIndex].sets);
     if (setIndex < 0 || setIndex >= sets.length) return;
 
-    final wasCompleted = sets[setIndex].completed;
+    final old = sets[setIndex];
+    if (old.setId.isNotEmpty && updatedSet.setId.isNotEmpty && old.setId != updatedSet.setId) return;
+    final wasCompleted = old.completed;
+    updatedSet = updatedSet.copyWith(
+      setId: old.setId.isNotEmpty ? old.setId :
+          (updatedSet.setId.isNotEmpty ? updatedSet.setId : const Uuid().v4()),
+      recordingMode: updatedSet.recordingMode ?? old.recordingMode,
+    );
     sets[setIndex] = updatedSet;
     exercises[exerciseIndex] = _withSets(exercises[exerciseIndex], sets);
 
@@ -767,7 +781,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     _captureUndo();
     _updateSetInternal(exerciseIndex, setIndex, result.set);
 
-    if (result.shouldStartInterSideRest) {
+    if (result.shouldStartInterSideRest && !result.set.resolved) {
       final updatedExercises = state.session?.exercises;
       if (updatedExercises != null) {
         _maybeStartRest(result.set.sideRestSeconds, updatedExercises);
@@ -817,10 +831,10 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final session=state.session;
     if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length||!kg.isFinite||kg<=0)return false;
     final current=session.exercises[exerciseIndex];
-    if(current.instanceId!=instanceId||current.unilateral||EquipmentIdentity.isNonMass(current.exerciseId))return false;
+    if(current.instanceId!=instanceId||current.hasUnilateralSeries||EquipmentIdentity.isNonMass(current.exerciseId))return false;
     var changed=false;
     final sets=current.sets.map((set){
-      if(set.completed||set.leftCompleted||set.rightCompleted||set.recordedOutcome!=null||set.warmup||set.weight==kg)return set;
+      if(set.hasEvidence||set.warmup||set.weight==kg)return set;
       changed=true;
       return set.copyWith(weight:kg);
     }).toList(growable:false);
@@ -845,7 +859,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     if (shared != (side == null)) return false;
     var changed = false;
     final sets = current.sets.map((set) {
-      if (set.completed || set.warmup || set.recordedOutcome != null) return set;
+      if (!current.usesUnilateralTracking(set) || set.completed || set.warmup || set.recordedOutcome != null || set.leftOmitted || set.rightOmitted) return set;
       if (shared && (set.leftCompleted || set.rightCompleted)) return set;
       if (side != null && set.completedForSide(side)) return set;
       final left = side != WorkoutSide.right;
@@ -882,7 +896,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     bool? sameWeightForBothSides,
   }) {
     if (!_canEdit) return;
-    if (state.session == null) return;
+    if (state.session == null || exerciseIndex < 0 || exerciseIndex >= state.session!.exercises.length) return;
     _captureUndo();
     final exercises = List<WorkoutExercise>.from(state.session!.exercises);
     final current = exercises[exerciseIndex];
@@ -904,37 +918,13 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     }
 
     final sets = current.sets.map((set) {
-      if (usesUnilateral(set)) {
-        if (set.completed && !set.leftCompleted && !set.rightCompleted) {
-          return set.copyWith(
-            completed: true,
-            leftCompleted: true,
-            rightCompleted: true,
-            leftWeight: set.weight,
-            leftReps: set.reps,
-            leftRir: set.rir,
-            clearLeftRir: set.rir == null,
-            rightWeight: set.weight,
-            rightReps: set.reps,
-            rightRir: set.rir,
-            clearRightRir: set.rir == null,
-            sideRestSeconds: configuredSideRest,
-          );
-        }
-        return set.copyWith(
-          completed: set.leftCompleted && set.rightCompleted,
-          sideRestSeconds: configuredSideRest,
-        );
-      }
-
-      return set.copyWith(
-        completed: set.completed,
-        leftCompleted: false,
-        rightCompleted: false,
-        clearLeftPerformance: true,
-        clearRightPerformance: true,
-        sideRestSeconds: configuredSideRest,
-      );
+      final defaultsChanged = unilateral != current.unilateral ||
+          preparationUnilateral != current.preparationUnilateral;
+      final mode = defaultsChanged
+          ? (usesUnilateral(set) ? SeriesRecordingMode.unilateral : SeriesRecordingMode.bilateral)
+          : SeriesRecordingPolicy.modeOf(current, set);
+      final next = SeriesRecordingPolicy.changeMode(current, set, mode);
+      return set.hasEvidence ? next : next.copyWith(sideRestSeconds: configuredSideRest);
     }).toList();
 
     exercises[exerciseIndex] = current.copyWith(
@@ -951,15 +941,46 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     _persistDraft();
   }
 
+  bool changeSeriesMode(int exerciseIndex, int setIndex, String instanceId,
+      String setId, SeriesRecordingMode mode) =>
+    _mutateSeries(exerciseIndex, setIndex, instanceId, setId, (exercise, set) =>
+      set.hasEvidence ? set : SeriesRecordingPolicy.changeMode(exercise, set, mode));
+
+  bool omitSeries(int exerciseIndex, int setIndex, String instanceId, String setId,
+      {WorkoutSide? side}) =>
+    _mutateSeries(exerciseIndex, setIndex, instanceId, setId, (exercise, set) =>
+      side != null && !exercise.usesUnilateralTracking(set)
+        ? set : SeriesRecordingPolicy.omit(set, side: side));
+
+  bool restoreSeries(int exerciseIndex, int setIndex, String instanceId, String setId,
+      {WorkoutSide? side}) =>
+    _mutateSeries(exerciseIndex, setIndex, instanceId, setId, (exercise, set) =>
+      SeriesRecordingPolicy.restore(set, side: side));
+
+  bool _mutateSeries(int exerciseIndex, int setIndex, String instanceId, String setId,
+      WorkoutSet Function(WorkoutExercise, WorkoutSet) transform) {
+    final session = state.session;
+    if (!_canEdit || session == null || exerciseIndex < 0 ||
+        exerciseIndex >= session.exercises.length) return false;
+    final exercise = session.exercises[exerciseIndex];
+    if (exercise.instanceId != instanceId || setIndex < 0 ||
+        setIndex >= exercise.sets.length) return false;
+    final set = exercise.sets[setIndex];
+    if (set.setId != setId) return false;
+    final next = transform(exercise, set);
+    if (identical(next, set)) return false;
+    updateSet(exerciseIndex, setIndex, next);
+    return true;
+  }
+
   bool omitExercise(int exerciseIndex,String instanceId){
     if (!_canEdit) return false;
     final session=state.session;
-    if(session==null||!EquipmentComparisonPolicy.contextual(session)||
-        exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
+    if(session==null||exerciseIndex<0||exerciseIndex>=session.exercises.length)return false;
     final current=session.exercises[exerciseIndex];
     if(current.instanceId!=instanceId)return false;
     final next=EquipmentComparisonPolicy.omitPending(current);
-    if(next.sets.where((s)=>s.recordedOutcome=='skipped').length==current.sets.where((s)=>s.recordedOutcome=='skipped').length)return false;
+    if (List.generate(next.sets.length, (i) => identical(next.sets[i], current.sets[i])).every((same) => same)) return false;
     _captureUndo();
     final exercises=List<WorkoutExercise>.from(session.exercises);
     exercises[exerciseIndex]=next;
@@ -1023,13 +1044,15 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     final hasCompletedWork = current.sets.any(
       (set) => set.completed || set.leftCompleted || set.rightCompleted,
     );
-    if (hasCompletedWork || !EquipmentIdentity.canChange(current)) return false;
+    if (hasCompletedWork || !EquipmentIdentity.canChange(current) || ref.read(gymProfilesProvider).isArchived(replacement.id)) return false;
     final replacementContext=_contextualExercise(replacement);
 
     _captureUndo();
     final resetSets = current.sets
         .map(
           (set) => WorkoutSet(
+            setId: set.setId.isEmpty ? const Uuid().v4() : set.setId,
+            recordingMode: SeriesRecordingMode.bilateral,
             weight: 0,
             reps: 0,
             completed: false,
@@ -1055,6 +1078,56 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     state = state.copyWith(
       session: _rebuildSession(exercises, state.session?.currentRestEndsAt),
     );
+    _persistDraft();
+    return true;
+  }
+
+  /// Move only unresolved, untouched slots to a new exercise occurrence.
+  /// The template and all original results/outcomes remain unchanged.
+  bool replacePendingExercise(int index, String instanceId, Exercise replacement,
+      {SeriesRecordingMode mode = SeriesRecordingMode.bilateral}) {
+    final session = state.session;
+    if (!_canEdit || session == null || index < 0 ||
+        index >= session.exercises.length ||
+        ref.read(gymProfilesProvider).isArchived(replacement.id)) return false;
+    final current = session.exercises[index];
+    if (current.instanceId != instanceId) return false;
+    final target = _contextualExercise(replacement);
+    if (target.id == current.exerciseId) return false;
+    final pending = current.sets.where((set) => !set.hasEvidence).toList();
+    if (pending.isEmpty) return false;
+    final preserved = current.sets.where((set) => set.hasEvidence).toList();
+    final replacementEntry = WorkoutExercise(
+      instanceId: preserved.isEmpty ? current.instanceId : const Uuid().v4(),
+      exerciseId: target.id,
+      plannedExerciseId: current.plannedExerciseId ?? current.exerciseId,
+      exerciseNameSnapshot: target.name,
+      muscleGroupSnapshot: target.muscleGroup,
+      secondaryMusclesSnapshot: List.unmodifiable(target.secondaryMuscles),
+      notes: 'Sustituye a: ${current.exerciseNameSnapshot}',
+      unilateral: mode == SeriesRecordingMode.unilateral,
+      supersetGroupId: preserved.isEmpty ? current.supersetGroupId : null,
+      sets: [for (final set in pending) SeriesRecordingPolicy.emptyLike(set, mode: mode)],
+    );
+    _captureUndo();
+    final exercises = session.exercises.toList();
+    if (preserved.isEmpty) {
+      exercises[index] = replacementEntry;
+    } else {
+      // A split cannot silently transfer the original superset to the new
+      // occurrence. Release both partners to avoid invalid round alignment.
+      final group = current.supersetGroupId;
+      if (group != null) {
+        for (var i = 0; i < exercises.length; i++) {
+          if (exercises[i].supersetGroupId == group) {
+            exercises[i] = exercises[i].copyWith(clearSupersetGroup: true);
+          }
+        }
+      }
+      exercises[index] = current.copyWith(sets: preserved, clearSupersetGroup: true);
+      exercises.insert(index + 1, replacementEntry);
+    }
+    state = state.copyWith(session: _rebuildSession(exercises, session.currentRestEndsAt));
     _persistDraft();
     return true;
   }
@@ -1137,6 +1210,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
   void addSet(
     int exerciseIndex, {
     WorkoutSetType setType = WorkoutSetType.working,
+    SeriesRecordingMode? recordingMode,
   }) {
     if (!_canEdit) return;
     if (state.session == null) return;
@@ -1162,6 +1236,12 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             : ref.read(settingsProvider).unilateralSideRestSeconds);
     sets.add(
       WorkoutSet(
+        setId: const Uuid().v4(),
+        recordingMode: recordingMode ?? (sameType == null
+            ? (exercise.usesUnilateralTracking(WorkoutSet(weight: 0, reps: 0,
+                completed: false, setType: setType))
+                ? SeriesRecordingMode.unilateral : SeriesRecordingMode.bilateral)
+            : SeriesRecordingPolicy.modeOf(exercise, sameType)),
         weight: 0,
         reps: 0,
         completed: false,
@@ -1223,6 +1303,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
         secondaryMusclesSnapshot:List.unmodifiable(contextual.secondaryMuscles),
         sets: [
           WorkoutSet(
+            setId: const Uuid().v4(),
+            recordingMode: SeriesRecordingMode.bilateral,
             weight: 0,
             reps: 0,
             completed: false,
@@ -1341,8 +1423,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       if (ex.sets.any(
         (s) =>
             s.setType == WorkoutSetType.working &&
-            s.completed &&
-            s.performanceReps > 0,
+            s.hasRecordedReps,
       )) {
         hasCompletedWorkingSets = true;
         break;

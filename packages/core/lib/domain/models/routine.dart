@@ -1,5 +1,18 @@
 import 'package:core/domain/models/settings_state.dart';
 
+/// Per-series execution mode, independent of movement and equipment.
+enum SeriesRecordingMode {
+  bilateral,
+  unilateral;
+
+  static SeriesRecordingMode? parse(Object? value) {
+    for (final mode in values) {
+      if (mode.name == value) return mode;
+    }
+    return null;
+  }
+}
+
 enum RoutineExercisePhase {
   mobility,
   main,
@@ -63,6 +76,8 @@ class RoutineExercise {
 
   final RoutineExercisePhase phase;
   final bool unilateral;
+  /// Optional overrides keyed by set type and zero-based ordinal.
+  final Map<String, SeriesRecordingMode> seriesModes;
   final UnilateralTarget unilateralTarget;
 
   /// Permite que un ejercicio tenga trabajo efectivo unilateral y, a la vez,
@@ -92,6 +107,7 @@ class RoutineExercise {
     this.approachRestSeconds,
     this.phase = RoutineExercisePhase.main,
     this.unilateral = false,
+    this.seriesModes = const {},
     this.unilateralTarget = UnilateralTarget.other,
     this.preparationUnilateral = true,
     this.unilateralSideRestSeconds,
@@ -99,6 +115,13 @@ class RoutineExercise {
     this.sameWeightForBothSides,
     this.supersetGroupId,
   });
+
+  SeriesRecordingMode modeForSeries(String type, int ordinal) =>
+      seriesModes['$type:$ordinal'] ??
+      (unilateral && ((type != 'warmup' && type != 'approach') ||
+          preparationUnilateral)
+          ? SeriesRecordingMode.unilateral
+          : SeriesRecordingMode.bilateral);
 
   int get totalPlannedSets => targetSets + warmupSets + approachSets;
   bool get isInSuperset => supersetGroupId != null;
@@ -116,6 +139,7 @@ class RoutineExercise {
     int? approachRestSeconds,
     RoutineExercisePhase? phase,
     bool? unilateral,
+    Map<String, SeriesRecordingMode>? seriesModes,
     UnilateralTarget? unilateralTarget,
     bool? preparationUnilateral,
     int? unilateralSideRestSeconds,
@@ -137,6 +161,7 @@ class RoutineExercise {
       approachRestSeconds: approachRestSeconds ?? this.approachRestSeconds,
       phase: phase ?? this.phase,
       unilateral: unilateral ?? this.unilateral,
+      seriesModes: seriesModes ?? this.seriesModes,
       unilateralTarget: unilateralTarget ?? this.unilateralTarget,
       preparationUnilateral:
           preparationUnilateral ?? this.preparationUnilateral,

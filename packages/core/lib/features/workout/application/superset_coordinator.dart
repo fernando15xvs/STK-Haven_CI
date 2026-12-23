@@ -72,7 +72,7 @@ class SupersetCoordinator {
     }
 
     final partnerSet = partnerWorkingSets[workingOrdinal];
-    if (!partnerSet.completed&&partnerSet.recordedOutcome!='skipped') {
+    if (!partnerSet.resolved) {
       return const SupersetRestDecision(
         shouldStartRest: false,
         restSeconds: 0,

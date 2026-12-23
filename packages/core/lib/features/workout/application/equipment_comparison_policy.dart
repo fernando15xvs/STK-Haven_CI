@@ -1,6 +1,7 @@
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
+import 'series_recording_policy.dart';
 
 /// Only exact, identified movement/equipment identities are comparable.
 /// Old exercise IDs keep their previous semantics; unknown snapshots do not
@@ -18,6 +19,20 @@ class EquipmentComparisonPolicy {
   };
   static bool comparable(Iterable<WorkoutSession> a,Iterable<WorkoutSession> b){
     final left=a.toList(),right=b.toList();
+    Set<(String, RecordedSeriesModality)> modes(List<WorkoutSession> sessions) => {
+      for (final session in sessions)
+        for (final e in session.exercises)
+          for (final set in e.sets)
+            if (set.completed && !set.warmup) (e.exerciseId, e.modalityFor(set)),
+    };
+    final explicit = [...left, ...right].any((session) =>
+        session.exercises.any((e) => e.sets.any((s) => s.recordingMode != null)));
+    if (explicit) {
+      final a = modes(left), b = modes(right);
+      if (a.isEmpty || b.isEmpty || a.length != b.length || !a.containsAll(b)) return false;
+      // Mixed modes do not form one mechanically comparable total.
+      if (a.map((entry) => entry.$1).toSet().length != a.length) return false;
+    }
     if(![...left,...right].any(contextual))return true;
     final x=performedIds(left),y=performedIds(right);
     return x.isNotEmpty&&y.isNotEmpty&&
@@ -27,7 +42,10 @@ class EquipmentComparisonPolicy {
   /// Project a template target only onto the same movement. Ambiguous targets
   /// (duplicate base movements) and actual substitutions are never guessed.
   static List<RoutineExercise> contextualTargets(Routine routine,WorkoutSession session){
-    if(!contextual(session))return routine.exercises;
+    final needsResolution = contextual(session) || session.exercises.any((e) =>
+        e.plannedExerciseId != null && e.plannedExerciseId != e.exerciseId ||
+        e.sets.any((s) => s.recordingMode != null));
+    if (!needsResolution) return routine.exercises;
     final result=<RoutineExercise>[];
     final seen=<String>{};
     for(final e in session.exercises){
@@ -37,24 +55,30 @@ class EquipmentComparisonPolicy {
       final matches=exact.isNotEmpty?exact:routine.exercises.where((r)=>baseId(r.exerciseId)==baseId(e.exerciseId)).toList();
       if(matches.length!=1)continue;
       if(session.exercises.where((x)=>x.exerciseId==e.exerciseId).length!=1)continue;
-      result.add(matches.single.copyWith(exerciseId:e.exerciseId));
+      final working = e.sets.where((s) => !s.warmup);
+      final modes = working.map((s) => SeriesRecordingPolicy.modeOf(e, s)).toSet();
+      if (modes.length != 1) continue;
+      final target = matches.single;
+      if (working.any((s) => s.recordingMode != null) &&
+          (modes.single != target.modeForSeries('working', 0) ||
+          target.seriesModes.values.any((mode) => mode != modes.single))) continue;
+      result.add(target.copyWith(exerciseId:e.exerciseId));
     }
     return result;
   }
-  static bool resolved(WorkoutSet s)=>s.completed||(s.recordedOutcome=='skipped'&&!s.leftCompleted&&!s.rightCompleted);
+  static bool resolved(WorkoutSet s) => s.resolved;
   static bool isAdaptedComplete(WorkoutSession session){
     final sets=session.exercises.expand((e)=>e.sets).where((s)=>!s.warmup).toList();
     if(sets.isEmpty)return false;
-    if(!contextual(session))return sets.every((s)=>s.completed);
-    return sets.any((s)=>s.completed&&s.performanceReps>0)&&sets.every(resolved);
+    // Previously completed legacy sessions retain their historical status.
+    if (!contextual(session) && sets.every((set) =>
+        set.recordingMode == null && set.completed)) return true;
+    return sets.any((s)=>s.hasRecordedReps)&&sets.every(resolved);
   }
   static WorkoutExercise omitPending(WorkoutExercise current){
     return current.copyWith(sets:[
       for(final s in current.sets)
-        if(!s.completed&&!s.leftCompleted&&!s.rightCompleted&&s.recordedOutcome==null)
-          WorkoutSet(weight:0,reps:0,completed:false,recordedOutcome:'skipped',setType:s.setType,
-            restSeconds:s.restSeconds,sideRestSeconds:s.sideRestSeconds)
-        else s,
+        SeriesRecordingPolicy.omit(s),
     ]);
   }
 }

@@ -40,6 +40,8 @@ class HiveRoutineExercise {
   String? preferredUnilateralStartSide;
   @HiveField(17)
   bool? sameWeightForBothSides;
+  @HiveField(18)
+  Map<String, String>? seriesModes;
 
   HiveRoutineExercise({
     required this.exerciseId,
@@ -60,6 +62,7 @@ class HiveRoutineExercise {
     this.unilateralSideRestSeconds,
     this.preferredUnilateralStartSide,
     this.sameWeightForBothSides,
+    this.seriesModes,
   });
 }
 

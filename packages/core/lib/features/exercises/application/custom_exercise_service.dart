@@ -228,7 +228,7 @@ class EquipmentIdentity {
   }
 
   static bool canChange(WorkoutExercise exercise)=>!exercise.sets.any((s)=>
-    s.completed||s.leftCompleted||s.rightCompleted||s.recordedOutcome!=null);
+    s.hasEvidence);
 
   /// Same movement only. Preserve unilateral/phase/rest/superset structure;
   /// clear all unperformed drafts, never move recorded results to another ID.
@@ -239,6 +239,7 @@ class EquipmentIdentity {
     if(current.exerciseId==target.id)return current;
     return current.copyWith(exerciseId:target.id,exerciseNameSnapshot:target.name,
       sets:[for(final s in current.sets)WorkoutSet(weight:0,reps:0,completed:false,
+        setId:s.setId,recordingMode:s.recordingMode,
         setType:s.setType,restSeconds:s.restSeconds,sideRestSeconds:s.sideRestSeconds)]);
   }
 }

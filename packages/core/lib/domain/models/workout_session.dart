@@ -11,6 +11,12 @@ enum WorkoutSetType {
 
 enum WorkoutSide { left, right }
 
+/// Shared legacy records are not evidence of independent sides.
+enum RecordedSeriesModality { bilateral, unilateralBySide, unilateralShared }
+
+/// Orthogonal to the stored historical outcome marker.
+enum SeriesResolution { pending, completed, partial, skipped, failed }
+
 extension WorkoutSideX on WorkoutSide {
   String get label => switch (this) {
         WorkoutSide.left => 'Izquierda',
@@ -42,6 +48,11 @@ extension WorkoutSetTypeX on WorkoutSetType {
 }
 
 class WorkoutSet {
+  /// Stable identity of a recorded slot; empty only for pre-migration data.
+  final String setId;
+  final SeriesRecordingMode? recordingMode;
+  final bool leftOmitted;
+  final bool rightOmitted;
   final double weight;
   final int reps;
   final bool completed;
@@ -74,6 +85,10 @@ class WorkoutSet {
   bool get hasResistanceLabel=>resistanceLabel!=null||leftResistanceLabel!=null||rightResistanceLabel!=null;
 
   const WorkoutSet({
+    this.setId = '',
+    this.recordingMode,
+    this.leftOmitted = false,
+    this.rightOmitted = false,
     required this.weight,
     required this.reps,
     required this.completed,
@@ -99,9 +114,9 @@ class WorkoutSet {
   bool get warmup => setType != WorkoutSetType.working;
 
   bool get hasLeftSideData =>
-      leftWeight != null || leftReps != null || leftRir != null;
+      leftWeight != null || leftReps != null || leftRir != null || leftResistanceLabel != null;
   bool get hasRightSideData =>
-      rightWeight != null || rightReps != null || rightRir != null;
+      rightWeight != null || rightReps != null || rightRir != null || rightResistanceLabel != null;
   bool get hasDetailedSideData => hasLeftSideData || hasRightSideData;
 
   double weightForSide(WorkoutSide side) => switch (side) {
@@ -124,6 +139,30 @@ class WorkoutSet {
         WorkoutSide.left => leftCompleted,
         WorkoutSide.right => rightCompleted,
       };
+
+  bool omittedForSide(WorkoutSide side) =>
+      side == WorkoutSide.left ? leftOmitted : rightOmitted;
+
+  bool get hasRecordedWork => completed || leftCompleted || rightCompleted;
+  bool get hasEvidence => hasRecordedWork || recordedOutcome != null ||
+      leftOmitted || rightOmitted;
+  SeriesResolution get resolution {
+    if (completed) return SeriesResolution.completed;
+    if (leftCompleted || rightCompleted) return SeriesResolution.partial;
+    if (recordedOutcome == 'skipped' || (leftOmitted && rightOmitted)) {
+      return SeriesResolution.skipped;
+    }
+    if (recordedOutcome == 'failed') return SeriesResolution.failed;
+    return SeriesResolution.pending;
+  }
+
+  bool get resolved => completed || resolution == SeriesResolution.skipped ||
+      resolution == SeriesResolution.failed ||
+      ((leftCompleted || leftOmitted) && (rightCompleted || rightOmitted));
+
+  bool get hasRecordedReps => (completed && performanceReps > 0) ||
+      (leftCompleted && (leftReps ?? reps) > 0) ||
+      (rightCompleted && (rightReps ?? reps) > 0);
 
   /// Valor conservador usado por la progresión mientras Progreso 2.0 expone
   /// ambos lados por separado. Para unilateral detallado representa el lado
@@ -206,6 +245,10 @@ class WorkoutSet {
   }
 
   WorkoutSet copyWith({
+    String? setId,
+    SeriesRecordingMode? recordingMode,
+    bool? leftOmitted,
+    bool? rightOmitted,
     double? weight,
     int? reps,
     bool? completed,
@@ -231,6 +274,12 @@ class WorkoutSet {
     bool clearRightPerformance = false,
   }) {
     return WorkoutSet(
+      setId: setId ?? this.setId,
+      recordingMode: recordingMode ?? this.recordingMode,
+      leftOmitted: (leftCompleted ?? this.leftCompleted)
+          ? false : (leftOmitted ?? this.leftOmitted),
+      rightOmitted: (rightCompleted ?? this.rightCompleted)
+          ? false : (rightOmitted ?? this.rightOmitted),
       weight: weight ?? this.weight,
       reps: reps ?? this.reps,
       completed: completed ?? this.completed,
@@ -304,7 +353,30 @@ class WorkoutExercise {
   bool get completed => sets.isNotEmpty && sets.every((set) => set.completed);
   bool get isInSuperset => supersetGroupId != null;
 
+  bool get resolved => sets.isNotEmpty && sets.every((set) => set.resolved);
+  bool get hasUnilateralSeries => sets.any(usesUnilateralTracking);
+
+  RecordedSeriesModality modalityFor(WorkoutSet set) {
+    // Explicit side records take precedence over a legacy exercise-wide flag.
+    if (set.leftCompleted || set.rightCompleted || set.leftOmitted || set.rightOmitted ||
+        (set.recordingMode == null && set.hasRecordedWork && set.hasDetailedSideData)) {
+      return RecordedSeriesModality.unilateralBySide;
+    }
+    if (usesUnilateralTracking(set)) {
+      return set.completed && !set.hasDetailedSideData
+          ? RecordedSeriesModality.unilateralShared
+          : RecordedSeriesModality.unilateralBySide;
+    }
+    return RecordedSeriesModality.bilateral;
+  }
+
   bool usesUnilateralTracking(WorkoutSet set) {
+    if (set.recordingMode != null) {
+      return set.recordingMode == SeriesRecordingMode.unilateral;
+    }
+    if (set.leftCompleted || set.rightCompleted || set.leftOmitted || set.rightOmitted) {
+      return true;
+    }
     if (!unilateral) return false;
     if (set.setType == WorkoutSetType.warmup ||
         set.setType == WorkoutSetType.approach) {

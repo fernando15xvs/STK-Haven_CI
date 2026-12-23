@@ -246,6 +246,50 @@ void main() {
         ['skipped', 'failed', null, null]);
   });
 
+  test('6.1 backup roundtrip keeps mixed modes, slot identity and omitted side', () async {
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    final routines = Hive.box<HiveRoutine>(HiveBoxes.routines);
+    await history.clear();
+    await routines.clear();
+    await routines.put('mixed', HiveRoutine(id: 'mixed', name: 'Mixed',
+      scheduledDays: [], createdAt: DateTime.utc(2026, 12, 1), exercises: [
+        HiveRoutineExercise(exerciseId: 'movement', order: 0, targetSets: 2,
+          targetRepsMin: 0, targetRepsMax: 0, restSeconds: 60,
+          seriesModes: {'working:0': 'bilateral', 'working:1': 'unilateral'}),
+      ]));
+    await history.put('mixed', HiveWorkoutSession(id: 'mixed', routineId: 'mixed',
+      startedAt: DateTime.utc(2026, 12, 1), finishedAt: DateTime.utc(2026, 12, 1, 1),
+      durationSeconds: 3600, exercises: [
+        HiveWorkoutExercise(exerciseId: 'movement', instanceId: 'ex-1', sets: [
+          HiveWorkoutSet(setId: 'b', recordingMode: 'bilateral',
+            weight: 12, reps: 3, completed: true),
+          HiveWorkoutSet(setId: 'u', recordingMode: 'unilateral',
+            weight: 0, reps: 0, completed: false, leftCompleted: true,
+            leftWeight: 4, leftReps: 2, rightOmitted: true),
+        ]),
+      ]));
+    final service = BackupService();
+    final validated = service.validateBackup(service.createBackup());
+    expect(validated.isValid, isTrue);
+    await service.restoreBackup(validated.parsedData!,
+        schemaVersion: validated.schemaVersion!);
+    await routines.flush();
+    await history.flush();
+    await routines.close();
+    await history.close();
+    final reopenedRoutines = await Hive.openBox<HiveRoutine>(HiveBoxes.routines);
+    final reopenedHistory = await Hive.openBox<HiveWorkoutSession>(HiveBoxes.history);
+    expect(reopenedRoutines.get('mixed')!.exercises.single.seriesModes,
+        {'working:0': 'bilateral', 'working:1': 'unilateral'});
+    final entry = reopenedHistory.get('mixed')!.exercises.single;
+    expect(entry.instanceId, 'ex-1');
+    expect(entry.sets.map((set) => set.setId), ['b', 'u']);
+    expect(entry.sets.last.rightOmitted, isTrue);
+    expect(entry.sets.last.leftReps, 2);
+    expect(entry.sets.last.rightWeight, isNull);
+    expect(entry.sets.last.completed, isFalse);
+  });
+
   test('A5 guest backup roundtrip retains history, wellness and metadata',
       () async {
     final metadata = Hive.box(HiveBoxes.metadata);

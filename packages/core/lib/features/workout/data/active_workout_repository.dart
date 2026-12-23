@@ -147,6 +147,10 @@ class ActiveWorkoutRepository {
                 'sets': exercise.sets
                     .map(
                       (set) => {
+                        if (set.setId.isNotEmpty) 'setId': set.setId,
+                        if (set.recordingMode != null) 'recordingMode': set.recordingMode!.name,
+                        if (set.leftOmitted) 'leftOmitted': true,
+                        if (set.rightOmitted) 'rightOmitted': true,
                         'weight': set.weight,
                         'reps': set.reps,
                         'completed': set.completed,
@@ -175,9 +179,9 @@ class ActiveWorkoutRepository {
             .toList(),
       };
 
-  /// History does not serialize the local row identity. Compare everything
-  /// else, including recorded values, notes and timing, without rebuilding
-  /// the current draft from history.
+  /// Legacy history did not serialize the local exercise occurrence identity.
+  /// Compare recorded values, including new series IDs, notes and timing,
+  /// without rebuilding the current draft from history.
   static bool matchesSavedSnapshot(WorkoutSession draft, WorkoutSession saved) {
     Map<String, dynamic> comparable(WorkoutSession session) {
       final payload = encodeSnapshot(session);
@@ -195,6 +199,10 @@ class ActiveWorkoutRepository {
           .map((set) {
             final legacyWarmup = set['warmup'] as bool? ?? false;
             return WorkoutSet(
+              setId: set['setId'] as String? ?? '',
+              recordingMode: SeriesRecordingMode.parse(set['recordingMode']),
+              leftOmitted: set['leftOmitted'] as bool? ?? false,
+              rightOmitted: set['rightOmitted'] as bool? ?? false,
               weight: (set['weight'] as num).toDouble(),
               reps: set['reps'] as int,
               completed: set['completed'] as bool,

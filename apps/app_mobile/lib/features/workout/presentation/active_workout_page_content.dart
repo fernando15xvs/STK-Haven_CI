@@ -388,7 +388,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
       final effective = exercise.sets
           .where((set) => set.setType == WorkoutSetType.working)
           .toList(growable: false);
-      return effective.isNotEmpty && effective.any((set) => EquipmentComparisonPolicy.contextual(session)?!EquipmentComparisonPolicy.resolved(set):!set.completed);
+      return effective.isNotEmpty && effective.any((set) => !EquipmentComparisonPolicy.resolved(set));
     }).length;
 
     if (!retrying && incompleteExercises > 0) {
@@ -763,7 +763,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                       ),
                       itemBuilder: (context, exIndex) {
                         final currentActiveIndex = session.exercises.indexWhere(
-                          (e) => !e.completed,
+                          (e) => !e.resolved,
                         );
                         final isCurrent =
                             exIndex == currentActiveIndex ||
@@ -1293,7 +1293,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
   Widget build(BuildContext context) {
     final settings = ref.watch(gymProfilesProvider).settingsFor(widget.workoutExercise.exerciseId,ref.watch(settingsProvider));
     final nonMass=EquipmentIdentity.isNonMass(widget.workoutExercise.exerciseId);
-    final canOmit=ref.watch(activeWorkoutProvider.select((s)=>s.session==null?false:EquipmentComparisonPolicy.contextual(s.session!)));
+    final canOmit = widget.workoutExercise.sets.any((set) => !set.resolved);
     final memoryAccess = ActiveWorkoutMemoryAccess.maybeOf(context);
     Exercise definition=Exercise(id:widget.workoutExercise.exerciseId,
       name:widget.workoutExercise.exerciseNameSnapshot,muscleGroup:widget.workoutExercise.muscleGroupSnapshot);
@@ -1321,7 +1321,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     WorkoutExercise? prevExercise;
     if (prevSession != null) {
       for (final item in prevSession.exercises) {
-        if (item.exerciseId == widget.workoutExercise.exerciseId) {
+        if (item.instanceId == widget.workoutExercise.instanceId) {
           prevExercise = item;
           break;
         }
@@ -1407,7 +1407,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 3),
-                        if (widget.workoutExercise.unilateral)
+                        if (widget.workoutExercise.hasUnilateralSeries)
                           Text(
                             '${widget.workoutExercise.unilateralTarget == UnilateralTarget.other ? 'Unilateral' : widget.workoutExercise.unilateralTarget.label} · Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
@@ -2155,6 +2155,9 @@ class _SetRowState extends ConsumerState<_SetRow> {
           enableRir:widget.isRirEnabled,sameWeight:settings,
           vibration:widget.vibrationEnabled,
         ),
+      if (set.leftOmitted || set.rightOmitted)
+        Text('Lado omitido: ${[if (set.leftOmitted) 'Izquierda', if (set.rightOmitted) 'Derecha'].join(', ')}',
+          style: AppTypography.labelSmall.copyWith(color: AppColors.of(context).textSecondary)),
       if(set.recordedOutcome=='skipped'||set.recordedOutcome=='failed')
         Text(set.recordedOutcome=='skipped'?'Serie omitida':'Serie fallida',
           style:AppTypography.labelSmall.copyWith(color:AppColors.of(context).textSecondary)),

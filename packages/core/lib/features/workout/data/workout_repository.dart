@@ -106,6 +106,7 @@ class WorkoutRepository {
       exercises: model.exercises
           .map(
             (e) => HiveWorkoutExercise(
+              instanceId: e.instanceId.isEmpty ? null : e.instanceId,
               exerciseId: e.exerciseId,
               plannedExerciseId:e.plannedExerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
@@ -122,6 +123,10 @@ class WorkoutRepository {
               sets: e.sets
                   .map(
                     (s) => HiveWorkoutSet(
+                      setId: s.setId.isEmpty ? null : s.setId,
+                      recordingMode: s.recordingMode?.name,
+                      leftOmitted: s.leftOmitted,
+                      rightOmitted: s.rightOmitted,
                       weight: s.weight,
                       reps: s.reps,
                       completed: s.completed,
@@ -165,6 +170,7 @@ class WorkoutRepository {
       exercises: h.exercises
           .map(
             (e) => WorkoutExercise(
+              instanceId: e.instanceId ?? '',
               exerciseId: e.exerciseId,
               plannedExerciseId:e.plannedExerciseId,
               exerciseNameSnapshot: e.exerciseNameSnapshot,
@@ -187,6 +193,10 @@ class WorkoutRepository {
               sets: e.sets
                   .map(
                     (s) => WorkoutSet(
+                      setId: s.setId ?? '',
+                      recordingMode: SeriesRecordingMode.parse(s.recordingMode),
+                      leftOmitted: s.leftOmitted,
+                      rightOmitted: s.rightOmitted,
                       weight: s.weight,
                       reps: s.reps,
                       completed: s.completed,

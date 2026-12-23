@@ -38,13 +38,17 @@ class HiveWorkoutSetAdapter extends TypeAdapter<HiveWorkoutSet> {
       resistanceLabel:fields[17] as String?,
       leftResistanceLabel:fields[18] as String?,
       rightResistanceLabel:fields[19] as String?,
+      setId: fields[20] as String?,
+      recordingMode: fields[21] as String?,
+      leftOmitted: fields[22] as bool? ?? false,
+      rightOmitted: fields[23] as bool? ?? false,
     );
   }
 
   @override
   void write(BinaryWriter writer, HiveWorkoutSet obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(24)
       ..writeByte(0)
       ..write(obj.weight)
       ..writeByte(1)
@@ -84,7 +88,15 @@ class HiveWorkoutSetAdapter extends TypeAdapter<HiveWorkoutSet> {
       ..writeByte(18)
       ..write(obj.leftResistanceLabel)
       ..writeByte(19)
-      ..write(obj.rightResistanceLabel);
+      ..write(obj.rightResistanceLabel)
+      ..writeByte(20)
+      ..write(obj.setId)
+      ..writeByte(21)
+      ..write(obj.recordingMode)
+      ..writeByte(22)
+      ..write(obj.leftOmitted)
+      ..writeByte(23)
+      ..write(obj.rightOmitted);
   }
 
   @override
@@ -123,13 +135,14 @@ class HiveWorkoutExerciseAdapter extends TypeAdapter<HiveWorkoutExercise> {
       secondaryMusclesSnapshot:(fields[10] as List?)?.cast<String>(),
       sameWeightForBothSides:fields[11] as bool?,
       plannedExerciseId:fields[12] as String?,
+      instanceId: fields[13] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, HiveWorkoutExercise obj) {
     writer
-      ..writeByte(13)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.exerciseId)
       ..writeByte(1)
@@ -155,7 +168,9 @@ class HiveWorkoutExerciseAdapter extends TypeAdapter<HiveWorkoutExercise> {
       ..writeByte(11)
       ..write(obj.sameWeightForBothSides)
       ..writeByte(12)
-      ..write(obj.plannedExerciseId);
+      ..write(obj.plannedExerciseId)
+      ..writeByte(13)
+      ..write(obj.instanceId);
   }
 
   @override

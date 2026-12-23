@@ -28,6 +28,10 @@ enum WorkoutSetOutcomeEvidence {
 class WorkoutSetRecordStatusPolicy {
   const WorkoutSetRecordStatusPolicy._();
 
+  /// Live state including partial evidence; historical labels remain
+  /// backward compatible until the modality-aware history UI is introduced.
+  static SeriesResolution resolutionOf(WorkoutSet set) => set.resolution;
+
   /// Backward compatible. An unfinished historical set is always "Pendiente"
   /// unless an explicit action saved its outcome.
   ///

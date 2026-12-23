@@ -1,3 +1,4 @@
+import 'series_recording_policy.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/workout/application/workout_history_index.dart';
 
@@ -226,30 +227,38 @@ class ExercisePerformanceMemory {
           occurrencesByExercise[currentExercise.exerciseId] ?? const [];
       if (occurrences.isEmpty) continue;
 
-      final counters = <WorkoutSetType, int>{
-        for (final type in WorkoutSetType.values) type: 0,
-      };
+      final counters = <String, int>{};
       var hasRememberedSet = false;
       final alignedSets = <WorkoutSet>[];
 
       for (final currentSet in currentExercise.sets) {
         final type = currentSet.setType;
-        final ordinal = counters[type] ?? 0;
-        counters[type] = ordinal + 1;
+        final mode = SeriesRecordingPolicy.modeOf(currentExercise, currentSet);
+        final strict = currentSet.recordingMode != null;
+        final key = strict ? '${type.name}:${mode.name}' : type.name;
+        final ordinal = counters[key] ?? 0;
+        counters[key] = ordinal + 1;
 
         WorkoutSet? remembered;
         WorkoutExerciseOccurrence? rememberedFrom;
 
         for (final occurrence in occurrences) {
+          // A historical session with repeated movement/equipment slots has
+          // no stable correspondence to a different session's slot.
+          if (occurrence.session.exercises.where((e) =>
+              e.exerciseId == currentExercise.exerciseId).length != 1) continue;
           final sameType = occurrence.exercise.sets
-              .where((set) => set.setType == type)
+              .where((set) => set.setType == type &&
+                  (!strict || SeriesRecordingPolicy.modeOf(occurrence.exercise, set) == mode))
               .toList(growable: false);
 
           if (ordinal >= sameType.length) continue;
           final candidate = sameType[ordinal];
-          if (!candidate.completed) continue;
+          if (!SeriesRecordingPolicy.compatibleMemory(
+              currentExercise, currentSet, occurrence.exercise, candidate)) continue;
 
           remembered = _normalizedSetForPreviousDisplay(candidate);
+          if (strict) remembered = remembered.copyWith(recordingMode: mode);
           rememberedFrom = occurrence;
           break;
         }

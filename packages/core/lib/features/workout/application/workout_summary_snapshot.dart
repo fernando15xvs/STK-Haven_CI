@@ -36,6 +36,9 @@ class WorkoutSummarySnapshot {
   final double? averageRir;
   final int rirLoggedSets;
   final bool adaptedFinalized;
+  final int skippedWorkingSets;
+  final int partialWorkingSets;
+  final int failedWorkingSets;
 
   const WorkoutSummarySnapshot({
     required this.exercises,
@@ -45,11 +48,15 @@ class WorkoutSummarySnapshot {
     required this.averageRir,
     required this.rirLoggedSets,
     this.adaptedFinalized=false,
+    this.skippedWorkingSets=0,
+    this.partialWorkingSets=0,
+    this.failedWorkingSets=0,
   });
 
   factory WorkoutSummarySnapshot.fromSession(WorkoutSession session) {
     final exercises = <WorkoutExerciseSummary>[];
     var plannedSets = 0;
+    var skipped = 0, partial = 0, failed = 0;
     var completedSets = 0;
     var completedExerciseCount = 0;
     var rirTotal = 0;
@@ -61,6 +68,9 @@ class WorkoutSummarySnapshot {
           .toList(growable: false);
       if (workingSets.isEmpty) continue;
 
+      skipped += workingSets.where((set) => set.resolution == SeriesResolution.skipped).length;
+      partial += workingSets.where((set) => set.resolution == SeriesResolution.partial).length;
+      failed += workingSets.where((set) => set.resolution == SeriesResolution.failed).length;
       final completed = workingSets.where((set) => set.completed).length;
       final exerciseSummary = WorkoutExerciseSummary(
         exerciseId: exercise.exerciseId,
@@ -89,7 +99,10 @@ class WorkoutSummarySnapshot {
       completedExercises: completedExerciseCount,
       averageRir: rirCount == 0 ? null : rirTotal / rirCount,
       rirLoggedSets: rirCount,
-      adaptedFinalized: EquipmentComparisonPolicy.contextual(session)&&EquipmentComparisonPolicy.isAdaptedComplete(session),
+      skippedWorkingSets: skipped,
+      partialWorkingSets: partial,
+      failedWorkingSets: failed,
+      adaptedFinalized: EquipmentComparisonPolicy.isAdaptedComplete(session),
     );
   }
 

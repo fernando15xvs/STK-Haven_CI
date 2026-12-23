@@ -657,6 +657,7 @@ class BackupService {
             .map(
               (exercise) => {
                 'exerciseId': exercise.exerciseId,
+                if (exercise.seriesModes != null) 'seriesModes': exercise.seriesModes,
                 'order': exercise.order,
                 'targetSets': exercise.targetSets,
                 'targetRepsMin': exercise.targetRepsMin,
@@ -695,6 +696,7 @@ class BackupService {
             .map(
               (exercise) => {
                 'exerciseId': exercise.exerciseId,
+                if (exercise.instanceId != null) 'instanceId': exercise.instanceId,
                 if(exercise.plannedExerciseId!=null)'plannedExerciseId':exercise.plannedExerciseId,
                 'notes': exercise.notes,
                 'exerciseNameSnapshot': exercise.exerciseNameSnapshot,
@@ -710,6 +712,10 @@ class BackupService {
                 'sets': exercise.sets
                     .map(
                       (set) => {
+                        if (set.setId != null) 'setId': set.setId,
+                        if (set.recordingMode != null) 'recordingMode': set.recordingMode,
+                        if (set.leftOmitted) 'leftOmitted': true,
+                        if (set.rightOmitted) 'rightOmitted': true,
                         'weight': set.weight,
                         'reps': set.reps,
                         'completed': set.completed,
@@ -840,6 +846,7 @@ class BackupService {
                 exercises: (routine['exercises'] as List)
                     .map(
                       (exercise) => HiveRoutineExercise(
+                        seriesModes: (exercise['seriesModes'] as Map?)?.cast<String, String>(),
                         exerciseId: exercise['exerciseId'],
                         order: exercise['order'],
                         targetSets: exercise['targetSets'],
@@ -889,6 +896,7 @@ class BackupService {
                 exercises: (workout['exercises'] as List)
                     .map(
                       (exercise) => HiveWorkoutExercise(
+                        instanceId: exercise['instanceId'] as String?,
                         exerciseId: exercise['exerciseId'],
                         plannedExerciseId:exercise['plannedExerciseId'] as String?,
                         notes: exercise['notes'] ?? '',
@@ -912,6 +920,10 @@ class BackupService {
                               (set) {
                                 final legacyWarmup = set['warmup'] ?? false;
                                 return HiveWorkoutSet(
+                                  setId: set['setId'] as String?,
+                                  recordingMode: set['recordingMode'] as String?,
+                                  leftOmitted: set['leftOmitted'] as bool? ?? false,
+                                  rightOmitted: set['rightOmitted'] as bool? ?? false,
                                   resistanceLabel:set['resistanceLabel'] as String?,
                                   leftResistanceLabel:set['leftResistanceLabel'] as String?,
                                   rightResistanceLabel:set['rightResistanceLabel'] as String?,

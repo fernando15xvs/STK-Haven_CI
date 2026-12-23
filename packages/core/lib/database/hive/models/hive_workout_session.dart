@@ -45,6 +45,14 @@ class HiveWorkoutSet {
   String? leftResistanceLabel;
   @HiveField(19)
   String? rightResistanceLabel;
+  @HiveField(20)
+  String? setId;
+  @HiveField(21)
+  String? recordingMode;
+  @HiveField(22)
+  bool leftOmitted;
+  @HiveField(23)
+  bool rightOmitted;
 
   HiveWorkoutSet({
     required this.weight,
@@ -64,6 +72,10 @@ class HiveWorkoutSet {
     this.rightRir,
     this.sideRestSeconds = 60,
     this.recordedOutcome,
+    this.setId,
+    this.recordingMode,
+    this.leftOmitted = false,
+    this.rightOmitted = false,
     this.resistanceLabel,this.leftResistanceLabel,this.rightResistanceLabel,
   });
 }
@@ -96,6 +108,8 @@ class HiveWorkoutExercise {
   bool? sameWeightForBothSides;
   @HiveField(12)
   String? plannedExerciseId;
+  @HiveField(13)
+  String? instanceId;
 
   HiveWorkoutExercise({
     required this.exerciseId,
@@ -111,6 +125,7 @@ class HiveWorkoutExercise {
     this.secondaryMusclesSnapshot,
     this.sameWeightForBothSides,
     this.plannedExerciseId,
+    this.instanceId,
   });
 }
 
