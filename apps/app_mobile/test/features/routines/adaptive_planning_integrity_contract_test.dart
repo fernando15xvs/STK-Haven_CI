@@ -24,5 +24,13 @@ void main(){
     expect(sheet,contains('AppSheetFrame('));
     expect(sheet,isNot(contains('showDialog<')));
     expect(sheet,contains('Opciones avanzadas'));
+    for(final label in ['Cancelar aplazamiento','Cambios de planificación',
+      'Habitual · Descanso','Disponible excepcional','Sin fecha disponible',
+      'Revisar disponibilidad','Quitar el descanso creado']) {
+      expect(sheet,contains(label));
+    }
+    expect(sheet,contains('ProgramAdaptationPolicy.cancelPostponement'));
+    expect(sheet,contains('ProgramAdaptationPolicy.editAvailability'));
+    expect(sheet,contains('ProgramAdaptationPolicy.undoChange'));
   });
 }

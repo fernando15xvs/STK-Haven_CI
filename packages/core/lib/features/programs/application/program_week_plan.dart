@@ -52,7 +52,7 @@ class ProgramWeekPlan {
     final state = p.adaptation!;
     final completions = {for (final c in p.completions) c.workoutSessionId: c};
     final current = ProgramAdaptationPolicy.current(p);
-    final projected = p.scheduleMode == ProgramScheduleMode.continuous
+    final projected = p.scheduleMode != ProgramScheduleMode.flexible
         ? ProgramAdaptationPolicy.projectedDates(p, routines, now) : const <String, DateTime>{};
     final slots = <ProgramWeekSlot>[
       for (final (index, o) in current.indexed)
@@ -61,7 +61,7 @@ class ProgramWeekPlan {
             o.status == PlanOccurrenceStatus.completed && completions[o.workoutId] != null
               ? (TrainingProgram.localWeekStart(completions[o.workoutId]!.completedAt)==o.week
                   ? ProgramAdaptationPolicy.day(completions[o.workoutId]!.completedAt) : null)
-              : p.scheduleMode == ProgramScheduleMode.continuous && o.status == PlanOccurrenceStatus.pending
+              : p.scheduleMode != ProgramScheduleMode.flexible && o.status == PlanOccurrenceStatus.pending
                 ? projected[o.id] : o.date,
           completion: completions[o.workoutId], status: o.status,
           isPaused: state.routinePausedAt(o.routineId, now)),

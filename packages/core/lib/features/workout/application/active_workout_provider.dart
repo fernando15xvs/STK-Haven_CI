@@ -546,6 +546,13 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     state = state.copyWith(canUndo: true);
   }
 
+  /// A contextual undo must never undo another action performed after the
+  /// snackbar was shown. The snapshot is deliberately identity-checked.
+  bool undoLastActionIfUnchanged(WorkoutSession expected) {
+    if(!identical(state.session,expected)||_undoSession?.id!=expected.id)return false;
+    return undoLastAction();
+  }
+
   bool undoLastAction() {
     if (!_canEdit) return false;
     final previous = _undoSession;

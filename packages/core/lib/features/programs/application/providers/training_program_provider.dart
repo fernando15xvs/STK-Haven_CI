@@ -457,7 +457,9 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
     if(p.id!=programId||TrainingProgram.localWeekStart(now)!=expectedWeek)throw StateError('La planificación cambió.');
     final matches=ref.read(workoutHistoryProvider).where((s)=>s.id==workoutId).toList();
     if(matches.length!=1)throw StateError('El entrenamiento no está disponible.');
-    return ProgramAdaptationPolicy.linkRecorded(p,routines,slotId,matches.single,now,_repository.getAll(),restDay:restDay);
+    final before=ProgramAdaptationPolicy.prepare(p,routines,now);
+    final after=ProgramAdaptationPolicy.linkRecorded(before,routines,slotId,matches.single,now,_repository.getAll(),restDay:restDay);
+    return ProgramAdaptationPolicy.recordChange(before,after,now,'Vincular entrenamiento');
   });
 
   Future<TrainingProgram> dismissRecordedWorkout(String programId,String workoutId,DateTime expectedWeek) =>
@@ -472,10 +474,13 @@ class TrainingProgramListNotifier extends Notifier<List<TrainingProgram>> {
       return ProgramAdaptationPolicy.dismissRecorded(prepared,routines,workoutId,now);
     });
 
-  Future<TrainingProgram> unlinkRecordedWorkout(String programId,String slotId,DateTime expectedWeek) =>
+  Future<TrainingProgram> unlinkRecordedWorkout(String programId,String slotId,DateTime expectedWeek,
+      {bool restoreGeneratedRest = false}) =>
     adaptActive((p,routines,now){
       if(p.id!=programId||TrainingProgram.localWeekStart(now)!=expectedWeek)throw StateError('La planificación cambió.');
-      return ProgramAdaptationPolicy.unlinkRecorded(p,routines,slotId,now);
+      final before=ProgramAdaptationPolicy.prepare(p,routines,now);
+      final after=ProgramAdaptationPolicy.unlinkRecorded(before,routines,slotId,now,restoreGeneratedRest:restoreGeneratedRest);
+      return ProgramAdaptationPolicy.recordChange(before,after,now,'Corregir vinculación');
     });
 
   Future<void> releaseWorkoutBinding(String workoutId) async {

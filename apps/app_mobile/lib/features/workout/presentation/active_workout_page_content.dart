@@ -1308,6 +1308,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     if (index < 0) return;
     final pending = live.exercises[index].sets.where((set) => !set.hasEvidence).length;
     if (pending == 0) return;
+    final splitsSuperset=live.exercises[index].supersetGroupId!=null && live.exercises[index].sets.any((set)=>set.hasEvidence);
     final mode = await showDialog<SeriesRecordingMode>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1316,6 +1317,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
         content: Text('Cambiar $pending series pendientes a ${selected.name}. '
           'Las series registradas, parciales y omitidas del ejercicio original se conservarán. '
           'La próxima sesión de la rutina mantendrá el ejercicio original. '
+          '${splitsSuperset?'La superserie se separará para conservar los registros originales. ':''}'
           'Los registros de la sustitución comenzarán vacíos. Elige su modalidad.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
@@ -1330,13 +1332,25 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
     index = live.exercises.indexWhere((item) => item.instanceId == occurrence.instanceId &&
         item.exerciseId == occurrence.exerciseId);
     if (index < 0) return;
+    final current=live.exercises[index];
+    if(current.sets.where((set)=>!set.hasEvidence).length!=pending ||
+        (current.supersetGroupId!=null && current.sets.any((set)=>set.hasEvidence))!=splitsSuperset) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('El ejercicio cambió. Revisa la sustitución de nuevo.')));
+      return;
+    }
     final replaced = ref.read(activeWorkoutProvider.notifier).replacePendingExercise(
       index, occurrence.instanceId, selected, mode: mode,
     );
     if (!mounted) return;
+    final expected=ref.read(activeWorkoutProvider).session;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
       replaced ? 'Sustitución guardada solo para esta sesión.' : 'La sesión cambió o no hay series disponibles para sustituir.',
-    )));
+    ),action:replaced&&expected!=null?SnackBarAction(label:'Deshacer',onPressed:(){
+      if(!mounted)return;
+      final undone=ref.read(activeWorkoutProvider.notifier).undoLastActionIfUnchanged(expected);
+      if(!undone&&mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('La sesión cambió. Revisa las opciones del ejercicio.')));
+    }):null));
   }
 
   @override

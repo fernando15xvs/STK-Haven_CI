@@ -82,7 +82,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
       title:title,onClose:()=>Navigator.pop(ctx),content:body(ctx,change),
       footer:_footer(ctx,result()==null?null:()=>Navigator.pop(ctx,result()),label:label))));
 
-  Future<void> _apply(String title, String description, _PlanCommand command) async {
+  Future<void> _apply(String title, String description, _PlanCommand command, {bool record = true}) async {
     if (_busy||ref.read(activeWorkoutProvider).isActive) return;
     final active = ref.read(activeTrainingProgramProvider);
     if (active == null) return;
@@ -106,7 +106,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           Text('Esta semana · ${preview.completed}/${preview.target}',style:AppTypography.headlineSmall),
           for(final slot in preview.slots.where((s)=>!s.isCompleted))
             Padding(padding:const EdgeInsets.only(top:AppSpacing.xs),
-              child:Text('${label(slot.routineId)} · ${slot.status==PlanOccurrenceStatus.omitted?'Omitida':slot.isPaused?'Pausada':slot.date==null?'Pendiente':DateFormat('d/M').format(slot.date!)}',
+              child:Text('${label(slot.routineId)} · ${slot.status==PlanOccurrenceStatus.omitted?'Omitida':slot.isPaused?'Pausada':slot.date==null?(after.scheduleMode==ProgramScheduleMode.flexible?'Pendiente · orden flexible':'Sin fecha asignada'):DateFormat('d/M').format(slot.date!)}',
                 style:AppTypography.bodySmall)),
           const SizedBox(height:AppSpacing.md),
           Text('Próxima semana · estimación',style:AppTypography.headlineSmall),
@@ -128,9 +128,12 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             jsonEncode(latest.toJson())!=expected) {
           throw StateError('La planificación cambió. Revisa la vista previa.');
         }
-        return command(latest,r,n);
+        final updated=command(latest,r,n);
+        return record?ProgramAdaptationPolicy.recordChange(latest,updated,n,title):updated;
       });
       if (mounted && _showActions) setState(() => _showActions = false);
+    } on StateError catch (error) {
+      if (mounted) setState(() => _error = error.message.toString());
     } catch (_) {
       if (mounted) setState(() => _error = 'No se pudo aplicar el cambio. Revisa las sesiones pendientes.');
     } finally {
@@ -138,8 +141,22 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     }
   }
 
-  String _slotLabel(PlanOccurrence row,Map<String,Routine> byId) =>
-    '${byId[row.routineId]?.name??'Rutina no disponible'}${row.date==null?'':' · ${AppDateText.medium(row.date!)}'}';
+  String _slotLabel(PlanOccurrence row,Map<String,Routine> byId) {
+    final active=ref.read(activeTrainingProgramProvider);
+    final now=ref.read(trainingDayClockProvider);
+    DateTime? date;
+    if(active!=null) {
+      final plan=ProgramWeekPlan.calculate(program:active,
+        routines:ref.read(routineListProvider),now:now);
+      if(row.week==plan.weekStart) {
+        date=plan.slots.where((slot)=>slot.id==row.id).firstOrNull?.date;
+      } else {
+        date=row.date;
+      }
+    }
+    final name=byId[row.routineId]?.name??'Rutina no disponible';
+    return '$name · ${date==null?'Sin fecha asignada':AppDateText.medium(date)}';
+  }
 
   Future<PlanOccurrence?> _choose(String title,List<PlanOccurrence> rows,Map<String,Routine> byId) =>
     _select(title,rows,(row)=>'${rows.indexOf(row)+1}. ${_slotLabel(row,byId)}');
@@ -153,12 +170,12 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         const Text('Selecciona las dos sesiones pendientes. El orden base y el historial se conservan.'),
         SizedBox(height:AppUiTokens.of(ctx).itemGap),
         for(final row in pending) RadioListTile<PlanOccurrence>(value:row,groupValue:first,
-          title:Text(_slotLabel(row,byId)),subtitle:first==row?const Text('Primera sesión'):null,
+          title:Text('${pending.indexOf(row)+1}. ${_slotLabel(row,byId)}'),subtitle:first==row?const Text('Primera sesión'):null,
           onChanged:(v)=>change((){first=v;second=null;})),
         if(first!=null)...[
           const Text('Intercambiar con'),
           for(final row in pending.where((o)=>o.id!=first!.id))
-            RadioListTile<PlanOccurrence>(value:row,groupValue:second,title:Text(_slotLabel(row,byId)),
+            RadioListTile<PlanOccurrence>(value:row,groupValue:second,title:Text('${pending.indexOf(row)+1}. ${_slotLabel(row,byId)}'),
               onChanged:(v)=>change(()=>second=v)),
         ],
       ]),()=>first!=null&&second!=null?(first!.id,second!.id):null,label:'Revisar cambio');
@@ -223,24 +240,30 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final days=<DateTime>[for(var d=state.week;d.isBefore(end);d=TrainingProgram.shiftCalendarDays(d,1))d];
     final completed=prepared.completions.map((c)=>ProgramAdaptationPolicy.day(c.completedAt)).toSet();
     final editable=days.where((d)=>!d.isBefore(today)&&!completed.contains(d)).toSet();
-    final selected=days.where((d)=>ProgramAdaptationPolicy.isAvailableOn(prepared,routines,d)).toSet();
-    final fixed=prepared.scheduleMode==ProgramScheduleMode.fixed;
-    final result=await _form<Set<DateTime>>('Disponibilidad de esta semana',(ctx,change)=>
+    final original={for(final d in editable)d:ProgramAdaptationPolicy.availabilityOverride(prepared,d)};
+    final selected=Map<DateTime,bool?>.from(original);
+    final result=await _form<Map<DateTime,bool?>>('Disponibilidad de esta semana',(ctx,change)=>
       Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(fixed?'Marca disponibilidad. Para trasladar una asignación fija usa Intercambiar con un día de descanso.':'Marca los días disponibles, incluidos descansos excepcionales. No cambia el horario habitual.'),
-        for(final d in days)CheckboxListTile(contentPadding:EdgeInsets.zero,value:selected.contains(d),
-          title:Text(AppDateText.full(d)),
-          subtitle:Text(completed.contains(d)?'Sesión registrada':!editable.contains(d)?'Fecha anterior · sin cambios':
-            selected.contains(d)?(ProgramScheduleProjector.isTrainingDay(prepared,routines,d)?'Habitual':'Disponible excepcional'):'No disponible'),
-          onChanged:!editable.contains(d)?null:(v)=>change((){if(v==true){selected.add(d);}else{selected.remove(d);}})),
-      ]),()=>selected,label:'Revisar cambio');
-    if(result==null||!mounted)return;
-    await _apply('Guardar disponibilidad','El cambio solo aplica esta semana. No se alteran los entrenamientos registrados.',
+        const Text('Habitual conserva la configuración del programa. Los cambios explícitos solo afectan esta semana.'),
+        for(final d in days) Padding(padding:const EdgeInsets.only(top:AppSpacing.sm),child:
+          editable.contains(d)?Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(AppDateText.full(d)),
+            DropdownButtonFormField<String>(initialValue:selected[d]==null?'habitual':selected[d]==true?'available':'blocked',
+              isExpanded:true,items:[
+                DropdownMenuItem(value:'habitual',child:Text(ProgramScheduleProjector.isTrainingDay(prepared,routines,d)?'Habitual · Disponible':'Habitual · Descanso')),
+                const DropdownMenuItem(value:'available',child:Text('Disponible excepcional')),
+                const DropdownMenuItem(value:'blocked',child:Text('No disponible')),
+              ],
+              onChanged:(value)=>change(()=>selected[d]=value=='habitual'?null:value=='available')),
+          ]):ListTile(contentPadding:EdgeInsets.zero,title:Text(AppDateText.full(d)),
+            subtitle:Text(completed.contains(d)?'Sesión registrada':'Fecha anterior · sin cambios'))),
+      ]),()=>{for(final e in selected.entries)if(e.value!=original[e.key])e.key:e.value},label:'Revisar cambio');
+    if(result==null||result.isEmpty||!mounted)return;
+    await _apply('Guardar disponibilidad','Solo se modificarán los días seleccionados. No se alteran los entrenamientos registrados.',
       (p,r,n){
-        if(p.id!=prepared.id||ProgramAdaptationPolicy.day(n)!=today)throw StateError('La planificación cambió.');
-        return ProgramAdaptationPolicy.setWeeklyAvailability(p,r,n,
-          editable.where((d)=>!result.contains(d)),
-          editable.where((d)=>result.contains(d)&&!ProgramScheduleProjector.isTrainingDay(p,r,d)));
+        if(p.id!=prepared.id||ProgramAdaptationPolicy.day(n)!=today||
+            result.keys.any((d)=>ProgramAdaptationPolicy.availabilityOverride(p,d)!=original[d]))throw StateError('La planificación cambió.');
+        return ProgramAdaptationPolicy.editAvailability(p,r,n,result);
       });
   }
 
@@ -347,7 +370,8 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final completedToday=TodaysWorkoutStatus.latestCompletedToday(ref.read(workoutHistoryProvider),now)!=null;
     final available=ProgramAdaptationPolicy.scheduledOpportunity(prepared,ref.read(routineListProvider),row,now);
     final mayRecover=!completedToday&&!plan.goalReached&&!plan.isPaused&&!ref.read(activeWorkoutProvider).isActive&&
-        !prepared.adaptation!.routinePausedAt(row.routineId,now);
+        !prepared.adaptation!.routinePausedAt(row.routineId,now)&&
+        !prepared.adaptation!.unavailableDays.contains(ProgramAdaptationPolicy.day(now));
     final programs=ref.read(trainingProgramListProvider);
     final recorded=ref.read(workoutHistoryProvider).where((s)=>ProgramAdaptationPolicy.canLinkRecorded(prepared,row,s,now,programs)).toList();
     final action=await BottomActionSheet.show<String>(context:context,title:name,
@@ -361,7 +385,12 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               tile('restore','Restaurar sesión','Volver a dejarla pendiente',Icons.restore),
             if(row.status==PlanOccurrenceStatus.pending)...[
               if(recorded.isNotEmpty&&!plan.goalReached)tile('link','Vincular entrenamiento realizado','Elegir un registro existente',Icons.link),
-              tile('postpone','Posponer sesión','Elegir otro día',Icons.event_outlined),
+              tile('postpone',row.notBefore==null?'Posponer sesión':'Cambiar fecha','Elegir desde cuándo estará disponible',Icons.event_outlined),
+              if(row.notBefore!=null||(prepared.scheduleMode==ProgramScheduleMode.fixed&&available==null))
+                tile('cancel_postpone',prepared.scheduleMode==ProgramScheduleMode.fixed?'Corregir fecha':'Cancelar aplazamiento',
+                  'Quitar la restricción de fecha sin modificar registros',Icons.undo),
+              if(prepared.adaptation!.unavailableDays.contains(ProgramAdaptationPolicy.day(now)))
+                tile('availability','Revisar disponibilidad','Hoy está marcado como no disponible',Icons.event_busy),
               if(pending.any((o)=>o.id!=row.id))tile('swap','Intercambiar sesión','Cambiar dos posiciones',Icons.swap_horiz),
               if(mayRecover)tile('recover','Recuperar hoy y desplazar pendientes','Priorizar esta sesión',Icons.event_available_outlined),
               if(mayRecover&&available==ProgramAdaptationPolicy.day(now))
@@ -379,7 +408,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         break;
       case 'postpone':
         final today = ProgramAdaptationPolicy.day(now);
-        final tomorrow = TrainingProgram.shiftCalendarDays(today, 1);
+        final tomorrow = row.notBefore!=null||prepared.scheduleMode==ProgramScheduleMode.fixed&&row.date==null?today:TrainingProgram.shiftCalendarDays(today, 1);
         final end = (prepared.repeatsWeekly || prepared.scheduleMode == ProgramScheduleMode.fixed)
             ? TrainingProgram.shiftCalendarDays(prepared.adaptation!.week, 6)
             : TrainingProgram.shiftCalendarDays(today, 365);
@@ -389,8 +418,30 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         }
         final date = await AppDatePicker.show(context: context, initialDate: tomorrow,
           firstDate: tomorrow, lastDate: end);
-        if (date != null && mounted) await _apply('Posponer sesión', '$name quedará pendiente hasta la fecha elegida.',
+        if (date != null && mounted) await _apply('Posponer sesión', 'La fecha elegida es la primera fecha posible; revisa la fecha realmente asignada antes de confirmar.',
           (p,r,n) => ProgramAdaptationPolicy.postpone(p,r,row.id,n,date));
+        break;
+      case 'availability':
+        await _editAvailability(prepared,now);
+        break;
+      case 'cancel_postpone':
+        DateTime? fixedDate;
+        bool prioritize=false;
+        if(prepared.scheduleMode==ProgramScheduleMode.fixed) {
+          final today=ProgramAdaptationPolicy.day(now);
+          fixedDate=await AppDatePicker.show(context:context,initialDate:today,firstDate:today,
+            lastDate:TrainingProgram.shiftCalendarDays(prepared.adaptation!.week,6));
+          if(fixedDate==null||!mounted)return;
+        } else {
+          final position=await _select('Cancelar aplazamiento',['keep','first'],
+            (value)=>value=='keep'?'Conservar posición actual':'Colocar al inicio de las pendientes',
+            description:'La disponibilidad y el historial se conservarán.');
+          if(position==null||!mounted)return;
+          prioritize=position=='first';
+        }
+        await _apply('Cancelar aplazamiento',
+          'Se retirará la restricción de fecha sin cambiar los días de descanso. Revisa la distribución resultante.',
+          (p,r,n)=>ProgramAdaptationPolicy.cancelPostponement(p,r,row.id,n,fixedDate:fixedDate,prioritize:prioritize));
         break;
       case 'swap':
         final other = await _choose('Intercambiar con', pending.where((o) => o.id != row.id).toList(), byId);
@@ -468,11 +519,38 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
   }
 
   Future<void> _unlink(TrainingProgram program, PlanOccurrence row) async {
-    if(_busy||!await _confirm('Desvincular entrenamiento','La sesión volverá a quedar pendiente. El historial y tus ajustes de descanso se conservarán.')||!mounted||_busy)return;
+    if(_busy)return;
+    final day=row.retrospectiveRestDay;
+    bool restoreRest=false;
+    final accepted=await _form<bool>('Desvincular entrenamiento',(ctx,change)=>Column(
+      mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('La sesión volverá a quedar pendiente. No se borrará el entrenamiento ni se cambiará su fecha real.'),
+        if(day!=null&&!day.isBefore(ProgramAdaptationPolicy.day(ref.read(trainingDayClockProvider))))
+          CheckboxListTile(contentPadding:EdgeInsets.zero,value:restoreRest,
+            title:Text('Quitar el descanso creado el ${AppDateText.medium(day)}'),
+            onChanged:(v)=>change(()=>restoreRest=v??false)),
+      ]),()=>true,label:'Confirmar');
+    if(accepted!=true||!mounted||_busy)return;
     setState((){_busy=true;_error=null;});
-    try{await ref.read(trainingProgramListProvider.notifier).unlinkRecordedWorkout(program.id,row.id,program.adaptation!.week);}
+    try{await ref.read(trainingProgramListProvider.notifier).unlinkRecordedWorkout(program.id,row.id,program.adaptation!.week,restoreGeneratedRest:restoreRest);}
     catch(_){if(mounted)setState(()=>_error='No se pudo corregir la vinculación.');}
     finally{if(mounted)setState(()=>_busy=false);}
+  }
+
+  Future<void> _changeHistory(TrainingProgram p,DateTime now) async {
+    final changes=p.adaptation!.changes.reversed.toList();
+    final selected=await BottomActionSheet.show<PlanChange>(context:context,title:'Cambios de planificación',
+      contentBuilder:(ctx)=>Column(mainAxisSize:MainAxisSize.min,children:[
+        if(changes.isEmpty)const Text('Todavía no hay cambios registrados.'),
+        for(final change in changes) ListTile(contentPadding:EdgeInsets.zero,
+          title:Text(change.label),
+          subtitle:Text('${AppDateText.medium(change.at)} · ${change.reverted?'Deshecho':ProgramAdaptationPolicy.canUndoChange(p,now,change)?'Se puede deshacer':'Conservado'}'),
+          trailing:ProgramAdaptationPolicy.canUndoChange(p,now,change)?const Icon(Icons.undo):null,
+          onTap:ProgramAdaptationPolicy.canUndoChange(p,now,change)?()=>Navigator.pop(ctx,change):null),
+      ]));
+    if(selected==null||!mounted)return;
+    await _apply('Deshacer cambio','Solo se restaurará el ajuste si la planificación sigue siendo compatible. No se eliminarán registros.',
+      (p,r,n)=>ProgramAdaptationPolicy.undoChange(p,r,n,selected.at,selected.label),record:false);
   }
 
   AppWeekStripDay _calendarDay({
@@ -732,6 +810,9 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
           if (plan.isPaused) const Padding(padding:EdgeInsets.only(top:8),child:Text('Programa en pausa')),
           if (plan.goalReached) const Padding(padding:EdgeInsets.only(top:8),child:Text('Objetivo semanal cumplido')),
           if (plan.closedBelowGoal) Padding(padding:const EdgeInsets.only(top:8),child:Text('Planificación cerrada · ${plan.completed} de ${plan.target} sesiones realizadas')),
+          if(state.changes.isNotEmpty) Align(alignment:Alignment.centerRight,
+            child:TextButton.icon(onPressed:_busy||!canAdapt?null:()=>_changeHistory(prepared,now),
+              icon:const Icon(Icons.history),label:const Text('Cambios de planificación'))),
           if ([...state.unavailableDays,...state.exceptionalAvailableDays].any((d)=>!d.isBefore(ProgramAdaptationPolicy.day(now))))
             const Padding(padding:EdgeInsets.only(top:8),child:Text('Disponibilidad temporal ajustada esta semana')),
           if (_error != null) Padding(padding:const EdgeInsets.only(top:8),
@@ -745,7 +826,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               ListTile(contentPadding:EdgeInsets.zero,title:Text(session.routineNameSnapshot),
                 subtitle:Text(AppDateText.medium(session.finishedAt)),leading:Icon(Icons.link,color:colors.primary)),
               Wrap(spacing:ui.itemGap,children:[
-                TextButton(onPressed:_busy?null:()=>_chooseRecordedSlot(prepared,session,matches,projectedDates,now),child:const Text('Vincular al programa')),
+                TextButton(onPressed:_busy||!canAdapt?null:()=>_chooseRecordedSlot(prepared,session,matches,projectedDates,now),child:const Text('Vincular al programa')),
                 TextButton(onPressed:_busy?null:()=>_dismissRecorded(prepared,session),child:const Text('Mantener independiente')),
               ]),
             ],
@@ -784,11 +865,11 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               final recorded=history.where((s)=>s.id==row.workoutId).firstOrNull;
               final date = flexible ? row.notBefore : projectedDates[row.id];
               final missed = !flexible && active.scheduleMode == ProgramScheduleMode.fixed &&
-                row.status == PlanOccurrenceStatus.pending && date != null && date.isBefore(ProgramAdaptationPolicy.day(now));
+                row.status == PlanOccurrenceStatus.pending && row.date != null && row.date!.isBefore(ProgramAdaptationPolicy.day(now));
               final declared=prepared.completions.any((c)=>c.workoutSessionId==row.workoutId&&c.declared);
               final label = done?(declared?'Declarada · Sin datos de series':row.retrospective?'Completada · Vinculada':'Completada'):omitted?'Omitida':paused?'Pausada':reserved?(live?'En curso':'Pendiente de revisar'):
                 missed?'Pendiente de recuperar':row.notBefore!=null&&row.notBefore!.isAfter(ProgramAdaptationPolicy.day(now))?'Pospuesta':
-                next?'Siguiente sesión':!flexible&&date==null&&active.scheduleMode==ProgramScheduleMode.continuous?'Pendiente · sin día disponible':'Pendiente';
+                next?'Siguiente sesión':!flexible&&date==null?'Sin fecha disponible':date!=null?'Prevista':'Pendiente';
               return ListTile(key:ValueKey('adaptive_slot_${row.id}'),
                 contentPadding: EdgeInsets.symmetric(horizontal: ui.cardPadding, vertical: AppSpacing.xxs),
                 titleTextStyle: AppTypography.headlineSmall.copyWith(color: colors.textPrimary),
@@ -800,10 +881,13 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
                 title:Text(recorded?.routineNameSnapshot??byId[row.routineId]?.name??'Rutina no disponible'),
                 onTap:done&&recorded!=null&&!_busy?()=>RecentWorkoutDetails.show(context,recorded,ref.read(settingsProvider).weightUnit):null,
                 subtitle:Text([if (!flexible && date!=null) DateFormat('EEE d/M','es').format(date),
-                  if (!done && row.notBefore!=null && (flexible||date==null)) 'Pospuesta hasta ${DateFormat('d/M').format(row.notBefore!)}',
+                  if (!done && row.notBefore!=null && (flexible||date==null))
+                    row.notBefore!.isAfter(today)?'Disponible desde ${DateFormat('d/M').format(row.notBefore!)}':
+                      row.notBefore==today?'Disponible desde hoy (sin asignar)':'Aplazamiento vencido',
+                  if(missed&&row.date!=null) 'Fecha anterior: ${DateFormat('d/M').format(row.date!)}',
                   label].join(' · ')),
-                trailing:done?(row.retrospective?IconButton(tooltip:'Corregir vinculación',onPressed:_busy?null:()=>_unlink(prepared,row),icon:const Icon(Icons.link_off)):recorded!=null?const Icon(Icons.chevron_right):null):reserved?null:IconButton(tooltip:'Adaptar sesión ${index+1}',
-                  onPressed:_busy?null:()=>_slotActions(prepared,row,pending,byId,now),
+                trailing:done?(row.retrospective?IconButton(tooltip:'Corregir vinculación',onPressed:_busy||!canAdapt?null:()=>_unlink(prepared,row),icon:const Icon(Icons.link_off)):recorded!=null?const Icon(Icons.chevron_right):null):reserved?null:IconButton(tooltip:'Adaptar sesión ${index+1}',
+                  onPressed:_busy||!canAdapt?null:()=>_slotActions(prepared,row,pending,byId,now),
                   icon:const Icon(Icons.more_horiz)));
             }),
           ]),
@@ -815,7 +899,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
             childrenPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             initiallyExpanded:_nextWeek,onExpansionChanged:(v)=>_nextWeek=v,
             leading: Icon(Icons.date_range_outlined, color: colors.primary),
-            title:const Text('Próxima semana'),subtitle:const Text('Estimación según lo que entrenes esta semana'),
+            title:const Text('Próxima semana'),subtitle:const Text('Estimación de orden, no reserva de fechas'),
             children:[
               SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Si no entreno más esta semana'),
                 subtitle:const Text('Desactiva para estimar las sesiones disponibles'),value:_forecastNoMore,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -231,6 +232,28 @@ class ProgramAdaptationPolicy {
     if (old.occurrences.any((o) => _pending(o) && bound.contains(o.id))) {
       throw StateError('Finaliza o descarta el entrenamiento vinculado antes de editar.');
     }
+    // Preserve compatible adjusted occurrences for the current week.
+    // A structural edit that cannot preserve them fails before writing.
+    final adjusted = old.week==TrainingProgram.localWeekStart(now) &&
+      (current(existing).any((o)=>o.status==PlanOccurrenceStatus.omitted||
+        (_pending(o)&&o.notBefore!=null)) ||
+        old.changes.any((c)=>c.week==old.week&&!c.reverted&&
+          c.label=='Intercambiar sesiones'));
+    if(adjusted) {
+      final rows=current(existing);
+      final compatible=existing.scheduleMode!=ProgramScheduleMode.fixed&&
+        edited.scheduleMode!=ProgramScheduleMode.fixed&&existing.routineIds.isNotEmpty&&edited.routineIds.isNotEmpty&&
+        targetForWeek(existing,routines,now)==targetForWeek(edited,routines,now)&&
+        rows.every((o)=>edited.routineIds.contains(o.routineId));
+      if(!compatible) {
+        throw StateError('Hay ajustes de sesiones que no son compatibles con esta estructura. Revisa la planificación antes de cambiarla.');
+      }
+      final priorCursor=old.nextUnallocatedRotationIndex??existing.normalizedNextRotationIndex;
+      final nextId=existing.routineIds[priorCursor%existing.routineIds.length];
+      final idx=edited.routineIds.indexOf(nextId);
+      return _syncPendingCursor(edited.copyWith(adaptation:old.copyWith(
+        nextUnallocatedRotationIndex:idx<0?edited.normalizedNextRotationIndex:idx)));
+    }
     final next = prepare(edited.copyWith(clearAdaptation: true), routines, now);
     var fresh = next.adaptation!;
     if(old.initialWeekTarget!=null &&
@@ -274,6 +297,7 @@ class ProgramAdaptationPolicy {
     final fixed = program.scheduleMode == ProgramScheduleMode.fixed;
     final flexible = program.scheduleMode == ProgramScheduleMode.flexible;
     final lower = occurrence.notBefore ?? (fixed ? occurrence.date : null);
+    if (fixed && lower == null) return null;
     if (lower != null && lower.isAfter(candidate)) candidate = day(lower);
     if (fixed && occurrence.notBefore == null && occurrence.date != null &&
         occurrence.date!.isBefore(day(now))) return null;
@@ -354,7 +378,9 @@ class ProgramAdaptationPolicy {
     for (var date = today; date.isBefore(end); date = TrainingProgram.shiftCalendarDays(date, 1)) {
       if (used.contains(date)) continue;
       final instant = date == today ? now : date;
-      for (final row in rows) {
+      final candidates = [...rows.where((o)=>o.notBefore==date),
+        ...rows.where((o)=>o.notBefore!=date)];
+      for (final row in candidates) {
         if (result.containsKey(row.id)) continue;
         if (availableDate(p, routines, row, instant) == date) {
           result[row.id] = date;
@@ -420,9 +446,58 @@ class ProgramAdaptationPolicy {
         TrainingProgram.localWeekStart(date) != p.adaptation!.week) {
       throw ArgumentError('Recupera esta sesión dentro de la semana actual.');
     }
+    if (p.adaptation!.unavailableDays.contains(date)) {
+      throw StateError('La fecha está bloqueada. Corrige primero la disponibilidad.');
+    }
+    if (p.scheduleMode == ProgramScheduleMode.fixed) {
+      _validateFixedDate(p, rows[index].id, date, now);
+    }
     final slot = rows.removeAt(index).copyWith(notBefore: date,
       date: p.scheduleMode == ProgramScheduleMode.flexible ? null : date);
     rows.add(slot);
+    return _replace(p, rows);
+  }
+
+  static void _validateFixedDate(TrainingProgram p, String id, DateTime date,
+      DateTime now) {
+    if (date.isBefore(day(now)) ||
+        TrainingProgram.localWeekStart(date) != p.adaptation!.week ||
+        p.adaptation!.unavailableDays.contains(date) ||
+        p.completions.any((c)=>day(c.completedAt)==date) ||
+        current(p).any((o)=>o.id!=id && _pending(o) &&
+          (o.notBefore??o.date)==date)) {
+      throw StateError('La fecha no está disponible. Elige otra o intercambia sesiones.');
+    }
+  }
+
+  /// Cancel the date restriction without guessing an original position.
+  /// The journal can exactly reverse a recent postponement; legacy rows
+  /// instead keep their current order. Fixed slots require an explicit date.
+  static TrainingProgram cancelPostponement(TrainingProgram program,
+      Iterable<Routine> routines, String slotId, DateTime now,
+      {DateTime? fixedDate, bool prioritize = false}) {
+    final p = prepare(program, routines, now);
+    final rows = p.adaptation!.occurrences.toList();
+    final index = _index(p, slotId);
+    if (rows[index].notBefore == null &&
+        p.scheduleMode != ProgramScheduleMode.fixed) {
+      throw StateError('La sesión no tiene una fecha que corregir.');
+    }
+    if (p.scheduleMode == ProgramScheduleMode.fixed) {
+      if (fixedDate == null) throw ArgumentError('Selecciona una fecha.');
+      final date = day(fixedDate);
+      _validateFixedDate(p, slotId, date, now);
+      rows[index] = rows[index].copyWith(date: date, clearNotBefore: true);
+    } else {
+      final restored=rows[index].copyWith(clearNotBefore: true, clearDate: true);
+      if(prioritize) {
+        rows.removeAt(index);
+        final first=rows.indexWhere((o)=>o.week==p.adaptation!.week&&_pending(o));
+        rows.insert(first<0?rows.length:first,restored);
+      } else {
+        rows[index]=restored;
+      }
+    }
     return _replace(p, rows);
   }
 
@@ -457,20 +532,47 @@ class ProgramAdaptationPolicy {
     final rows = p.adaptation!.occurrences.toList();
     final index = _index(p, slotId);
     final today = day(now);
+    final state = p.adaptation!;
+    if (state.unavailableDays.contains(today) ||
+        state.routinePausedAt(rows[index].routineId, now) ||
+        p.completions.any((c)=>day(c.completedAt)==today)) {
+      throw StateError('Hoy no está disponible. Revisa la disponibilidad o la pausa.');
+    }
+    final fixed = p.scheduleMode == ProgramScheduleMode.fixed;
+    if (fixed && !shiftFollowing) _validateFixedDate(p, slotId, today, now);
     final recovered = rows.removeAt(index).copyWith(
       notBefore: today, date: p.scheduleMode == ProgramScheduleMode.flexible ? null : today);
-    if (shiftFollowing && p.scheduleMode == ProgramScheduleMode.fixed) {
-      var nextDay = today;
-      for (var i = 0; i < rows.length; i++) {
-        final row = rows[i];
-        if (row.week != p.adaptation!.week || !_pending(row) ||
-            p.adaptation!.bindings.containsValue(row.id) ||
-            (row.date != null && row.date!.isBefore(today))) continue;
-        do {
-          nextDay = TrainingProgram.shiftCalendarDays(nextDay, 1);
-        } while (p.scheduleMode == ProgramScheduleMode.continuous &&
-            !ProgramScheduleProjector.isTrainingDay(p, routines, nextDay));
-        rows[i] = row.copyWith(date: nextDay, notBefore: nextDay);
+    if (shiftFollowing && fixed) {
+      // Displace only the conflicting chain. Never invent dates beyond this
+      // week or consume a blocked day. Unplaceable slots remain undated.
+      final end = TrainingProgram.shiftCalendarDays(state.week, 7);
+      var occupied = today;
+      final future = rows.where((o)=>o.week==state.week && _pending(o) &&
+        o.date!=null && !o.date!.isBefore(today)).toList()
+        ..sort((a,b)=>a.date!.compareTo(b.date!));
+      for (final row in future) {
+        if (row.date!.isAfter(occupied)) {
+          occupied = row.date!;
+          continue;
+        }
+        if (state.bindings.containsValue(row.id)) {
+          throw StateError('Hay una sesión vinculada en la fecha en conflicto.');
+        }
+        var next = TrainingProgram.shiftCalendarDays(occupied, 1);
+        while (next.isBefore(end) &&
+            (!isAvailableOn(p,routines,next) ||
+             state.routinePausedAt(row.routineId,next) ||
+             p.completions.any((c)=>day(c.completedAt)==next))) {
+          next = TrainingProgram.shiftCalendarDays(next,1);
+        }
+        final i = rows.indexWhere((o)=>o.id==row.id);
+        if (!next.isBefore(end)) {
+          rows[i] = row.copyWith(clearDate:true,clearNotBefore:true);
+          occupied = end;
+        } else {
+          rows[i] = row.copyWith(date:next,notBefore:next);
+          occupied = next;
+        }
       }
     }
     final firstPending = rows.indexWhere((o) => o.week == p.adaptation!.week && _pending(o));
@@ -568,7 +670,8 @@ class ProgramAdaptationPolicy {
     var result = recover(p,routines,slotId,now);
     if (restOriginal) {
       result = result.copyWith(adaptation:result.adaptation!.copyWith(
-        unavailableDays:{...result.adaptation!.unavailableDays,original}.toList()..sort()));
+        unavailableDays:{...result.adaptation!.unavailableDays,original}.toList()..sort(),
+        exceptionalAvailableDays:result.adaptation!.exceptionalAvailableDays.where((d)=>d!=original).toList()));
     }
     return result;
   }
@@ -620,9 +723,12 @@ class ProgramAdaptationPolicy {
       days.add(rest);
     }
     final rows=state.occurrences.toList();
-    rows[index]=row.copyWith(retrospective:true);
+    rows[index]=row.copyWith(retrospective:true,
+      retrospectiveRestDay:restDay!=null && !state.unavailableDays.contains(day(restDay))
+        && !state.exceptionalAvailableDays.contains(day(restDay)) ? day(restDay) : null);
     final linked=p.copyWith(adaptation:state.copyWith(occurrences:rows,
       bindings:{...state.bindings,session.id:slotId},unavailableDays:days.toList()..sort(),
+      exceptionalAvailableDays:state.exceptionalAvailableDays.where((d)=>!days.contains(d)).toList(),
       dismissedRecordedWorkoutIds:state.dismissedRecordedWorkoutIds.where((id)=>id!=session.id).toList()));
     return reconcile(linked,[session]);
   }
@@ -637,7 +743,7 @@ class ProgramAdaptationPolicy {
   /// Undo only an explicitly retrospective current-week attribution.
   /// Keep the independent workout and explicit availability preferences.
   static TrainingProgram unlinkRecorded(TrainingProgram program, Iterable<Routine> routines,
-      String slotId, DateTime now) {
+      String slotId, DateTime now, {bool restoreGeneratedRest = false}) {
     final p=prepare(program,routines,now), state=p.adaptation!;
     final rows=state.occurrences.toList();
     final i=rows.indexWhere((o)=>o.id==slotId&&o.week==state.week&&!o.archived&&
@@ -645,10 +751,15 @@ class ProgramAdaptationPolicy {
     if(i<0)throw StateError('No se puede corregir esta vinculación.');
     final id=rows[i].workoutId;
     if(id==null||state.bindings[id]!=slotId)throw StateError('Vinculación no disponible.');
-    rows[i]=rows[i].copyWith(status:PlanOccurrenceStatus.pending,clearWorkoutId:true,retrospective:false);
+    final rest = rows[i].retrospectiveRestDay;
+    final clearRest = restoreGeneratedRest && rest != null && !rest.isBefore(day(now)) &&
+      !rows.any((o)=>o.id!=slotId && o.retrospectiveRestDay==rest);
+    rows[i]=rows[i].copyWith(status:PlanOccurrenceStatus.pending,clearWorkoutId:true,
+      retrospective:false,clearRetrospectiveRestDay:true);
     return _syncPendingCursor(p.copyWith(
       completions:List.unmodifiable(p.completions.where((c)=>c.workoutSessionId!=id)),
       adaptation:state.copyWith(occurrences:rows,bindings:{...state.bindings,id:''},
+        unavailableDays:clearRest?state.unavailableDays.where((d)=>d!=rest).toList():state.unavailableDays,
         dismissedRecordedWorkoutIds:{...state.dismissedRecordedWorkoutIds,id}.toList())));
   }
 
@@ -700,8 +811,48 @@ class ProgramAdaptationPolicy {
       throw StateError('La disponibilidad ya no se puede modificar.');
     }
     return p.copyWith(adaptation:state.copyWith(
+      occurrences:[for(final o in state.occurrences)
+        if(o.retrospectiveRestDay!=null&&!o.retrospectiveRestDay!.isBefore(today)&&o.retrospectiveRestDay!.isBefore(end)&&!blocked.contains(o.retrospectiveRestDay))
+          o.copyWith(clearRetrospectiveRestDay:true) else o],
       unavailableDays:{...state.unavailableDays.where((d)=>d.isBefore(today)||!d.isBefore(end)),...blocked}.toList()..sort(),
       exceptionalAvailableDays:{...state.exceptionalAvailableDays.where((d)=>d.isBefore(today)),...added}.toList()..sort()));
+  }
+
+  /// Three-state date overrides: null = habitual, true = available,
+  /// false = unavailable. Untouched dates retain their exact prior meaning.
+  static bool? availabilityOverride(TrainingProgram p, DateTime date) {
+    final d = day(date);
+    if (p.adaptation?.unavailableDays.contains(d) ?? false) return false;
+    if (p.adaptation?.exceptionalAvailableDays.contains(d) ?? false) return true;
+    return null;
+  }
+
+  static TrainingProgram editAvailability(TrainingProgram program,
+      Iterable<Routine> routines, DateTime now, Map<DateTime,bool?> edits) {
+    final p = prepare(program,routines,now), state = p.adaptation!;
+    final today = day(now);
+    final end = TrainingProgram.shiftCalendarDays(state.week,7);
+    final changed = {for(final e in edits.entries)
+      if(availabilityOverride(p,e.key)!=e.value) day(e.key):e.value};
+    if(changed.keys.any((d)=>d.isBefore(today)||!d.isBefore(end)||
+      p.completions.any((c)=>day(c.completedAt)==d))) {
+      throw StateError('La disponibilidad cambió.');
+    }
+    if(changed.isEmpty) return p;
+    final blocked = state.unavailableDays.where((d)=>!d.isBefore(today)&&d.isBefore(end)).toSet();
+    final exceptional = state.exceptionalAvailableDays.where((d)=>!d.isBefore(today)&&d.isBefore(end)).toSet();
+    for(final e in changed.entries) {
+      blocked.remove(e.key);
+      exceptional.remove(e.key);
+      if(e.value==false) blocked.add(e.key);
+      if(e.value==true) exceptional.add(e.key);
+    }
+    final updated = setWeeklyAvailability(p,routines,now,blocked,exceptional);
+    return updated.copyWith(adaptation:updated.adaptation!.copyWith(occurrences:[
+      for(final o in updated.adaptation!.occurrences)
+        if(changed.containsKey(o.retrospectiveRestDay))
+          o.copyWith(clearRetrospectiveRestDay:true) else o,
+    ]));
   }
 
   /// Swap an opportunity, not the rotation. Fixed plans move the exact slot.
@@ -828,5 +979,108 @@ class ProgramAdaptationPolicy {
     if (completions.length == program.completions.length) return program;
     return _syncPendingCursor(program.copyWith(completions: List.unmodifiable(completions),
       adaptation: state.copyWith(occurrences: rows)));
+  }
+  // The journal's snapshots deliberately contain current planning metadata
+  // only. Undo is conditional on the exact current projection inputs.
+  static String _correctionSnapshot(TrainingProgram p) {
+    final state = p.adaptation!;
+    return jsonEncode({
+      'week':state.week.toIso8601String(),
+      'rows':current(p).map((o)=>o.toJson()).toList(),
+      'pauses':state.pauses.map((o)=>o.toJson()).toList(),
+      'blocked':state.unavailableDays.map((d)=>d.toIso8601String()).toList(),
+      'available':state.exceptionalAvailableDays.map((d)=>d.toIso8601String()).toList(),
+      'bindings':{for(final e in state.bindings.entries)
+        if(current(p).any((o)=>o.id==e.value))e.key:e.value},
+      'cursor':state.nextUnallocatedRotationIndex,
+      'target':state.initialWeekTarget,
+      'template':{
+        'routines':p.routineIds,'mode':p.scheduleMode.name,
+        'sequence':p.sequencePolicy.name,'weekly':p.weeklySequenceRoutineIds,
+        'days':p.trainingWeekdays.toList()..sort(),
+        'fixed':{for(final e in p.fixedWeekdayRoutineIds.entries)e.key.toString():e.value},
+        'target':p.targetSessionsPerWeek,
+        'effectiveAt':p.sequenceEffectiveAt?.toIso8601String(),
+      },
+    });
+  }
+
+  static TrainingProgram recordChange(TrainingProgram before, TrainingProgram after,
+      DateTime now, String label) {
+    final a=before.adaptation, b=after.adaptation;
+    if(a==null||b==null||a.week!=b.week||before.id!=after.id) return after;
+    final previous=_correctionSnapshot(before), next=_correctionSnapshot(after);
+    if(previous==next) return after;
+    // Only operations that preserve occurrence identity and completed
+    // evidence can be restored. Others appear through their specific tools.
+    final ids=current(before).map((o)=>o.id).toSet();
+    final nextIds=current(after).map((o)=>o.id).toSet();
+    final x=jsonDecode(previous) as Map<String,dynamic>;
+    final y=jsonDecode(next) as Map<String,dynamic>;
+    final safe=ids.length==nextIds.length&&ids.containsAll(nextIds)&&
+        jsonEncode(x['template'])==jsonEncode(y['template'])&&
+        jsonEncode(x['bindings'])==jsonEncode(y['bindings'])&&
+        jsonEncode(x['cursor'])==jsonEncode(y['cursor'])&&
+        jsonEncode(x['target'])==jsonEncode(y['target'])&&
+        jsonEncode(before.completions.map((c)=>c.toJson()).toList())==
+        jsonEncode(after.completions.map((c)=>c.toJson()).toList());
+    final changes=[...b.changes,PlanChange(label:label,at:now,week:b.week,
+      before:safe?previous:'',after:safe?next:'')];
+    return after.copyWith(adaptation:b.copyWith(changes:changes.skip(
+      changes.length>12?changes.length-12:0).toList()));
+  }
+
+  static bool canUndoChange(TrainingProgram p, DateTime now, PlanChange change) {
+    final state=p.adaptation;
+    if(state==null||change.reverted||change.before.isEmpty||
+        state.week!=TrainingProgram.localWeekStart(now)||state.week!=change.week||
+        state.occurrences.any((o)=>_pending(o)&&state.bindings.containsValue(o.id))) {
+      return false;
+    }
+    final eligible=state.changes.where((c)=>!c.reverted).toList();
+    final last=eligible.isEmpty?null:eligible.last;
+    if(!identical(last,change)||_correctionSnapshot(p)!=change.after)return false;
+    try {
+      final before=jsonDecode(change.before) as Map<String,dynamic>;
+      final after=jsonDecode(change.after) as Map<String,dynamic>;
+      if(before['rows'] is! List||before['pauses'] is! List||
+          before['blocked'] is! List||before['available'] is! List)return false;
+      // Past pause duration affects elapsed program time. Resume it rather
+      // than rewriting it on a later civil day.
+      return day(change.at)==day(now)||jsonEncode(before['pauses'])==jsonEncode(after['pauses']);
+    } on FormatException {
+      return false;
+    } on TypeError {
+      return false;
+    }
+  }
+
+  static TrainingProgram undoChange(TrainingProgram program, Iterable<Routine> routines,
+      DateTime now, DateTime changeAt, String label) {
+    final p=prepare(program,routines,now), state=p.adaptation!;
+    final matches=state.changes.where((c)=>c.at==changeAt&&c.label==label&&!c.reverted).toList();
+    final change=matches.isEmpty?null:matches.last;
+    if(change==null||!canUndoChange(p,now,change)) {
+      throw StateError('El cambio ya no se puede deshacer sin afectar otros registros.');
+    }
+    final data=jsonDecode(change.before) as Map<String,dynamic>;
+    final restored=(data['rows'] as List).map((o)=>
+      PlanOccurrence.fromJson(Map<String,dynamic>.from(o as Map))).toList();
+    final currentRows=current(p);
+    final currentIds=currentRows.map((o)=>o.id).toSet();
+    if(restored.length!=currentIds.length||restored.map((o)=>o.id).toSet().length!=currentIds.length||
+        restored.any((o)=>!currentIds.contains(o.id)||o.week!=state.week||o.archived||
+          currentRows.firstWhere((x)=>x.id==o.id).routineId!=o.routineId||
+          (o.status==PlanOccurrenceStatus.completed||currentRows.firstWhere((x)=>x.id==o.id).status==PlanOccurrenceStatus.completed)&&
+          jsonEncode(o.toJson())!=jsonEncode(currentRows.firstWhere((x)=>x.id==o.id).toJson()))) {
+      throw StateError('El cambio no coincide con las sesiones actuales.');
+    }
+    // Keep every non-current/archived occurrence and all actual completions.
+    return _replace(p.copyWith(adaptation:state.copyWith(
+      pauses:(data['pauses'] as List).map((o)=>PlanPause.fromJson(Map<String,dynamic>.from(o as Map))).toList(),
+      unavailableDays:(data['blocked'] as List).cast<String>().map(DateTime.parse).toList(),
+      exceptionalAvailableDays:(data['available'] as List).cast<String>().map(DateTime.parse).toList(),
+      changes:[for(final c in state.changes)if(identical(c,change))c.markReverted()else c],
+    )),[...state.occurrences.where((o)=>!currentIds.contains(o.id)),...restored]);
   }
 }
