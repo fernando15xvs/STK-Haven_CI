@@ -17,6 +17,10 @@ class _RecoveryStub extends RecoveryNotifier {
   @override
   RecoveryCheckIn? build() => value;
   @override
+  Object? get storageIdentity=>null;
+  @override
+  bool matchesStorage(Object? expected)=>expected==null;
+  @override
   List<RecoveryCheckIn> recent({int? limit=14}) => state==null?const []:[state!];
   @override
   Future<void> save({required int energy,required int sleep,required int stress,required int soreness,
@@ -191,10 +195,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
     expect(find.byType(AppRatingSelector),findsNothing);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag,isTrue);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).showDragHandle,isTrue);
+    expect(find.byIcon(Icons.close),findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('recovery_summary_Energía'))).data,'4/5');
-    await tester.tap(find.text('Editar check-in'));
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     expect(tester.widget<AppRatingSelector>(find.widgetWithText(AppRatingSelector,'Energía')).value,4);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag,isFalse);
+    await tester.tapAt(const Offset(10,10));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppRatingSelector),findsWidgets);
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
@@ -233,8 +244,11 @@ void main() {
     expect(stub.writes,1);
     expect(find.byKey(const ValueKey('recovery_summary_body')),findsOneWidget);
     expect(find.byType(AppRatingSelector),findsNothing);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag,isTrue);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).showDragHandle,isTrue);
+    expect(find.byIcon(Icons.close),findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('recovery_summary_Energía'))).data,'4/5');
-    await tester.tap(find.text('Editar check-in'));
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     await rating('Energía',3);
     await action('Siguiente');
@@ -267,7 +281,7 @@ void main() {
     await rate('Estrés',2);
     await rate('Fatiga muscular',2);
     expect(find.text('Zonas fatigadas (opcional)'),findsOneWidget);
-    await tester.tap(find.text('Atrás'));
+    await tester.tap(find.byTooltip('Paso anterior'));
     await tester.pumpAndSettle();
     expect(tester.widget<AppRatingSelector>(find.widgetWithText(AppRatingSelector,'Calidad del sueño')).value,4);
     await tester.tap(find.text('Siguiente'));
@@ -284,13 +298,13 @@ void main() {
     await tester.ensureVisible(input);
     await tester.enterText(input,'Nota de prueba');
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Cerrar check-in'));
+    await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.text('¿Descartar cambios?'),findsOneWidget);
     await tester.tap(find.text('Seguir editando'));
     await tester.pumpAndSettle();
     expect(find.text('Nota de prueba'),findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar check-in'));
+    await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Descartar'));
     await tester.pumpAndSettle();
@@ -298,3 +312,4 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 }
+

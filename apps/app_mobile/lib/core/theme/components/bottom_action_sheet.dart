@@ -14,9 +14,11 @@ class BottomActionSheet {
   /// Route geometry shared by stateful editors and simple sheets.
   static Future<T?> open<T>({required BuildContext context, required WidgetBuilder builder,
     bool isScrollControlled = true, Color? backgroundColor, bool showClose = false,
-    bool confirmDiscard = false}) =>
+    bool confirmDiscard = false, bool readOnly = false}) =>
       showModalBottomSheet<T>(context: context, useSafeArea: true, isScrollControlled: isScrollControlled,
-        isDismissible: false, enableDrag: false, showDragHandle: false,
+        isDismissible: readOnly && !confirmDiscard,
+        enableDrag: readOnly && !confirmDiscard,
+        showDragHandle: readOnly && !confirmDiscard,
         backgroundColor: backgroundColor ?? AppColors.of(context).surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppUiTokens.of(context).cardRadius + 4))),
         sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
@@ -89,7 +91,8 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
 class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({super.key, required this.title, required this.content,
     required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar',
-    this.headerAction, this.maxHeightFraction, this.closeKey, this.keyboardAccessory});
+    this.headerAction, this.maxHeightFraction, this.closeKey, this.keyboardAccessory,
+    this.showCloseButton = true});
   final String title;
   final Widget content;
   final VoidCallback? onClose;
@@ -101,6 +104,7 @@ class AppSheetFrame extends StatelessWidget {
   final double? maxHeightFraction;
   final Key? closeKey;
   final Widget? keyboardAccessory;
+  final bool showCloseButton;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +114,8 @@ class AppSheetFrame extends StatelessWidget {
         Expanded(child: Semantics(header: true, child: Text(title,
           style: Theme.of(context).textTheme.titleLarge))),
         if(headerAction!=null) headerAction!,
-        IconButton(key: closeKey, tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
+        if (showCloseButton)
+          IconButton(key: closeKey, tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close)),
       ]));
     final body = Padding(padding: padding ?? ui.pageInsets(top: 0, bottom: ui.itemGap),
       child: content);
@@ -193,3 +198,4 @@ class _ExplicitCloseFrameState<T> extends State<_ExplicitCloseFrame<T>> {
       ]));
   }
 }
+

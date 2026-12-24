@@ -83,6 +83,7 @@ void main() {
                 }
                 expect(colors.cardBorder(null),borders?colors.surfaceBorder:Colors.transparent);
                 expect(colors.cardBorder(colors.primary),colors.primary);
+                expect(colors.cardBorder(colors.primary,decorative:true),borders?colors.primary:Colors.transparent);
                 expect((theme.cardTheme.shape as RoundedRectangleBorder).side.color,colors.decorativeCardBorder);
                 expect((theme.inputDecorationTheme.focusedBorder as OutlineInputBorder).borderSide.color,colors.primary);
                 expect((theme.inputDecorationTheme.enabledBorder as OutlineInputBorder).borderSide.color,colors.controlBorder);
@@ -114,11 +115,13 @@ void main() {
       home:Scaffold(body:Column(children:[
         const PremiumCard(key:ValueKey('plain-card'),child:Text('Datos')),
         PremiumCard(key:const ValueKey('selected-card'),borderColor:palette.primary,child:const Text('Seleccionado')),
+        PremiumCard(key:const ValueKey('decorative-card'),borderColor:palette.primary,decorativeBorder:true,child:const Text('Decoración')),
       ]))));
     BoxDecoration decoration(String key)=>tester.widget<AnimatedContainer>(
       find.descendant(of:find.byKey(ValueKey(key)),matching:find.byType(AnimatedContainer))).decoration! as BoxDecoration;
     expect((decoration('plain-card').border! as Border).top.color,Colors.transparent);
     expect((decoration('selected-card').border! as Border).top.color,palette.primary);
+    expect((decoration('decorative-card').border! as Border).top.color,Colors.transparent);
     expect(decoration('plain-card').boxShadow,isNotEmpty);
   });
 
@@ -233,3 +236,4 @@ class _NonlinearFixture extends TextScaler {
   @override
   double get textScaleFactor => 2;
 }
+

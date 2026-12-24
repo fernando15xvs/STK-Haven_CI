@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_summary_controls.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
 import 'package:gym_tracker/core/theme/components/app_menu_label.dart';
 import 'hydration_record_action.dart';
@@ -151,17 +152,9 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.water_drop_outlined, color: colors.primary, size: 21),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  widget.compact ? 'Agua' : 'Hidratación diaria',
-                  style: AppTypography.labelLarge,
-                ),
-              ),
-              if(widget.compact) AppContextMenu<int>(
+          AppMetricHeader(icon:Icons.water_drop_outlined,
+            title:widget.compact?'Agua':'Hidratación diaria',
+            action:widget.compact?AppContextMenu<int>(
                   tooltip: 'Más cantidades y acciones de agua',
                   icon: Icon(Icons.more_horiz, color: colors.textSecondary),
                   enabled: !_addingWater,
@@ -170,9 +163,7 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
                     for(final amount in [250,500,750])if(amount!=preferences.bottleMl)PopupMenuItem(value:amount,child:AppMenuLabel(icon:Icons.water_drop_outlined,label:'+$amount ml')),
                     if(hydration.canUndoLast)const PopupMenuItem(value:0,child:AppMenuLabel(icon:Icons.undo,label:'Deshacer registro')),
                   ],
-                ),
-            ],
-          ),
+                ):null),
           const SizedBox(height: AppSpacing.xs),
           Text(
             '${format.format(hydration.waterMl)} ml',
@@ -187,16 +178,7 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
             ),
           ),
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
-          ClipRRect(
-            borderRadius: AppRadius.sm_,
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 7,
-              backgroundColor: colors.surfaceBorder,
-              color: colors.primary,
-              semanticsLabel: 'Progreso de hidratación',
-            ),
-          ),
+          AppRecordedProgress(value:progress,label:'Registro de hidratación'),
           if (!widget.compact) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -220,7 +202,7 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
           ],
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
           if (widget.compact)
-            SizedBox(width:double.infinity,child:OutlinedButton(
+            SizedBox(width:double.infinity,child:FilledButton.tonal(
               key: const ValueKey('home_hydration_quick_add'),
               onPressed: _addingWater ? null : () => _addWater(preferences.bottleMl),
               child: Text('+${preferences.bottleMl} ml'),
@@ -248,3 +230,4 @@ class _HydrationWidgetState extends ConsumerState<HydrationWidget>
     );
   }
 }
+

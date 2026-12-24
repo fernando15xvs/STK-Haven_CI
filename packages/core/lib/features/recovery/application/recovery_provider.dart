@@ -120,6 +120,8 @@ class _RecoveryHistoryRevision extends Notifier<int> {
 class RecoveryNotifier extends Notifier<RecoveryCheckIn?> {
   Box<dynamic> get _box => Hive.box(HiveBoxes.recovery);
   Object? get storageIdentity => Hive.isBoxOpen(HiveBoxes.recovery)?RecoveryStorageLease(_box):null;
+  bool matchesStorage(Object? expected) => expected is RecoveryStorageLease &&
+      Hive.isBoxOpen(HiveBoxes.recovery) && expected.matches(_box);
   Future<void> _pending=Future<void>.value();
 
   @override
@@ -218,3 +220,4 @@ final recoveryHistoryProvider = Provider<List<RecoveryCheckIn>>((ref) {
   ref.watch(_recoveryHistoryRevisionProvider);
   return ref.read(recoveryProvider.notifier).recent(limit: null);
 });
+

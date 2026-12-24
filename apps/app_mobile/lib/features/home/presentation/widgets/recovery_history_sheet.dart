@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_summary_controls.dart';
 import 'package:core/features/recovery/application/recovery_history.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/recovery/application/recovery_performance_correlation.dart';
@@ -99,7 +100,7 @@ class _PerformanceCorrelationCard extends StatelessWidget {
     final color = _associationColor(context, insight.association);
     final minimum = RecoveryPerformanceInsight.minimumComparableSessions;
 
-    return PremiumCard(borderColor:color.withValues(alpha:0.3),
+    return PremiumCard(decorativeBorder:true,borderColor:color.withValues(alpha:0.3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -233,7 +234,7 @@ class _PerformanceCorrelationCard extends StatelessWidget {
                 ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Divider(color: AppColors.of(context).surfaceBorder),
+          const AppDecorativeDivider(),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Asociación descriptiva, no demuestra causa. No recomienda aumentar carga ni entrenar con dolor.',
@@ -318,7 +319,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,borderColor:color.withValues(alpha:0.28),
+    return PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,decorativeBorder:true,borderColor:color.withValues(alpha:0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -611,3 +612,4 @@ String _signedPercent(double value) {
   final prefix = value > 0 ? '+' : '';
   return '$prefix${value.toStringAsFixed(1)}%';
 }
+

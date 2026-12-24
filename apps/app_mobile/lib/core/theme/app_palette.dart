@@ -109,8 +109,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Decorative card outlines are independent of interactive affordances.
   Color get decorativeCardBorder => showCardBorders ? surfaceBorder : Colors.transparent;
   Color get controlBorder => textDisabled;
-  Color cardBorder(Color? requested) => requested != null && requested != surfaceBorder
-      ? requested : decorativeCardBorder;
+  Color cardBorder(Color? requested, {bool decorative = false}) {
+    if (decorative && !showCardBorders) return Colors.transparent;
+    return requested != null && requested != surfaceBorder
+        ? requested : decorativeCardBorder;
+  }
   List<BoxShadow> get shadows => elevatedCards
       ? [
           BoxShadow(
@@ -162,3 +165,4 @@ class AppColors extends ThemeExtension<AppColors> {
     );
   }
 }
+

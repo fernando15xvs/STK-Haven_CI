@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_summary_controls.dart';
 import 'package:gym_tracker/core/theme/components/section_heading.dart';
 import 'dart:async';
 
@@ -194,10 +195,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
               const _DailyMessageCard(),
             ],
             SizedBox(height: AppUiTokens.of(context).sectionGap),
-            Row(
-              children: [
-                const Expanded(child:SectionHeading(title:'Recuperación')),
-                TextButton.icon(
+            SectionHeadingRow(
+              heading:const SectionHeading(title:'Recuperación'),
+              action:TextButton.icon(
                   key:const ValueKey('home_open_nutrition_plan'),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
@@ -210,12 +210,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                       builder:(_)=>const NutritionIntelligencePageMobile(),
                     ),
                   ),
-                  icon:const Icon(Icons.favorite_outline_rounded,size:18),
+                  icon:const Icon(Icons.chevron_right,size:18),
                   label:const Text('Bienestar'),
                 ),
-              ],
             ),
-            const SizedBox(height: AppSpacing.xxs),
+            SizedBox(height: AppUiTokens.of(context).itemGap / 2),
             RecoveryCheckInCard(
               compact: true,
               trainingContext: activeWorkout.isActive
@@ -248,7 +247,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
             if (recentWorkout != null || recentPR != null) ...[
               SizedBox(height: AppUiTokens.of(context).sectionGap),
               const SectionHeading(title:'Novedades'),
-              const SizedBox(height: AppSpacing.xs),
+              SizedBox(height: AppUiTokens.of(context).itemGap),
               _RecentGrid(
                 lastWorkout: recentWorkout,
                 recentPR: recentPR,
@@ -311,6 +310,7 @@ class _DailyMessageCard extends ConsumerWidget {
           padding: AppUiTokens.of(context).compactCardInsets,
           backgroundColor: colors.primaryFaded,
           borderColor: colors.primary.withValues(alpha: 0.20),
+          decorativeBorder: true,
           onTap: canRetry ? () {
             if (failed) ref.read(bibleInitProvider.notifier).initialize();
             ref.invalidate(dailyVerseProvider);
@@ -357,10 +357,11 @@ class _DailyMessageCard extends ConsumerWidget {
             padding: const EdgeInsets.all(AppSpacing.sm),
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const DailyVersePage()),
+              MaterialPageRoute(builder: (_) => const DailyVersePage(openDailyMessage: true)),
             ),
             backgroundColor: colors.primaryFaded,
             borderColor: colors.primary.withValues(alpha: 0.20),
+            decorativeBorder: true,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -457,7 +458,7 @@ class _RecentGrid extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [for (var i = 0; i < cards.length; i++) ...[
-          if (i > 0) const Divider(height: 1),
+          if (i > 0) const AppDecorativeDivider(),
           cards[i],
         ]]),
     );
@@ -597,3 +598,4 @@ class _HomeRecentRow extends StatelessWidget {
     ),
   );
 }
+

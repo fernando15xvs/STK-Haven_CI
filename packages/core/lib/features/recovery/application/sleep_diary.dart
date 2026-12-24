@@ -132,6 +132,8 @@ final sleepDiaryProvider=NotifierProvider<SleepDiaryNotifier,SleepDiary>(SleepDi
 class SleepDiaryNotifier extends Notifier<SleepDiary> {
   SleepDiaryRepository get _repository=>ref.read(sleepDiaryRepositoryProvider);
   Object? get storageIdentity=>Hive.isBoxOpen(HiveBoxes.metadata)?RecoveryStorageLease(_repository.box):null;
+  bool matchesStorage(Object? expected) => expected is RecoveryStorageLease &&
+      Hive.isBoxOpen(HiveBoxes.metadata) && expected.matches(_repository.box);
   Future<void> _pending=Future<void>.value();
   @override
   SleepDiary build()=>Hive.isBoxOpen(HiveBoxes.metadata)
@@ -168,3 +170,4 @@ class SleepDiaryNotifier extends Notifier<SleepDiary> {
     _mutate((diary)=>diary.resolveSetup(),expectedStorage:expectedStorage);
   void refresh()=>state=_repository.read();
 }
+

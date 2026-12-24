@@ -44,8 +44,8 @@ void main() {
     expect(section, contains('stateAsync.when('));
     expect(section, contains('loadingCard(providerError: true)'));
     expect(section, contains('ref.invalidate(dailyVerseProvider)'));
-    expect(section, contains('const DailyVersePage()'));
-    expect(section.split('const DailyVersePage()').length - 1, 1);
+    expect(section, contains('const DailyVersePage(openDailyMessage: true)'));
+    expect(section.split('const DailyVersePage(openDailyMessage: true)').length - 1, 1);
     expect(section, isNot(contains("'MENSAJE DE HOY'")));
     expect(section, isNot(contains("const Text('Leer completo')")));
   });
@@ -74,9 +74,9 @@ void main() {
     // its saved-record state is read-only until explicit editing.
     expect(card, contains('await BottomActionSheet.open<String>('));
     expect(card, contains('editing = _record == null || widget.edit;'));
-    expect(card, contains('if(!editing && _record!=null)'));
-    expect(card, contains('_RecoveryRecordSummary(record:_record!'));
-    expect(card, contains('onEdit:_editRecord'));
+    expect(card, contains('readOnly: true'));
+    expect(card, contains('_RecoveryRecordSummary(record: latest'));
+    expect(card, contains("Navigator.pop(context, 'edit')"));
     expect(card, contains('date:widget.date,expectedStorage:storage'));
     expect(card, contains('ref.read(recoveryProvider.notifier).recent(limit:null)'));
     expect(card, contains("result == 'history'"));
@@ -103,3 +103,4 @@ void main() {
     expect(recovery.readAsStringSync(),contains('compact || history.isEmpty'));
   });
 }
+

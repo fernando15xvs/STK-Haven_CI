@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_summary_controls.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,8 @@ import 'package:core/features/faith/application/reflection_journal_provider.dart
 import 'reflection_history_page.dart';
 
 class DailyVersePage extends ConsumerStatefulWidget {
-  const DailyVersePage({super.key});
+  const DailyVersePage({super.key, this.openDailyMessage = false});
+  final bool openDailyMessage;
 
   @override
   ConsumerState<DailyVersePage> createState() => _DailyVersePageState();
@@ -24,6 +26,7 @@ class DailyVersePage extends ConsumerStatefulWidget {
 class _DailyVersePageState extends ConsumerState<DailyVersePage> {
   bool _saving = false;
   bool _openingChapter = false;
+  String? _routeMood;
 
   Future<void> _readChapter(String book, int chapter) async {
     if (_openingChapter) return;
@@ -51,7 +54,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
   Widget build(BuildContext context) {
     final tokens = AppUiTokens.of(context);
     final stateAsync = ref.watch(dailyVerseProvider);
-    final mood = stateAsync.value?.mood ?? 'General';
+    final mood = _routeMood ?? (widget.openDailyMessage ? 'General' : stateAsync.value?.mood ?? 'General');
     final moodAsync = mood == 'General'
         ? null
         : ref.watch(moodPassageProvider(mood));
@@ -95,13 +98,14 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                 spacing: tokens.itemGap/2,
                 runSpacing: tokens.itemGap/2,
                 children: ContextualPassageCatalog.moodOptions.map((m) {
-                  final isSelected = state.mood == m;
+                  final isSelected = mood == m;
                   return AppFilterChoice(
                     label: Text(m),
                     selected: isSelected,
                     accentSelection: true,
                     onSelected: (selected) {
                       if (selected) {
+                        setState(() => _routeMood = m);
                         ref.read(dailyVerseProvider.notifier).changeMood(m);
                       }
                     },
@@ -123,7 +127,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
               loading: () => const SizedBox.shrink(),
               error: (err, stack) => const SizedBox(),
               data: (state) {
-                if (state.isLoading || (state.mood != 'General' &&
+                if (state.isLoading || (mood != 'General' &&
                     moodAsync?.isLoading == true)) {
                   return const Center(
                     child: Padding(
@@ -132,15 +136,19 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                     ),
                   );
                 }
-                final verse = state.mood == 'General'
+                final verse = mood == 'General'
                     ? state.verse
                     : moodAsync?.value;
+                if (mood != 'General' && moodAsync?.hasError == true) {
+                  return TextButton.icon(onPressed: () => ref.invalidate(moodPassageProvider(mood)),
+                    icon: const Icon(Icons.refresh),label: const Text('Reintentar reflexión'));
+                }
                 if (verse == null) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 32),
                       child: Text(
-                        state.mood == 'General'
+                        mood == 'General'
                             ? 'Preparando el contenido...\nVuelve en un momento.'
                             : 'No se encontró un pasaje para este estado de ánimo. Prueba otra opción o vuelve a General.',
                         textAlign: TextAlign.center,
@@ -167,7 +175,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                             style: AppTypography.bodyLarge.copyWith(
                               height: 1.5, fontStyle: FontStyle.italic,
                             ),
-                            textAlign: TextAlign.center,
+                            textAlign: TextAlign.start,
                           ),
                           SizedBox(height: tokens.itemGap),
                           Text(
@@ -178,7 +186,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                             ),
                           ),
                           SizedBox(height: tokens.itemGap),
-                          Divider(color: AppColors.of(context).surfaceBorder),
+                          const AppDecorativeDivider(),
                           ContextualPassageDetails(
                             verse: verse,
                             compact: true,
@@ -195,7 +203,7 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
                           setState(() => _saving = true);
                           try {
                             await ref.read(reflectionJournalProvider.notifier)
-                                .saveVerse(verse, state.mood);
+                                .saveVerse(verse, mood);
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('Reflexión guardada.')),
@@ -260,3 +268,4 @@ class _DailyVersePageState extends ConsumerState<DailyVersePage> {
     );
   }
 }
+

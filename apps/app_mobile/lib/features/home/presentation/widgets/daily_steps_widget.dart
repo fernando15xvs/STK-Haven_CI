@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_summary_controls.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 
@@ -262,13 +263,7 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.directions_walk_rounded, color: colors.primary, size: 21),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(child: Text('Pasos', style: AppTypography.labelLarge)),
-            ],
-          ),
+          const AppMetricHeader(icon:Icons.directions_walk_rounded,title:'Pasos'),
           const SizedBox(height: AppSpacing.xs),
           Text(
             hasReading?format.format(state.steps):'—',
@@ -283,16 +278,8 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
             ),
           ),
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
-          ClipRRect(
-            borderRadius: AppRadius.sm_,
-            child: LinearProgressIndicator(
-              value: hasReading?progress:0.0,
-              minHeight: 7,
-              backgroundColor: colors.surfaceBorder,
-              color: colors.primary,
-              semanticsLabel: hasReading?'Progreso de pasos':'Sin lectura de pasos',
-            ),
-          ),
+          AppRecordedProgress(value:hasReading?progress:null,
+            label:hasReading?'Registro de pasos':'Sin lectura de pasos'),
           SizedBox(height: widget.compact ? AppSpacing.xs : AppSpacing.sm),
           Tooltip(
             key:const ValueKey('home_steps_reading_provenance'),
@@ -310,7 +297,10 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
               ),
             ),
           ),
-          if ((!state.deviceSynced || _readFailed) &&
+          if (_readFailed && _accessStatus == DailyStepsAccessStatus.authorized)
+            TextButton.icon(onPressed:_busy?null:()=>_refreshFromDevice(),
+              icon:const Icon(Icons.refresh),label:const Text('Reintentar'))
+          else if ((!state.deviceSynced || _readFailed) &&
               _accessStatus != DailyStepsAccessStatus.authorized) ...[
             const SizedBox(height: AppSpacing.xs),
             Align(
@@ -353,3 +343,4 @@ class _DailyStepsWidgetState extends ConsumerState<DailyStepsWidget>
     );
   }
 }
+

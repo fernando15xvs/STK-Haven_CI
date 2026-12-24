@@ -9,6 +9,8 @@ class PremiumCard extends StatefulWidget {
   final VoidCallback? onTap;
   final Color? backgroundColor;
   final Color? borderColor;
+  /// Explicitly mark customized, non-semantic outlines as decorative.
+  final bool decorativeBorder;
 
   const PremiumCard({
     super.key,
@@ -17,6 +19,7 @@ class PremiumCard extends StatefulWidget {
     this.onTap,
     this.backgroundColor,
     this.borderColor,
+    this.decorativeBorder = false,
   });
 
   @override
@@ -64,7 +67,7 @@ class _PremiumCardState extends State<PremiumCard> {
       ),
       padding: widget.padding ?? EdgeInsets.all(ui.cardPadding),
       decoration: AppCardSurface.decoration(context,
-        background: bgColor, border: bColor),
+        background: bgColor, border: bColor, decorativeBorder: widget.decorativeBorder),
       child: widget.child,
     );
 
@@ -83,3 +86,4 @@ class _PremiumCardState extends State<PremiumCard> {
     );
   }
 }
+

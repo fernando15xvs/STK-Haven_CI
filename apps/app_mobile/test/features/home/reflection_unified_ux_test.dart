@@ -32,6 +32,9 @@ void main() {
     expect(reader, isNot(contains('favoritesProvider')));
     expect(profile, isNot(contains('const ReflectionHistoryPage()')));
     expect(daily, contains('const ReflectionHistoryPage()'));
+    expect(daily, contains("widget.openDailyMessage ? 'General'"));
+    expect(history, contains('maxLines: expanded ? null : 3'));
+    expect(history, contains('accentSelection: true'));
     expect(history, contains('PremiumCard('));
     expect(history, contains('Cargar más reflexiones'));
     expect(history, contains('ScrollViewKeyboardDismissBehavior.onDrag'));
@@ -71,3 +74,4 @@ void main() {
     }
   }
 }
+

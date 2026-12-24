@@ -13,6 +13,8 @@ class _SleepStub extends SleepDiaryNotifier {
   @override
   Object? get storageIdentity=>null;
   @override
+  bool matchesStorage(Object? expected)=>expected==null;
+  @override
   Future<void> saveNight(DateTime date,int minutes,{int? quality,Object? expectedStorage})async{
     writes++;state=state.withEntry(date,minutes);
   }
@@ -40,7 +42,9 @@ void main(){
       final stub=await mount(tester,SleepDiary.empty().withGoal(480),width:width,scale:scale);
       expect(fixedDate,findsOneWidget);
       expect(tester.widget(save),isA<FilledButton>());
-      expect(tester.getCenter(save).dy,greaterThan(tester.getCenter(find.byTooltip('Cerrar sueño')).dy));
+      expect(find.byTooltip('Cerrar sueño'),findsNothing);
+      expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag,isFalse);
+      expect(find.text('Cancelar'),findsOneWidget);
       expect(find.text('Gestionar sueño'),findsNothing);
       expect(find.text('Fecha de despertar'),findsNothing);
       expect(find.text('Calidad percibida'),findsNothing);
@@ -78,15 +82,22 @@ void main(){
       expect(find.byType(TextField),findsNothing);
       expect(stub.writes,1);
       expect(tester.widget<Text>(find.byKey(const ValueKey('sleep_saved_duration'))).data,'8 h');
-      await tester.ensureVisible(find.text('Editar duración'));
-      await tester.tap(find.text('Editar duración'));
+      await tester.ensureVisible(find.text('Editar'));
+      await tester.tap(find.text('Editar'));
       await tester.pumpAndSettle();
       final saveWidget=tester.widget(save);
       expect(saveWidget is TextButton?saveWidget.onPressed:(saveWidget as FilledButton).onPressed,isNull);
-      await tester.tap(find.byTooltip('Cerrar sueño'));
+      await tester.ensureVisible(find.text('Cancelar'));
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sleep_saved_duration')),findsOneWidget);
+      expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag,isTrue);
+      expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).showDragHandle,isTrue);
+      await tester.tapAt(const Offset(10,10));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home_sleep_duration')),findsOneWidget);
       expect(find.byKey(const ValueKey('sleep_saved_duration')),findsNothing);
+      expect(stub.writes,1);
       expect(tester.takeException(),isNull);
     });
   }
@@ -97,7 +108,7 @@ void main(){
     await tester.tap(find.text('Ahora no'));
     await tester.pumpAndSettle();
     expect(find.text('Configurar sueño'),findsNothing);
-    await tester.tap(find.byTooltip('Cerrar sueño'));await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Cancelar'));await tester.tap(find.text('Cancelar'));await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('home_sleep_card')));await tester.pumpAndSettle();
     expect(find.text('Configurar sueño'),findsNothing);
     expect(tester.takeException(),isNull);
@@ -113,3 +124,4 @@ void main(){
     expect(tester.takeException(),isNull);
   });
 }
+

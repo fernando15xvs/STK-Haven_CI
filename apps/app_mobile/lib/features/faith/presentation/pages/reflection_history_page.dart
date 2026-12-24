@@ -152,6 +152,7 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
                               AppFilterChoice(
                                 label: const Text('Todas'),
                                 selected: activeMood == null,
+                                accentSelection: true,
                                 onSelected: (_) => setState(() {
                                   _mood = null;
                                   _limit = _pageSize;
@@ -162,6 +163,7 @@ class _ReflectionHistoryPageState extends ConsumerState<ReflectionHistoryPage> {
                                 AppFilterChoice(
                                   label: Text(mood),
                                   selected: activeMood == mood,
+                                  accentSelection: true,
                                   onSelected: (_) => setState(() {
                                     _mood = mood;
                                     _limit = _pageSize;
@@ -258,14 +260,21 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-class _ReflectionCard extends StatelessWidget {
+class _ReflectionCard extends StatefulWidget {
   final ReflectionJournalEntry entry;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   const _ReflectionCard({required this.entry, required this.onEdit, required this.onDelete});
 
   @override
+  State<_ReflectionCard> createState() => _ReflectionCardState();
+}
+class _ReflectionCardState extends State<_ReflectionCard> {
+  bool expanded = false;
+  @override
   Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final tokens = AppUiTokens.of(context);
     return PremiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,8 +303,8 @@ class _ReflectionCard extends StatelessWidget {
               AppContextMenu<String>(
                 tooltip: 'Opciones de reflexión',
                 onSelected: (value) {
-                  if (value == 'note') onEdit();
-                  if (value == 'delete') onDelete();
+                  if (value == 'note') widget.onEdit();
+                  if (value == 'delete') widget.onDelete();
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'note', child: AppMenuLabel(icon: Icons.edit_outlined,label:'Editar nota')),
@@ -305,10 +314,12 @@ class _ReflectionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: tokens.itemGap/2),
           Text(
             '“${entry.verseText}”',
             style: AppTypography.bodyLarge.copyWith(height: 1.5),
+            maxLines: expanded ? null : 3,
+            overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
           ),
           const SizedBox(height: 8),
           Text(
@@ -317,7 +328,12 @@ class _ReflectionCard extends StatelessWidget {
               color: AppColors.of(context).primary,
             ),
           ),
-          if (entry.note.isNotEmpty) ...[
+          TextButton.icon(onPressed:()=>setState(()=>expanded=!expanded),
+            icon:Icon(expanded?Icons.expand_less:Icons.expand_more),
+            label:Text(expanded?'Mostrar menos':'Leer reflexión')),
+          if (entry.note.isNotEmpty && !expanded)
+            Text('Nota personal registrada',style:AppTypography.bodySmall),
+          if (entry.note.isNotEmpty && expanded) ...[
             const SizedBox(height: 14),
             Container(
               width: double.infinity,
@@ -334,3 +350,4 @@ class _ReflectionCard extends StatelessWidget {
     );
   }
 }
+
