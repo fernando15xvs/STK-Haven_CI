@@ -128,6 +128,8 @@ class _Programs extends TrainingProgramListNotifier {
   @override
   List<TrainingProgram> build() => [_program];
   @override
+  Future<TrainingProgram?> reconcileActive() async => state.firstOrNull;
+  @override
   Future<TrainingProgram> adaptActive(TrainingProgram Function(TrainingProgram, List<Routine>, DateTime) command) async {
     final updated = command(state.single, _routines, ref.read(trainingDayClockProvider));
     state = [updated];
@@ -138,6 +140,8 @@ class _Programs extends TrainingProgramListNotifier {
 class _NoPrograms extends TrainingProgramListNotifier {
   @override
   List<TrainingProgram> build() => const [];
+  @override
+  Future<TrainingProgram?> reconcileActive() async => null;
 }
 
 class _NoWorkout extends ActiveWorkoutNotifier {
