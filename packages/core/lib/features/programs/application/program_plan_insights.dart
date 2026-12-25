@@ -112,10 +112,12 @@ class ProgramPlanInsights {
       initialRotationIndex:
           ProgramScheduleProjector.rotationIndexAt(program, now),
     );
-    final adapted = program.adaptation == null ? null : ProgramAdaptationPolicy.prepare(program,routines,now);
-    final futureIds = adapted == null ? next14.map((item) => item.routineId) : [
-      ...ProgramAdaptationPolicy.forecastRemainingThisWeek(adapted,routines,now),
-      ...weekPlan.nextWeekRoutineIds,
+    final forecast = program.adaptation == null ? null : ProgramWeekForecast.calculate(
+      program: program, routines: routines, now: now,
+    );
+    final futureIds = forecast == null ? next14.map((item) => item.routineId) : [
+      ...forecast.remainingRoutineIds,
+      ...forecast.nextWeekRoutineIds,
     ];
     final counts = <String, int>{};
     for (final id in futureIds) {

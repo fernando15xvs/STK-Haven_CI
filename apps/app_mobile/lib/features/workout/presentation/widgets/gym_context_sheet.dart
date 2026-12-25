@@ -209,16 +209,20 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
           SizedBox(height:ui.itemGap),
           FilledButton.icon(onPressed:_busy?null:_add,icon:const Icon(Icons.add),label:const Text('Añadir gimnasio')),
         ])),
-        for(final name in profiles.names)...[
+        for(final name in [if(profiles.habitual!=null && profiles.names.contains(profiles.habitual)) profiles.habitual!, ...profiles.names.where((n)=>n!=profiles.habitual)])...[
           PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             ListTile(contentPadding:EdgeInsets.zero,leading:Icon(profiles.habitual==name?Icons.home_outlined:Icons.location_on_outlined),
-              title:Text(profiles.displayGym(name)),subtitle:Text(profiles.habitual==name?'Habitual':'Toca para marcar como habitual'),
-              onTap:_busy?null:()=>_run(()=>ref.read(gymProfilesProvider.notifier).prefer(name)),
+              title:Text(profiles.displayGym(name)),subtitle:Text(profiles.habitual==name?'Habitual':'Guardado'),
               trailing:AppContextMenu<String>(tooltip:'Opciones de gimnasio',enabled:!_busy,
-                onSelected:(action){if(action=='rename'){_rename(name);}else{_remove(name);}},
-                itemBuilder:(_)=>const [
-                  PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar')),
-                  PopupMenuItem(value:'remove',child:AppMenuLabel(icon:Icons.close,label:'Quitar acceso')),
+                onSelected:(action){
+                  if(action=='rename'){_rename(name);}
+                  else if(action=='habitual'){_run(()=>ref.read(gymProfilesProvider.notifier).prefer(profiles.habitual==name?null:name));}
+                  else if(action=='remove'){_remove(name);}
+                },
+                itemBuilder:(_)=>[
+                  PopupMenuItem(value:'habitual',child:AppMenuLabel(icon:Icons.home_outlined,label:profiles.habitual==name?'Quitar como habitual':'Establecer como habitual')),
+                  const PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar')),
+                  const PopupMenuItem(value:'remove',child:AppMenuLabel(icon:Icons.close,label:'Quitar acceso')),
                 ])),
             Text('${profiles.inventory(name,catalog).where((g)=>g.registrations.any((e)=>!profiles.isArchived(e.id))).length} máquinas disponibles',style:AppTypography.bodySmall),
             Align(alignment:Alignment.centerLeft,child:TextButton.icon(icon:const Icon(Icons.settings_outlined),
@@ -226,9 +230,6 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
           ])),
           SizedBox(height:ui.itemGap),
         ],
-        if(profiles.habitual!=null)
-          TextButton(onPressed:_busy?null:()=>_run(()=>ref.read(gymProfilesProvider.notifier).prefer(null)),
-            child:const Text('No definir gimnasio habitual')),
       ]));
   }
 }

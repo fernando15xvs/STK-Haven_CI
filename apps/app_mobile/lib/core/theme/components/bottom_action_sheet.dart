@@ -118,7 +118,7 @@ class AppSheetFrame extends StatelessWidget {
           child:SizedBox(width:double.infinity,child:footer));
         final compact = bounds.maxHeight < 360 || MediaQuery.textScalerOf(context).scale(14)>21;
         return Column(children:[
-          Expanded(child:SingleChildScrollView(key:scrollKey,
+          Expanded(child:SingleChildScrollView(key:scrollKey,primary:false,
             keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[body,if(compact&&actions!=null)actions]))),
           if(keyboardAccessory!=null)keyboardAccessory!,

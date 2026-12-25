@@ -116,6 +116,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
     final notesController = TextEditingController(
       text: current?.technicalNotes ?? personal.technicalNotes,
     );
+    bool noteEdited = false;
     int sets = current?.targetSets ?? 3;
     int repsMin = current?.targetRepsMin ?? 8;
     int repsMax = current?.targetRepsMax ?? 12;
@@ -465,13 +466,15 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   title: 'Nota técnica',
                   collapsible: true,
                   initiallyExpanded: notesController.text.isNotEmpty,
-                  subtitle: 'Solo esta rutina · opcional',
+                  subtitle: current != null && current.technicalNotes == null && !noteEdited
+                      ? 'Heredada del perfil · editable para esta rutina'
+                      : 'Solo esta rutina · opcional',
                   child: TextField(
                     controller: notesController,
                     keyboardType:TextInputType.multiline,
                     textInputAction:TextInputAction.newline,
                     textCapitalization:TextCapitalization.sentences,
-                    onChanged: (_) => markDirty(() {}),
+                    onChanged: (_) => markDirty(() => noteEdited = true),
                     minLines: 2,
                     maxLines: 5,
                     maxLength: 1200,
@@ -574,7 +577,9 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                             ? preferredStartSide
                             : null,
                         supersetGroupId: current?.supersetGroupId,
-                        technicalNotes: notesController.text.trim(),
+                        technicalNotes: noteEdited || current == null
+                            ? notesController.text.trim()
+                            : current.technicalNotes,
                       );
                       setState(() {
                         if (index == null) {
@@ -1033,12 +1038,12 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                     color: AppColors.of(context).textSecondary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
+                  Expanded(child: Text(
                     'Arrastra el asa para cambiar el orden',
                     style: AppTypography.bodySmall.copyWith(
                       color: AppColors.of(context).textSecondary,
                     ),
-                  ),
+                  )),
                 ],
               ),
             ),
@@ -1219,41 +1224,42 @@ class _CounterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTypography.bodyMedium,
+        IconButton.outlined(
+          tooltip: 'Disminuir $label',
+          onPressed: value > min
+              ? () => onChanged((value - step).clamp(min, max).toInt())
+              : null,
+          icon: const Icon(Icons.remove, size: 18),
+        ),
+        SizedBox(
+          width: valueText == null ? 48 : 70,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(valueText ?? '$value', style: AppTypography.headlineSmall),
           ),
         ),
-        Row(
-          children: [
-            IconButton.outlined(
-              onPressed: value > min
-                  ? () => onChanged((value - step).clamp(min, max).toInt())
-                  : null,
-              icon: const Icon(Icons.remove, size: 18),
-            ),
-            SizedBox(
-              width: valueText == null ? 48 : 70,
-              child: Text(
-                valueText ?? '$value',
-                textAlign: TextAlign.center,
-                style: AppTypography.headlineSmall,
-              ),
-            ),
-            IconButton.outlined(
-              onPressed: value < max
-                  ? () => onChanged((value + step).clamp(min, max).toInt())
-                  : null,
-              icon: const Icon(Icons.add, size: 18),
-            ),
-          ],
+        IconButton.outlined(
+          tooltip: 'Aumentar $label',
+          onPressed: value < max
+              ? () => onChanged((value + step).clamp(min, max).toInt())
+              : null,
+          icon: const Icon(Icons.add, size: 18),
         ),
       ],
     );
+    final title = Text(label, style: AppTypography.bodyMedium);
+    return LayoutBuilder(builder: (context, bounds) {
+      if (bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(14) > 21) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [title, Align(alignment: Alignment.centerRight, child: controls)],
+        );
+      }
+      return Row(children: [Expanded(child: title), controls]);
+    });
   }
 }
 

@@ -25,6 +25,51 @@ void main() {
   ProgramWeekPlan view(TrainingProgram p,DateTime now)=>
     ProgramWeekPlan.calculate(program:p,routines:const [],now:now);
 
+  test('weekly scenarios share one distribution without changing the plan', () {
+    final p = prepare(plan(), thu);
+    final before = p.toJson();
+    final forecast = ProgramWeekForecast.calculate(
+      program: p, routines: const [], now: thu,
+    );
+    final noMore = ProgramWeekForecast.calculate(
+      program: p, routines: const [], now: thu,
+      assumeRemainingAvailable: false,
+    );
+    expect(forecast.remainingRoutineIds, isNotEmpty);
+    expect(forecast.nextWeekRoutineIds, view(p, thu).nextWeekRoutineIds);
+    expect(noMore.remainingRoutineIds, isEmpty);
+    expect(noMore.nextWeekRoutineIds,
+      rows(prepare(p, nextMonday)).map((o) => o.routineId));
+    for (final scenario in [forecast, noMore]) {
+      final ids = [...scenario.remainingRoutineIds, ...scenario.nextWeekRoutineIds];
+      expect(scenario.routineCounts.values.fold<int>(0, (a, b) => a + b), ids.length);
+      for (final id in ids.toSet()) {
+        expect(scenario.routineCounts[id], ids.where((item) => item == id).length);
+      }
+    }
+    expect(p.toJson(), before);
+    expect(forecast.routineCounts.values.fold<int>(0, (a, b) => a + b),
+      greaterThan(noMore.routineCounts.values.fold<int>(0, (a, b) => a + b)));
+  });
+
+  test('forecast respects the last program week and expired cycles', () {
+    final p = prepare(plan().copyWith(durationWeeks: 1, startedAt: DateTime(2026, 12, 21)), thu);
+    final last = ProgramWeekForecast.calculate(
+      program: p, routines: const [], now: thu,
+    );
+    expect(last.remainingRoutineIds, isNotEmpty);
+    expect(last.nextWeekRoutineIds, isEmpty);
+    for (final assume in [true, false]) {
+      final ended = ProgramWeekForecast.calculate(
+        program: p, routines: const [], now: nextMonday,
+        assumeRemainingAvailable: assume,
+      );
+      expect(ended.remainingRoutineIds, isEmpty);
+      expect(ended.nextWeekRoutineIds, isEmpty);
+      expect(ended.routineCounts, isEmpty);
+    }
+  });
+
   test('saving untouched habitual rest never blocks explicit dates',(){
     final p=prepare(plan(),wed);
     final untouched=ProgramAdaptationPolicy.editAvailability(p,const [],wed,

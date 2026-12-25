@@ -570,6 +570,23 @@ void main() {
     await tester.ensureVisible(find.text('Si no entreno más esta semana'));
     await tester.tap(find.text('Si no entreno más esta semana'));
     await tester.pumpAndSettle();
+    expect(find.text('Solo próxima semana'), findsOneWidget);
+    final distribution = find.byKey(const ValueKey('adaptive_routine_distribution'));
+    await tester.ensureVisible(distribution);
+    await tester.tap(find.text('Distribución prevista por rutina'));
+    await tester.pumpAndSettle();
+    final scenario = ProgramWeekForecast.calculate(
+      program: saved, routines: _routines, now: now,
+      assumeRemainingAvailable: false,
+    );
+    final countRows = tester.widgetList<ListTile>(
+      find.descendant(of: distribution, matching: find.byType(ListTile)),
+    );
+    final counts = countRows.map((row) => row.trailing)
+      .whereType<Text>().map((t) => t.data).whereType<String>()
+      .where((s) => s.startsWith('×')).toList();
+    expect(counts, unorderedEquals(scenario.routineCounts.values.map((v) => '×$v')));
+    expect(container.read(activeTrainingProgramProvider)!.toJson(), saved.toJson());
     expect(tester.takeException(),isNull);
   });
 

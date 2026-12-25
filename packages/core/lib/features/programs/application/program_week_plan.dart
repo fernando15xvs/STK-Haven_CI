@@ -28,6 +28,59 @@ class ProgramNextSuggestion {
   final DateTime? date;
 }
 
+/// Both projections use the same read-only scenario, including its counts.
+class ProgramWeekForecast {
+  ProgramWeekForecast._(Iterable<String> remaining, Iterable<String> next)
+      : remainingRoutineIds = List.unmodifiable(remaining),
+        nextWeekRoutineIds = List.unmodifiable(next),
+        routineCounts = Map.unmodifiable(_count([...remaining, ...next]));
+
+  final List<String> remainingRoutineIds;
+  final List<String> nextWeekRoutineIds;
+  final Map<String, int> routineCounts;
+
+  static Map<String, int> _count(Iterable<String> ids) {
+    final counts = <String, int>{};
+    for (final id in ids) {
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  static ProgramWeekForecast calculate({
+    required TrainingProgram program,
+    required Iterable<Routine> routines,
+    required DateTime now,
+    bool assumeRemainingAvailable = true,
+  }) {
+    return _fromPrepared(
+      ProgramAdaptationPolicy.prepare(program, routines, now),
+      routines, now, assumeRemainingAvailable,
+    );
+  }
+
+  static ProgramWeekForecast _fromPrepared(
+    TrainingProgram p, Iterable<Routine> routines, DateTime now,
+    bool assumeRemainingAvailable,
+  ) {
+    if (p.durationWeeks > 0 && p.weekAt(now) > p.durationWeeks) {
+      return ProgramWeekForecast._(const [], const []);
+    }
+    final nextWeek = TrainingProgram.shiftCalendarDays(p.adaptation!.week, 7);
+    final remaining = assumeRemainingAvailable
+        ? ProgramAdaptationPolicy.forecastRemainingThisWeek(p, routines, now)
+        : const <String>[];
+    final next = p.durationWeeks > 0 && p.weekAt(nextWeek) > p.durationWeeks
+        ? const <String>[]
+        : assumeRemainingAvailable
+            ? ProgramAdaptationPolicy.forecastNextWeek(p, routines, now)
+            : ProgramAdaptationPolicy.current(
+                ProgramAdaptationPolicy.prepare(p, routines, nextWeek),
+              ).map((o) => o.routineId).toList();
+    return ProgramWeekForecast._(remaining, next);
+  }
+}
+
 /// Single date-free flexible projection and calendar-aware suggestion.
 /// Future slots are estimates, not obligations or stored completions.
 class ProgramWeekPlan {
@@ -71,9 +124,7 @@ class ProgramWeekPlan {
     final target = ProgramAdaptationPolicy.targetForWeek(p, routines, now);
     final completed = p.completionsInLocalWeek(now).where((c) => !c.completedAt.isAfter(now)).length;
     final ended = p.durationWeeks > 0 && p.weekAt(now) > p.durationWeeks;
-    final nextWeek = TrainingProgram.shiftCalendarDays(state.week, 7);
-    final future = ended || p.durationWeeks > 0 && p.weekAt(nextWeek) > p.durationWeeks
-        ? const <String>[] : ProgramAdaptationPolicy.forecastNextWeek(p, routines, now);
+    final future = ProgramWeekForecast._fromPrepared(p, routines, now, true).nextWeekRoutineIds;
     return ProgramWeekPlan(weekStart: state.week, slots: List.unmodifiable(slots),
       target: target, completed: completed, isPaused: state.programPausedAt(now),
       nextWeekRoutineIds: future,

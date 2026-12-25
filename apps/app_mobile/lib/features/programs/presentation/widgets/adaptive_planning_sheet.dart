@@ -3,7 +3,6 @@ import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'dart:convert';
-import 'package:core/features/programs/application/program_plan_insights.dart';
 import 'package:core/features/programs/application/program_schedule_projector.dart';
 import 'package:core/domain/models/program_adaptation.dart';
 import 'package:core/domain/models/routine.dart';
@@ -593,11 +592,12 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
     final rows = ProgramAdaptationPolicy.current(prepared);
     final projectedDates = {for (final slot in plan.slots) slot.id: slot.date};
     final nextMonday=TrainingProgram.shiftCalendarDays(state.week,7);
-    final noMore=ProgramAdaptationPolicy.current(ProgramAdaptationPolicy.prepare(prepared,routines,nextMonday)).map((o)=>o.routineId).toList();
     final finalized = active.durationWeeks > 0 && active.weekAt(now) > active.durationWeeks;
-    final forecastOutsideCycle = active.durationWeeks > 0 && active.weekAt(nextMonday) > active.durationWeeks;
-    final forecastIds = finalized || forecastOutsideCycle ? const <String>[] :
-        _forecastNoMore ? noMore : plan.nextWeekRoutineIds;
+    final forecast = ProgramWeekForecast.calculate(
+      program: prepared, routines: routines, now: now,
+      assumeRemainingAvailable: !_forecastNoMore,
+    );
+    final forecastIds = forecast.nextWeekRoutineIds;
     final habitualDays = active.scheduleMode == ProgramScheduleMode.fixed
         ? active.fixedWeekdayRoutineIds.keys.toSet() : active.trainingWeekdays;
 
@@ -906,16 +906,18 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
               SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Si no entreno más esta semana'),
                 subtitle:const Text('Desactiva para estimar las sesiones disponibles'),value:_forecastNoMore,
                 onChanged:(v)=>setState(()=>_forecastNoMore=v)),
+              if (forecastIds.isEmpty) const ListTile(title:Text('Sin sesiones previstas')),
               for (final (i,id) in forecastIds.indexed)
               ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Text('${i+1}'),
                 title:Text(byId[id]?.name??'Rutina no disponible'))]),
           ]),
           SizedBox(height:ui.itemGap),
           ActionNavigationGroup(children:[
-            ExpansionTile(shape:const Border(),collapsedShape:const Border(),title:const Text('Distribución prevista por rutina'),
-              subtitle:const Text('Resto de esta semana y próxima'),
+            ExpansionTile(key:const ValueKey('adaptive_routine_distribution'),shape:const Border(),collapsedShape:const Border(),title:const Text('Distribución prevista por rutina'),
+              subtitle:Text(_forecastNoMore ? 'Solo próxima semana' : 'Resto de esta semana y próxima'),
               children:[
-                for(final entry in ProgramPlanInsights.calculate(program:prepared,routines:routines,now:now).next14RoutineCounts.entries)
+                if (forecast.routineCounts.isEmpty) const ListTile(title:Text('Sin sesiones previstas')),
+                for(final entry in forecast.routineCounts.entries)
                   ListTile(dense:true,title:Text(byId[entry.key]?.name??'Rutina no disponible'),
                     trailing:Text('×${entry.value}')),
               ]),
