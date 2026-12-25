@@ -94,6 +94,9 @@ class RoutineExercise {
   /// `null` means the exercise runs independently.
   final String? supersetGroupId;
 
+  /// Null inherits a legacy personal note; an empty string explicitly clears it.
+  final String? technicalNotes;
+
   const RoutineExercise({
     required this.exerciseId,
     required this.order,
@@ -114,6 +117,7 @@ class RoutineExercise {
     this.preferredUnilateralStartSide,
     this.sameWeightForBothSides,
     this.supersetGroupId,
+    this.technicalNotes,
   });
 
   SeriesRecordingMode modeForSeries(String type, int ordinal) =>
@@ -179,6 +183,7 @@ class RoutineExercise {
     bool? sameWeightForBothSides,
     String? supersetGroupId,
     bool clearSupersetGroupId = false,
+    String? technicalNotes,
   }) {
     return RoutineExercise(
       exerciseId: exerciseId ?? this.exerciseId,
@@ -202,6 +207,7 @@ class RoutineExercise {
       preferredUnilateralStartSide:
           preferredUnilateralStartSide ?? this.preferredUnilateralStartSide,
       sameWeightForBothSides:sameWeightForBothSides??this.sameWeightForBothSides,
+      technicalNotes: technicalNotes ?? this.technicalNotes,
       supersetGroupId:
           clearSupersetGroupId ? null : (supersetGroupId ?? this.supersetGroupId),
     );
@@ -256,3 +262,4 @@ class Routine {
     );
   }
 }
+

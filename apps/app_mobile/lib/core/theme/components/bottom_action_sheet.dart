@@ -92,7 +92,7 @@ class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({super.key, required this.title, required this.content,
     required this.onClose, this.footer, this.padding, this.scrollKey, this.closeTooltip='Cerrar',
     this.headerAction, this.maxHeightFraction, this.closeKey, this.keyboardAccessory,
-    this.showCloseButton = true});
+    this.showCloseButton = true, this.pageMode = false});
   final String title;
   final Widget content;
   final VoidCallback? onClose;
@@ -105,10 +105,27 @@ class AppSheetFrame extends StatelessWidget {
   final Key? closeKey;
   final Widget? keyboardAccessory;
   final bool showCloseButton;
+  /// Use the same content and action layout inside a dedicated screen.
+  final bool pageMode;
 
   @override
   Widget build(BuildContext context) {
     final ui = AppUiTokens.of(context);
+    if (pageMode) {
+      return SafeArea(top:false, child: LayoutBuilder(builder: (context, bounds) {
+        final body = Padding(padding:padding??ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap), child:content);
+        final actions = footer == null ? null : Padding(padding:ui.pageInsets(top:ui.itemGap,bottom:ui.itemGap),
+          child:SizedBox(width:double.infinity,child:footer));
+        final compact = bounds.maxHeight < 360 || MediaQuery.textScalerOf(context).scale(14)>21;
+        return Column(children:[
+          Expanded(child:SingleChildScrollView(key:scrollKey,
+            keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[body,if(compact&&actions!=null)actions]))),
+          if(keyboardAccessory!=null)keyboardAccessory!,
+          if(!compact&&actions!=null)actions,
+        ]);
+      }));
+    }
     final header = Padding(padding: ui.pageInsets(top: ui.itemGap, bottom: ui.itemGap),
       child: Row(children: [
         Expanded(child: Semantics(header: true, child: Text(title,
@@ -198,4 +215,5 @@ class _ExplicitCloseFrameState<T> extends State<_ExplicitCloseFrame<T>> {
       ]));
   }
 }
+
 

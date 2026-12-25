@@ -131,11 +131,22 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
             keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
             padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets(top:0,bottom:ui.sectionGap)),
             children:[
+              Row(children: [
+                Expanded(child: AppSearchField(controller:_search,hint:'Buscar programa o rutina',onChanged:(_)=>setState((){}))),
+                SizedBox(width: ui.itemGap / 2),
+                AppFilterButton(count: facets.length, onPressed: _openFilters),
+              ]),
+              if (facets.isNotEmpty) ...[
+                SizedBox(height: ui.itemGap / 2),
+                AppFilterSummaryBar(labels: [for (final facet in facets) facet.$1],
+                  onRemove: (index) => setState(facets[index].$2)),
+              ],
+              SizedBox(height:ui.itemGap),
               if(profile!=null) ...[
-                PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                  Row(children:[Icon(Icons.auto_awesome,color:colors.primary),SizedBox(width:ui.itemGap),
-                    Expanded(child:Text(recommended==null?'Encuentra tu programa':'Recomendado para ti',
-                      style:AppTypography.labelLarge.copyWith(color:colors.primary)))]),
+                PremiumCard(padding:ui.compactCardInsets,child:ExpansionTile(
+                  tilePadding:EdgeInsets.zero,shape:const Border(),collapsedShape:const Border(),
+                  title:Text(recommended==null?'Encuentra tu programa':'Recomendación disponible'),
+                  children:[
                   if(recommended!=null)...[
                     SizedBox(height:ui.itemGap),
                     Text(recommended.name,style:AppTypography.headlineMedium),
@@ -155,16 +166,6 @@ class _RoutineTemplatesPageState extends ConsumerState<RoutineTemplatesPage> {
                     child:const Text('Ajustar preferencias')),
                 ])),
                 SizedBox(height:ui.sectionGap),
-              ],
-              Row(children: [
-                Expanded(child: AppSearchField(controller:_search,hint:'Buscar programa o rutina',onChanged:(_)=>setState((){}))),
-                SizedBox(width: ui.itemGap / 2),
-                AppFilterButton(count: facets.length, onPressed: _openFilters),
-              ]),
-              if (facets.isNotEmpty) ...[
-                SizedBox(height: ui.itemGap / 2),
-                AppFilterSummaryBar(labels: [for (final facet in facets) facet.$1],
-                  onRemove: (index) => setState(facets[index].$2)),
               ],
               SizedBox(height:ui.sectionGap),
               if(families.values.every((v)=>v.isEmpty))Column(children:[
@@ -304,3 +305,4 @@ class _PresetDetailState extends ConsumerState<_PresetDetail> {
     ));
   }
 }
+

@@ -54,6 +54,7 @@ class RoutineRepository {
         exercises: model.exercises
             .map(
               (e) => HiveRoutineExercise(
+                technicalNotes: e.technicalNotes,
                 seriesModes: {for (final entry in e.seriesModes.entries) entry.key: entry.value.name},
                 exerciseId: e.exerciseId,
                 order: e.order,
@@ -88,6 +89,7 @@ class RoutineRepository {
         exercises: h.exercises
             .map(
               (e) => RoutineExercise(
+                technicalNotes: e.technicalNotes,
                 seriesModes: {
                   for (final entry in (e.seriesModes ?? const <String,String>{}).entries)
                     if (SeriesRecordingMode.parse(entry.value) != null)

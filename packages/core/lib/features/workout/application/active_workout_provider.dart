@@ -470,7 +470,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
             sameWeightForBothSides:re.sameWeightForBothSides??settings.unilateralSameWeightByDefault,
             supersetGroupId: re.supersetGroupId,
             sets: sets,
-            notes:substituted?'Sustituye a: ${original.name}':'',
+            notes:substituted?'Sustituye a: ${original.name}':(re.technicalNotes ?? ''),
           );
           return omitted?EquipmentComparisonPolicy.omitPending(recorded):recorded;
         })
@@ -1126,7 +1126,8 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       muscleGroupSnapshot: replacementContext.muscleGroup,
       secondaryMusclesSnapshot:List.unmodifiable(replacementContext.secondaryMuscles),
       sets: resetSets,
-      notes:current.notes.isEmpty?'Sustituye a: ${current.exerciseNameSnapshot}':current.notes,
+      notes:current.notes.isEmpty?'Sustituye a: ${current.exerciseNameSnapshot}':
+        'Sustituye a: ${current.exerciseNameSnapshot}\nNota anterior: ${current.notes}',
       supersetGroupId: current.supersetGroupId,
     );
 
@@ -1814,3 +1815,4 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
     }
   }
 }
+

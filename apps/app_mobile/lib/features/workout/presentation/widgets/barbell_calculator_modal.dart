@@ -14,8 +14,9 @@ import 'package:core/features/tools/application/training_tool_preferences.dart';
 class BarbellCalculatorModal extends ConsumerStatefulWidget {
   final double? initialTargetWeight;
   final String? contextLabel;
+  final bool pageMode;
 
-  const BarbellCalculatorModal({super.key, this.initialTargetWeight,this.contextLabel});
+  const BarbellCalculatorModal({super.key, this.initialTargetWeight,this.contextLabel,this.pageMode=false});
 
   static Future<void> show(
     BuildContext context, {
@@ -89,10 +90,11 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
     final counts=<double,int>{};
     for(final plate in result?.platesPerSide??const <Plate>[]){counts.update(plate.weight,(n)=>n+1,ifAbsent:()=>1);}
     return AppSheetFrame(
-      title:'Calculadora de discos',closeKey:const Key('barbell_calculator_close'),
+      title:'Calculadora de discos',pageMode:widget.pageMode,closeKey:const Key('barbell_calculator_close'),
       closeTooltip:'Cerrar calculadora',onClose:()=>Navigator.pop(context),
       maxHeightFraction:0.86,
       content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            if(widget.pageMode) Text('Calculadora de discos',style:AppTypography.headlineMedium),
             if(widget.contextLabel!=null) Text(widget.contextLabel!,style:AppTypography.bodySmall),
             const SizedBox(height:12),
             TextField(controller:_weightCtrl,focusNode:_weightFocus,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:const [NumericDraftFormatter()],textInputAction:TextInputAction.next,
@@ -165,3 +167,4 @@ class _BarbellCalculatorModalState extends ConsumerState<BarbellCalculatorModal>
     );
   }
 }
+

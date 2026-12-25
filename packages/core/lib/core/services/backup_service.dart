@@ -657,6 +657,7 @@ class BackupService {
             .map(
               (exercise) => {
                 'exerciseId': exercise.exerciseId,
+                if (exercise.technicalNotes != null) 'technicalNotes': exercise.technicalNotes,
                 if (exercise.seriesModes != null) 'seriesModes': exercise.seriesModes,
                 'order': exercise.order,
                 'targetSets': exercise.targetSets,
@@ -846,6 +847,7 @@ class BackupService {
                 exercises: (routine['exercises'] as List)
                     .map(
                       (exercise) => HiveRoutineExercise(
+                        technicalNotes: exercise['technicalNotes'] as String?,
                         seriesModes: (exercise['seriesModes'] as Map?)?.cast<String, String>(),
                         exerciseId: exercise['exerciseId'],
                         order: exercise['order'],

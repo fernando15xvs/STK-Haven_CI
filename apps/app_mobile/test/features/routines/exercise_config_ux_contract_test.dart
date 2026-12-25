@@ -41,7 +41,10 @@ void main() {
     expect(code, contains('UnilateralPauseDurationField('));
     expect(code, contains("label: 'Descanso entre series'"));
     expect(code, contains('min: 0,'));
-    expect(code, contains('previousBilateralRest'));
+    expect(code, isNot(contains('previousBilateralRest')));
+    expect(code, isNot(contains('rest = 0;')));
+    expect(code, contains('technicalNotes: notesController.text.trim()'));
+    expect(code, isNot(contains('.save(\n                            exerciseId: exercise.id')));
     expect(code, contains("current?.restSeconds ?? 90"));
     expect(code, contains('unilateralSideRestSeconds: unilateral'));
   });

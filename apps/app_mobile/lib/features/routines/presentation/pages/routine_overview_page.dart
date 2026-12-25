@@ -30,7 +30,7 @@ class RoutineOverviewPage extends ConsumerWidget {
       body: ListView(
         padding: SecondaryScreenInsets.scrollPadding(context, ui.pageInsets(top: ui.itemGap, bottom: ui.sectionGap)),
         children: [
-          PremiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          PremiumCard(padding:ui.compactCardInsets,child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Icon(Icons.fitness_center_outlined, color: colors.primary),
               SizedBox(width: ui.itemGap),
@@ -53,19 +53,21 @@ class RoutineOverviewPage extends ConsumerWidget {
               SizedBox(height: ui.sectionGap),
               Semantics(header: true, child: Text(phase.label,
                 style: AppTypography.headlineSmall.copyWith(color: colors.primary))),
-              SizedBox(height: ui.itemGap),
+              SizedBox(height: ui.itemGap/2),
               for (final exercise in ordered.where((e) => e.phase == phase))
-                Padding(padding: EdgeInsets.only(bottom: ui.itemGap), child: PremiumCard(
+                Padding(padding: EdgeInsets.only(bottom: ui.itemGap/2), child: PremiumCard(
                   padding: ui.compactCardInsets,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(exercises[exercise.exerciseId]?.name ?? 'Ejercicio no disponible', style: AppTypography.headlineSmall),
+                    Text(exercises[exercise.exerciseId]?.name ?? 'Ejercicio no disponible', style: AppTypography.bodyLarge.copyWith(fontWeight:FontWeight.w600)),
                     const SizedBox(height: AppSpacing.xxs),
                     Text('${exercise.targetSets} series · ${exercise.targetRepsMin}–${exercise.targetRepsMax} repeticiones',
                       style: AppTypography.bodyMedium.copyWith(color: colors.primary)),
-                    Text('Descanso configurado: ${exercise.restSeconds} s', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+                    Text('Descanso: ${exercise.restSeconds} s', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
                     if (exercise.warmupSets > 0 || exercise.approachSets > 0)
-                      Text([if (exercise.warmupSets > 0) '${exercise.warmupSets} calentamiento',
-                        if (exercise.approachSets > 0) '${exercise.approachSets} aproximación'].join(' · ')),
+                      Text([if (exercise.warmupSets > 0) '${exercise.warmupSets} de calentamiento',
+                        if (exercise.approachSets > 0) '${exercise.approachSets} de aproximación'].join(' · ')),
+                    if (exercise.technicalNotes?.trim().isNotEmpty == true)
+                      Text(exercise.technicalNotes!, style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
                     if (exercise.hasSeriesMode(SeriesRecordingMode.unilateral) || exercise.isInSuperset)
                       Text([
                         if (exercise.hasSeriesMode(SeriesRecordingMode.unilateral))
@@ -81,3 +83,4 @@ class RoutineOverviewPage extends ConsumerWidget {
     );
   }
 }
+

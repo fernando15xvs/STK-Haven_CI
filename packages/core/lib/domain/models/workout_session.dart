@@ -370,6 +370,19 @@ class WorkoutExercise {
     return RecordedSeriesModality.bilateral;
   }
 
+  /// Historical reference only for the same exercise identity and set-type
+  /// ordinal. Adding preparation slots must not shift effective history.
+  WorkoutSet? previousSeriesReference(WorkoutExercise previous, int index) {
+    if (exerciseId != previous.exerciseId || index < 0 || index >= sets.length) return null;
+    final set = sets[index];
+    final ordinal = sets.take(index).where((item) => item.setType == set.setType).length;
+    final candidates = previous.sets.where((item) => item.setType == set.setType);
+    if (ordinal >= candidates.length) return null;
+    final candidate = candidates.elementAt(ordinal);
+    if (usesUnilateralTracking(set) != previous.usesUnilateralTracking(candidate)) return null;
+    return candidate;
+  }
+
   bool usesUnilateralTracking(WorkoutSet set) {
     if (set.recordingMode != null) {
       return set.recordingMode == SeriesRecordingMode.unilateral;
@@ -450,3 +463,4 @@ class WorkoutSession {
     this.currentRestEndsAt,
   });
 }
+

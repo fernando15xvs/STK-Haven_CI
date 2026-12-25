@@ -44,6 +44,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
   bool _favoritesOnly = false;
+  bool _selectedOnly = false;
   AdvancedExerciseFilterSelection _advanced = const AdvancedExerciseFilterSelection();
   ExerciseLibrarySort _sort = ExerciseLibrarySort.relevance;
   final _selected = <String, Exercise>{};
@@ -64,7 +65,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
           initialSelection:_advanced.normalized(equipmentOptions),equipmentOptions:equipmentOptions));
       if(!mounted||result==null)return;
       final liveOptions=ExerciseLibraryFilter.equipmentOptions(ref.read(exerciseListProvider));
-      setState(()=>_advanced=result.normalized(liveOptions));
+      setState((){_selectedOnly=false;_advanced=result.normalized(liveOptions);});
     }finally{_selectionSheetOpen=false;}
   }
 
@@ -83,6 +84,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     setState(() {
       _searchQuery = '';
       _favoritesOnly = false;
+      _selectedOnly = false;
       _advanced = const AdvancedExerciseFilterSelection();
       _sort = ExerciseLibrarySort.relevance;
     });
@@ -227,7 +229,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
     final equipmentOptions = ExerciseLibraryFilter.equipmentOptions(allExercises);
     final selection = _advanced.normalized(equipmentOptions);
     _advanced=selection;
-    final filtered = ExerciseLibraryFilter.apply(
+    final matching = ExerciseLibraryFilter.apply(
       exercises: allExercises,
       query: _searchQuery,
       muscle: selection.muscle,
@@ -245,6 +247,9 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
       sort: _sort,
       historyIndex: historyIndex,
     );
+    final byId = {for (final exercise in allExercises) exercise.id:exercise};
+    final liveSelected = [for (final id in _selected.keys) if (byId.containsKey(id)) byId[id]!];
+    final filtered = _selectedOnly ? liveSelected : matching;
     final facets = selection.activeFacets;
     final summaryFacets=facets.where((f)=>f!=ExerciseLibraryFacet.muscle).toList();
     final typing = MobileKeyboard.isVisible(context);
@@ -281,10 +286,10 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                     key: const Key('library_search'),
                     controller: _searchController,
                     hint: 'Buscar ejercicio...',
-                    onChanged: (value) => setState(() => _searchQuery = value),
+                    onChanged: (value) => setState(() { _selectedOnly=false; _searchQuery = value; }),
                   )),
                   SizedBox(width: ui.itemGap / 2),
-                  AppFilterButton(key:const Key('open_advanced_exercise_filters'),count:facets.length,
+                  AppFilterButton(key:const Key('open_advanced_exercise_filters'),count:_selectedOnly?0:facets.length,
                     onPressed:(){FocusScope.of(context).unfocus();_chooseAdvancedFilters(equipmentOptions);}),
                 ],
               ),
@@ -294,15 +299,17 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.symmetric(horizontal: AppUiTokens.of(context).pageHorizontalPadding),
               child: Row(children: [
-                chip('Favoritos', _favoritesOnly,
-                    () => setState(() => _favoritesOnly = !_favoritesOnly),
+                if(widget.allowMultiple) chip('Seleccionados (${liveSelected.length})', _selectedOnly,
+                    ()=>setState(()=>_selectedOnly=!_selectedOnly), icon:Icons.check_circle_outline),
+                chip('Favoritos', _favoritesOnly && !_selectedOnly,
+                    () => setState(() { _selectedOnly=false; _favoritesOnly = !_favoritesOnly; }),
                     icon: _favoritesOnly ? Icons.star : Icons.star_border),
                 for (final muscle in ExerciseLibraryFilter.broadMuscles)
-                  chip(muscle, selection.anatomyId == null && selection.muscle == muscle,
-                    () => setState(() => _advanced = selection.withMuscle(muscle))),
+                  chip(muscle, !_selectedOnly && selection.anatomyId == null && selection.muscle == muscle,
+                    () => setState(() { _selectedOnly=false; _advanced = selection.withMuscle(muscle); })),
               ]),
             ),
-            if (!typing && summaryFacets.isNotEmpty)
+            if (!typing && !_selectedOnly && summaryFacets.isNotEmpty)
               AppFilterSummaryBar(labels:summaryFacets.map(_facetLabel).toList(),
                 keys:summaryFacets.map((f)=>ValueKey('library_active_${f.name}')).toList(),
                 onRemove:(i)=>setState(()=>_advanced=selection.without(summaryFacets[i]))),
@@ -314,7 +321,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                   filtered.length == 1 ? '1 ejercicio' : '${filtered.length} ejercicios',
                   style: AppTypography.labelMedium.copyWith(color: colors.textSecondary),
                 )),
-                AppContextMenu<ExerciseLibrarySort>(
+                if (!_selectedOnly) AppContextMenu<ExerciseLibrarySort>(
                   key: const Key('library_sort'),
                   tooltip: 'Ordenar: ${_sortLabel(_sort)}',
                   initialValue: _sort,
@@ -335,7 +342,7 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Icon(Icons.search_off, size: 36, color: colors.textSecondary),
                           const SizedBox(height: 8),
-                          Text(_favoritesOnly
+                          Text(_selectedOnly ? 'No hay ejercicios seleccionados' : _favoritesOnly
                               ? 'No hay favoritos con estos filtros'
                               : 'No se encontraron ejercicios',
                               textAlign: TextAlign.center),
@@ -426,12 +433,13 @@ class _ExerciseLibraryPageState extends ConsumerState<ExerciseLibraryPage> {
           padding: AppUiTokens.of(context).pageInsets(top: 8, bottom: 8),
           child: FilledButton(
             key: const Key('library_confirm_multiple'),
-            onPressed: _selected.isEmpty ? null : () =>
-                Navigator.of(context).pop(List<Exercise>.unmodifiable(_selected.values)),
-            child: Text('Añadir seleccionados (${_selected.length})'),
+            onPressed: liveSelected.isEmpty ? null : () =>
+                Navigator.of(context).pop(List<Exercise>.unmodifiable(liveSelected)),
+            child: Text('Añadir seleccionados (${liveSelected.length})'),
           ),
         ),
       ) : null,
     );
   }
 }
+

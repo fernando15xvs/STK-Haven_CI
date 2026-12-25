@@ -12,7 +12,11 @@ void main(){
     expect(tools,contains('BottomActionSheet.open<void>'));
     expect(tools,contains('ExercisePerformanceMemory.latestForExercise'));
     expect(tools,contains('OneRmCalculator.percentageTable(result).entries'));
-    expect(tools,contains('BarbellCalculatorModal.show(context)'));
+    expect(tools,contains('MaterialPageRoute'));
+    expect(tools,contains('IndexedStack'));
+    expect(tools,contains('BarbellCalculatorModal(pageMode:true)'));
+    expect(tools,contains('TrainingTimerTool(pageMode:true)'));
+    expect(tools,contains('OneRmTool(pageMode:true)'));
   });
   test('contextual tools are driven by exercise evidence and never change sets',(){
     final memory=read('features/workout/presentation/widgets/active_workout_memory_overlay.dart');

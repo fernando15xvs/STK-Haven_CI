@@ -16,7 +16,6 @@ import 'package:core/features/workout/application/workout_history_provider.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
-import 'package:gym_tracker/core/theme/components/action_navigation_group.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calculator_modal.dart';
@@ -24,29 +23,49 @@ import 'package:gym_tracker/features/workout/presentation/widgets/barbell_calcul
 Future<void> _toolSheet(BuildContext context,Widget child) =>
     BottomActionSheet.open<void>(context: context, builder: (_) => child);
 
-class TrainingToolsPage extends StatelessWidget {
+/// Dedicated workspace; contextual tool sheets keep their original public entry points.
+class TrainingToolsPage extends StatefulWidget {
   const TrainingToolsPage({super.key});
   static Future<void> show(BuildContext context) async {
-    final choice=await BottomActionSheet.show<String>(context:context,title:'Herramientas',
-      contentBuilder:(_)=>const TrainingToolsPage());
-    if(!context.mounted)return;
-    switch(choice){
-      case 'oneRm':await OneRmTool.show(context);break;
-      case 'plates':await BarbellCalculatorModal.show(context);break;
-      case 'timer':await TrainingTimerTool.show(context);break;
-    }
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const TrainingToolsPage()));
   }
-  @override Widget build(BuildContext context)=>ActionNavigationGroup(children:[
-    ActionNavigationTile(icon:Icons.calculate_outlined,title:'Calculadora 1RM',
-      subtitle:'Fuerza estimada e intensidad',onTap:()=>Navigator.pop(context,'oneRm')),
-    ActionNavigationTile(icon:Icons.fitness_center,title:'Calculadora de discos',
-      subtitle:'Configura la carga de tu barra',onTap:()=>Navigator.pop(context,'plates')),
-    ActionNavigationTile(icon:Icons.timer_outlined,title:'Temporizador',
-      subtitle:'Cuenta regresiva y cronómetro',onTap:()=>Navigator.pop(context,'timer')),
-  ]);
+
+  @override
+  State<TrainingToolsPage> createState() => _TrainingToolsPageState();
+}
+
+class _TrainingToolsPageState extends State<TrainingToolsPage> {
+  int _selected = 0;
+  final _visited = <int>{0};
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(length:3, child:Scaffold(
+    appBar:AppBar(title:const Text('Herramientas'),bottom:TabBar(
+      key:const ValueKey('training_tools_tabs'),
+      isScrollable:true,tabAlignment:TabAlignment.start,
+      onTap:(index){
+        FocusScope.of(context).unfocus();
+        setState((){_selected=index;_visited.add(index);});
+      },
+      tabs:const [
+        Tab(icon:Icon(Icons.calculate_outlined),text:'1RM'),
+        Tab(icon:Icon(Icons.fitness_center_outlined),text:'Discos'),
+        Tab(icon:Icon(Icons.timer_outlined),text:'Tiempo'),
+      ],
+    )),
+    body:IndexedStack(index:_selected,children:[
+      for(var index=0;index<3;index++)
+        ExcludeFocus(excluding:index!=_selected,child:!_visited.contains(index)?const SizedBox.shrink():switch(index){
+          0=>const OneRmTool(pageMode:true),
+          1=>const BarbellCalculatorModal(pageMode:true),
+          _=>const TrainingTimerTool(pageMode:true),
+        }),
+    ]),
+  ));
 }
 class OneRmTool extends ConsumerStatefulWidget {
-  const OneRmTool({super.key,this.exerciseId,this.weightKg,this.reps});
+  const OneRmTool({super.key,this.exerciseId,this.weightKg,this.reps,this.pageMode=false});
+  final bool pageMode;
   final String? exerciseId;
   final double? weightKg;
   final int? reps;
@@ -94,8 +113,9 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
     final typed=NumericInput.parseDecimal(_weight.text);
     final reps=NumericInput.parseInteger(_reps.text);
     final result=typed==null||reps==null?0.0:OneRmCalculator.estimate(weight:WeightConverter.toCanonicalKg(typed,unit),reps:reps);
-    return AppSheetFrame(title:'Calculadora 1RM',onClose:()=>Navigator.pop(context),
+    return AppSheetFrame(title:'Calculadora 1RM',pageMode:widget.pageMode,onClose:()=>Navigator.pop(context),
       maxHeightFraction:0.85,content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+      if(widget.pageMode) ...[Text('Calculadora 1RM',style:AppTypography.headlineMedium),SizedBox(height:ui.itemGap)],
       DropdownButtonFormField<String>(
         key:ValueKey(_exerciseId),initialValue:supported.any((e)=>e.id==_exerciseId)?_exerciseId:'',
         isExpanded:true,decoration:const InputDecoration(labelText:'Ejercicio (opcional)'),
@@ -132,7 +152,8 @@ class _OneRmToolState extends ConsumerState<OneRmTool> {
 }
 
 class TrainingTimerTool extends ConsumerStatefulWidget {
-  const TrainingTimerTool({super.key});
+  const TrainingTimerTool({super.key,this.pageMode=false});
+  final bool pageMode;
   static Future<void> show(BuildContext context)=>_toolSheet(context,const TrainingTimerTool());
   @override ConsumerState<TrainingTimerTool> createState()=>_TrainingTimerToolState();
 }
@@ -161,8 +182,9 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
     final ui=AppUiTokens.of(context);
     final colors=AppColors.of(context);
     final now=DateTime.now();
-    return AppSheetFrame(title:'Temporizador',onClose:()=>Navigator.pop(context),
+    return AppSheetFrame(title:'Temporizador',pageMode:widget.pageMode,onClose:()=>Navigator.pop(context),
       maxHeightFraction:0.85,content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      if(widget.pageMode) ...[Text('Temporizador',style:AppTypography.headlineMedium),SizedBox(height:ui.itemGap)],
       Wrap(spacing:ui.itemGap/2,runSpacing:ui.itemGap/2,children:[
         AppFilterChoice(label:const Text('Cuenta regresiva'),selected:!timer.stopwatch,accentSelection:true,
           onSelected:timer.running?null:(selected){if(selected&&timer.stopwatch)controller.configure(timer.duration);}),
@@ -208,7 +230,7 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
 
       ],
       SizedBox(height:ui.itemGap),
-      const Text('Independiente del descanso de entrenamiento. El tiempo sigue al cerrar esta hoja; los avisos requieren permiso del dispositivo.'),
+      const Text('Independiente del descanso de entrenamiento. El tiempo continúa al salir; los avisos requieren permiso del dispositivo.'),
     ]),footer:AdaptiveActionRow(weights:const [3,2],children:[
         FilledButton.icon(onPressed:timer.running?controller.pause:controller.start,
           icon:Icon(timer.running?Icons.pause:Icons.play_arrow),label:Text(timer.running?'Pausar':'Iniciar')),
@@ -216,3 +238,4 @@ class _TrainingTimerToolState extends ConsumerState<TrainingTimerTool> with Widg
       ]));
   }
 }
+

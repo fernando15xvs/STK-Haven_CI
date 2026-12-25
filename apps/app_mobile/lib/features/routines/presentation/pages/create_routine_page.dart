@@ -114,14 +114,12 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
         .read(exercisePersonalSettingsProvider.notifier)
         .settingsFor(exercise.id);
     final notesController = TextEditingController(
-      text: personal.technicalNotes,
+      text: current?.technicalNotes ?? personal.technicalNotes,
     );
     int sets = current?.targetSets ?? 3;
     int repsMin = current?.targetRepsMin ?? 8;
     int repsMax = current?.targetRepsMax ?? 12;
     int rest = current?.restSeconds ?? 90;
-    bool restEdited = false;
-    int? previousBilateralRest;
     int warmupSets = current?.warmupSets ?? personal.warmupSets;
     int approachSets = current?.approachSets ?? personal.approachSets;
     int warmupRest = current?.warmupRestSeconds ?? current?.restSeconds ?? 60;
@@ -158,10 +156,11 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
 
     bool dirty = false;
     bool allowClose = false;
+    bool configSaving = false;
     bool dialogOpen = false;
 
     Future<void> requestClose(BuildContext sheetCtx, StateSetter refresh) async {
-      if (dialogOpen) return;
+      if (dialogOpen || configSaving) return;
       dialogOpen = true;
       var discard = !dirty;
       if (dirty) {
@@ -293,7 +292,6 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                         step: 15,
                         onChanged: (value) => markDirty(() {
                           rest = value;
-                          restEdited = true;
                         }),
                       ),
                     ],
@@ -311,14 +309,6 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                         value: unilateral,
                         activeTrackColor: AppColors.of(context).primary,
                         onChanged: (value) => markDirty(() {
-                          if (value && !unilateral && current == null && !restEdited) {
-                            previousBilateralRest = rest;
-                            rest = 0;
-                          } else if (!value && unilateral &&
-                              previousBilateralRest != null && !restEdited) {
-                            rest = previousBilateralRest!;
-                            previousBilateralRest = null;
-                          }
                           unilateral = value;
                         }),
                       ),
@@ -475,7 +465,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   title: 'Nota técnica',
                   collapsible: true,
                   initiallyExpanded: notesController.text.isNotEmpty,
-                  subtitle: 'Opcional',
+                  subtitle: 'Solo esta rutina · opcional',
                   child: TextField(
                     controller: notesController,
                     keyboardType:TextInputType.multiline,
@@ -546,16 +536,9 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   height: 52,
                   child: FilledButton(
                     key: const ValueKey('exercise_config_save'),
-                    onPressed: () async {
-                      await ref
-                          .read(exercisePersonalSettingsProvider.notifier)
-                          .save(
-                            exerciseId: exercise.id,
-                            warmupSets: warmupSets,
-                            approachSets: approachSets,
-                            technicalNotes: notesController.text,
-                          );
-                      if (!mounted) return;
+                    onPressed: configSaving ? null : () {
+                      if (!mounted || !ctx.mounted) return;
+                      setBottomState(() => configSaving = true);
                       final configured = RoutineExercise(
                         exerciseId: exercise.id,
                         order: index ?? _selectedExercises.length,
@@ -591,6 +574,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                             ? preferredStartSide
                             : null,
                         supersetGroupId: current?.supersetGroupId,
+                        technicalNotes: notesController.text.trim(),
                       );
                       setState(() {
                         if (index == null) {
@@ -983,12 +967,12 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
             ),
           ),
           SizedBox(height: AppUiTokens.of(context).itemGap),
-          PremiumCard(child: ExpansionTile(
-            tilePadding: EdgeInsets.zero,
+          PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,child: ExpansionTile(
+            shape:const Border(),collapsedShape:const Border(),tilePadding: EdgeInsets.zero,
             title: const Text('Programación independiente'),
             subtitle: Text(_scheduledDays.isEmpty?'Opcional · Sin configurar':'${_scheduledDays.length} días'),
             children:[
-              const Text('El calendario del programa tiene prioridad.'),
+              const Text('Solo se aplica si usas la rutina de forma independiente.'),
               const SizedBox(height: AppSpacing.sm),
               RoutineWeekdaySelector(selectedDays:_scheduledDays,onDayTapped:(day)=>setState((){
                 if(!_scheduledDays.add(day))_scheduledDays.remove(day);
@@ -1104,13 +1088,13 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   ),
                   padding: EdgeInsets.only(bottom:AppUiTokens.of(context).itemGap),
                   child: PremiumCard(
-                    child: ListTile(
+                    padding:AppUiTokens.of(context).compactCardInsets,child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       onTap: () => _editExercise(index, exercise),
                       leading: AppReorderHandle(index:index,grouped:item.isInSuperset),
                       title: Text(
                         exercise.name,
-                        style: AppTypography.headlineMedium,
+                        style: AppTypography.bodyLarge.copyWith(fontWeight:FontWeight.w600),
                       ),
                       subtitle: Padding(
                         padding: const EdgeInsets.only(top: 5),
@@ -1187,10 +1171,10 @@ class _ConfigSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final heading = Text(title, style: AppTypography.headlineSmall);
     return PremiumCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: AppUiTokens.of(context).compactCardInsets,
       child: collapsible
           ? ExpansionTile(
-              tilePadding: EdgeInsets.zero,
+              shape:const Border(),collapsedShape:const Border(),tilePadding: EdgeInsets.zero,
               title: heading,
               subtitle: subtitle == null
                   ? null
@@ -1272,3 +1256,4 @@ class _CounterRow extends StatelessWidget {
     );
   }
 }
+

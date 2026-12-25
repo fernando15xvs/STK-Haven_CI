@@ -587,7 +587,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           .clamp(0, 1 << 30)
                           .toInt();
                   return Text(
-                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets series${session.gymNameSnapshot==null?'':' · ${ref.watch(gymProfilesProvider).displayGym(session.gymNameSnapshot!)}'}',
+                    '${_formatTime(timerValue)} · $completedWorkingSets/$totalWorkingSets efectivas${session.gymNameSnapshot==null?'':' · ${ref.watch(gymProfilesProvider).displayGym(session.gymNameSnapshot!)}'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.labelLarge.copyWith(
@@ -1407,12 +1407,15 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
         .where((set) => set.setType == WorkoutSetType.working)
         .toList();
     final doneWorking = workingSets.where((set) => set.completed).length;
-    final unilateralSets = widget.workoutExercise.sets
+    final displaySets = workingSets.isEmpty ? widget.workoutExercise.sets : workingSets;
+    final displayDone = displaySets.where((set) => set.completed).length;
+    final displayLabel = workingSets.isEmpty ? 'series' : 'efectivas';
+    final unilateralSets = displaySets
         .where(widget.workoutExercise.usesUnilateralTracking)
         .toList(growable: false);
     final leftDone = unilateralSets.where((set) => set.leftCompleted).length;
     final rightDone = unilateralSets.where((set) => set.rightCompleted).length;
-    final bilateralSets = widget.workoutExercise.sets.where(
+    final bilateralSets = displaySets.where(
       (set) => !widget.workoutExercise.usesUnilateralTracking(set),
     ).toList();
     final bilateralDone = bilateralSets.where((set) => set.completed).length;
@@ -1495,16 +1498,16 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 3),
-                        if (widget.workoutExercise.hasUnilateralSeries)
+                        if (unilateralSets.isNotEmpty)
                           Text(
-                            '${mixed ? 'Mixto · Bilateral $bilateralDone/${bilateralSets.length}' : 'Unilateral'} · Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
+                            '$displayDone/${displaySets.length} $displayLabel · ${bilateralSets.isNotEmpty ? 'Bil. $bilateralDone/${bilateralSets.length} · ' : ''}Izq. $leftDone/${unilateralSets.length} · Der. $rightDone/${unilateralSets.length}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
                               color: AppColors.of(context).textSecondary,
                             ),
                           )
                         else
                           Text(
-                            '${completed&&!nonMass ? '$doneWorking series efectivas · $volumeText' : '$doneWorking/${workingSets.length} series efectivas'}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
+                            '${completed&&!nonMass&&workingSets.isNotEmpty ? '$doneWorking series efectivas · $volumeText' : '$displayDone/${displaySets.length} $displayLabel'}${widget.workoutExercise.isInSuperset ? ' · Superserie' : ''}',
                             style: AppTypography.bodySmall.copyWith(
                               color: AppColors.of(context).textSecondary,
                             ),
@@ -1793,11 +1796,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     setIndex,
                   ) {
                     final set = widget.workoutExercise.sets[setIndex];
-                    final prevSet =
-                        prevExercise != null &&
-                            setIndex < prevExercise.sets.length
-                        ? prevExercise.sets[setIndex]
-                        : null;
+                    final prevSet = prevExercise == null ? null :
+                        widget.workoutExercise.previousSeriesReference(prevExercise, setIndex);
                     return _SetRow(
                       key: ValueKey(
                         '${widget.workoutExercise.instanceId}_${set.setId}_${set.recordingMode?.name}_${set.setId.isEmpty ? setIndex : ''}',
@@ -1808,7 +1808,9 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                       initialSet: set,
                       nonMass: nonMass,
                       onRecordResistance: (side) => _recordResistance(set, side: side),
-                      showMode: mixed,
+                      showMode: mixed && (setIndex == 0 ||
+                        widget.workoutExercise.usesUnilateralTracking(set) !=
+                        widget.workoutExercise.usesUnilateralTracking(widget.workoutExercise.sets[setIndex - 1])),
                       isRirEnabled:
                           settings.isRirEnabled &&
                           set.setType == WorkoutSetType.working,
@@ -2879,3 +2881,4 @@ IconData _progressionIcon(ProgressionSuggestion suggestion) {
     ProgressionType.insufficientData => Icons.more_horiz_rounded,
   };
 }
+

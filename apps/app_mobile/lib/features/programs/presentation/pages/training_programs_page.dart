@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_overview_page.dart';
@@ -103,8 +104,12 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
       appBar: widget.embedded ? null : AppBar(
         title: Text(widget.templatesOnly
             ? 'Plantillas de programas'
-            : 'Administrar programas'),
+            : 'Programas'),
         actions: [
+          if (!widget.templatesOnly)
+            IconButton(key:const ValueKey('train_manage_templates'), tooltip:'Plantillas',
+              onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => const RoutineTemplatesPage())), icon:const Icon(Icons.library_books_outlined)),
           if (!widget.templatesOnly)
             IconButton(
               key: const ValueKey('create_training_plan'),
@@ -1119,17 +1124,9 @@ class _ProgramCard extends StatelessWidget {
         style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
       if(!program.isTemplate)...[
         SizedBox(height:ui.itemGap),
-        Text('Semana ${week.clamp(1,program.durationWeeks)}/${program.durationWeeks} · ${program.completions.length} completadas',
-          style:AppTypography.bodyMedium),
-        SizedBox(height:AppSpacing.xs),
-        LinearProgressIndicator(value:(week/program.durationWeeks).clamp(0.0,1.0).toDouble()),
-        SizedBox(height:AppSpacing.xs),
-        Text('Fin estimado: ${insights.estimatedEndDate.day}/${insights.estimatedEndDate.month}',
-          style:AppTypography.bodySmall.copyWith(color:colors.textSecondary)),
         if(onPlanning!=null) ListTile(contentPadding:EdgeInsets.zero,
           leading:Icon(Icons.calendar_month_outlined,color:colors.primary),
-          title:const Text('Planificación'),
-          subtitle:Text('${insights.completedThisWeek}/${insights.plannedThisWeek} sesiones'),
+          title:const Text('Ver planificación'),
           trailing:const Icon(Icons.chevron_right),onTap:onPlanning),
       ],
       ExpansionTile(tilePadding:EdgeInsets.zero, title:const Text('Rotación del programa'),
@@ -1229,3 +1226,4 @@ class _EmptyPrograms extends StatelessWidget {
     );
   }
 }
+

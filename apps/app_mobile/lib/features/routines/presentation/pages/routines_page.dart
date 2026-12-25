@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:uuid/uuid.dart';
 import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
 import 'package:core/features/programs/application/training_day_decision.dart';
-import 'package:core/features/programs/application/program_plan_insights.dart';
 import 'package:core/features/programs/application/program_week_plan.dart';
 import 'package:gym_tracker/features/programs/presentation/widgets/adaptive_planning_sheet.dart';
 import 'package:core/features/programs/application/program_rotation_coordinator.dart';
@@ -175,7 +174,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         decision: day,
                       ),
                       SizedBox(height: ui.itemGap),
-                      _ProgramOrganizerCard(routines: routines,
+                      _ProgramOrganizerCard(
                         onPlanning: () => _showWeeklyPlan(context, ref)),
                       if(activeProgram==null)Padding(padding:EdgeInsets.only(top:ui.itemGap),child:OutlinedButton.icon(
                         onPressed:(){if(hasOthers){Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));}else{QuickTrainingPlanSheet.show(context,ref);}},
@@ -354,38 +353,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
   Future<void> _showTrainingManagement(
     BuildContext context,
   ) async {
-    final destination = await BottomActionSheet.show<String>(
-      context: context,
-      title: 'Programas',
-      closeTooltip: 'Cerrar gestión',
-      contentBuilder: (ctx) => ActionNavigationGroup(children: [
-        ActionNavigationTile(
-          key: const ValueKey('train_manage_programs'),
-          icon: Icons.tune_rounded,
-          title: 'Administrar programas',
-          subtitle: 'Editar, activar y organizar programas',
-          onTap: () => Navigator.pop(ctx, 'programs'),
-        ),
-        ActionNavigationTile(
-          key: const ValueKey('train_manage_templates'),
-          icon: Icons.layers_outlined,
-          title: 'Plantillas',
-          subtitle: 'Explorar programas y rutinas',
-          onTap: () => Navigator.pop(ctx, 'templates'),
-        ),
-      ]),
-    );
-    if (!context.mounted) return;
-    switch (destination) {
-      case 'programs':
-        Navigator.push(context, MaterialPageRoute(
-          builder: (_) => const TrainingProgramsPage()));
-        break;
-      case 'templates':
-        Navigator.push(context, MaterialPageRoute(
-          builder: (_) => const RoutineTemplatesPage()));
-        break;
-    }
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => const TrainingProgramsPage()));
   }
 
   Future<void> _editRoutineNotes(BuildContext context,WidgetRef ref,Routine routine) async {
@@ -817,55 +786,26 @@ class _TrainingQuickLink extends StatelessWidget {
 /// A compact context indicator. Full planning and settings live one tap away.
 /// Program context without a second heavy card competing with the workout.
 class _ProgramOrganizerCard extends ConsumerWidget {
-  const _ProgramOrganizerCard({required this.routines, required this.onPlanning});
-  final List<Routine> routines;
+  const _ProgramOrganizerCard({required this.onPlanning});
   final VoidCallback onPlanning;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(activeTrainingProgramProvider);
-    final history = ref.watch(workoutHistoryProvider);
-    final now = ref.watch(trainingDayClockProvider);
-    final plan = active == null ? null : ProgramRotationCoordinator.reconcile(active, history);
-    final insights = plan == null ? null : ProgramPlanInsights.calculate(
-      program: plan, routines: routines, now: now);
     final colors = AppColors.of(context);
-    final mode = switch (plan?.scheduleMode) {
-      ProgramScheduleMode.flexible => 'Flexible',
-      ProgramScheduleMode.continuous => 'Continuo',
-      ProgramScheduleMode.fixed => 'Fijo',
-      null => '',
-    };
     return PremiumCard(
       key: const ValueKey('train_compact_program'),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Icon(Icons.layers_outlined, color: colors.primary, size: 24),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (plan != null) Text('Programa activo', style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
-            Text(plan == null ? 'Sin programa activo' : plan.name,
-                style: AppTypography.headlineSmall),
-            Text(plan == null ? 'Tus rutinas siguen disponibles.'
-                : '${plan.scheduleMode == ProgramScheduleMode.fixed ? 'Horario fijo' : plan.repeatsWeekly ? '$mode semanal' : plan.scheduleMode == ProgramScheduleMode.continuous ? 'Rotación continua' : 'Rotación flexible'} · ${insights!.targetSessionsPerWeek} sesiones/semana',
-                style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
-          ])),
-        ]),
-        if (plan != null && insights != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(alignment: WrapAlignment.spaceBetween, spacing: AppSpacing.sm, runSpacing: AppSpacing.xxs, children: [
-            Text(plan.durationWeeks > 0 ? 'Semana ${plan.weekAt(now)} de ${plan.durationWeeks}' : 'Semana ${plan.weekAt(now)}', style: AppTypography.bodySmall),
-            Text('${insights.completedThisWeek} de ${insights.plannedThisWeek} sesiones', style: AppTypography.bodySmall),
-          ]),
-          const SizedBox(height: AppSpacing.xs),
-          LinearProgressIndicator(value: insights.weeklyCompletionRatio ?? 0,
-              minHeight: 5, borderRadius: BorderRadius.circular(AppRadius.full)),
-        ],
-        const SizedBox(height:AppSpacing.xs),
-        Tooltip(message:'Planificación',child:TextButton.icon(
-          key:const ValueKey('train_open_planning'),onPressed:onPlanning,
-          icon:const Icon(Icons.calendar_month_outlined),label:const Text('Ver planificación'))),
-      ]),
+      padding: AppUiTokens.of(context).compactCardInsets,
+      child: ListTile(
+        key: const ValueKey('train_open_planning'),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.calendar_month_outlined, color: colors.primary),
+        title: const Text('Ver planificación'),
+        subtitle: Text(active?.name ?? 'Rutinas independientes',
+          style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onPlanning,
+      ),
     );
   }
 }
@@ -1006,3 +946,4 @@ class _RoutineNoteEditorState extends State<_RoutineNoteEditor> {
     ));
   }
 }
+

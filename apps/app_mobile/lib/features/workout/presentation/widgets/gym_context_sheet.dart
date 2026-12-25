@@ -196,11 +196,19 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
     final profiles=ref.watch(gymProfilesProvider);
     final catalog=ref.watch(exerciseListProvider);
     final ui=AppUiTokens.of(context);
-    return Scaffold(appBar:AppBar(title:const Text('Gimnasios')),
+    return Scaffold(appBar:AppBar(title:const Text('Gimnasios'),actions:[
+      if(profiles.names.isNotEmpty) IconButton(tooltip:'Añadir gimnasio',onPressed:_busy?null:_add,icon:const Icon(Icons.add)),
+    ]),
       body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
-        const Text('Guarda los lugares que utilizas. El habitual aparece primero antes de iniciar una sesión; puedes elegir una visita sin cambiarlo.'),
-        SizedBox(height:ui.itemGap),
-        if(profiles.names.isEmpty)const Text('No tienes gimnasios guardados.'),
+        if(profiles.names.isEmpty) PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Icon(Icons.location_on_outlined,size:36,color:AppColors.of(context).primary),
+          SizedBox(height:ui.itemGap),
+          Text('No tienes gimnasios guardados',style:AppTypography.headlineSmall,textAlign:TextAlign.center),
+          Text('Puedes guardar un lugar y su equipamiento. Elegir una visita no cambia el gimnasio habitual.',
+            textAlign:TextAlign.center,style:AppTypography.bodySmall),
+          SizedBox(height:ui.itemGap),
+          FilledButton.icon(onPressed:_busy?null:_add,icon:const Icon(Icons.add),label:const Text('Añadir gimnasio')),
+        ])),
         for(final name in profiles.names)...[
           PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             ListTile(contentPadding:EdgeInsets.zero,leading:Icon(profiles.habitual==name?Icons.home_outlined:Icons.location_on_outlined),
@@ -221,7 +229,6 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
         if(profiles.habitual!=null)
           TextButton(onPressed:_busy?null:()=>_run(()=>ref.read(gymProfilesProvider.notifier).prefer(null)),
             child:const Text('No definir gimnasio habitual')),
-        FilledButton.icon(onPressed:_busy?null:_add,icon:const Icon(Icons.add),label:const Text('Añadir gimnasio')),
       ]));
   }
 }
@@ -470,3 +477,4 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
       ]));
   }
 }
+

@@ -40,6 +40,18 @@ void main() {
     expect(entry.copyWith(order: 1).seriesModes, entry.seriesModes);
   });
 
+  test('history aligns set type ordinal and recording mode, not page position', () {
+    const prep = WorkoutSet(setType:WorkoutSetType.warmup,
+      recordingMode:bilateral,weight:1,reps:1,completed:true);
+    final previous = exercise([recorded,partial]);
+    final current = exercise([prep,pending,partial]);
+    expect(current.previousSeriesReference(previous,0),isNull);
+    expect(current.previousSeriesReference(previous,1),same(recorded));
+    expect(current.previousSeriesReference(previous,2),same(partial));
+    expect(exercise([partial]).previousSeriesReference(previous,0),isNull);
+    expect(current.copyWith(exerciseId:'other').previousSeriesReference(previous,1),isNull);
+  });
+
   test('mode changes never reinterpret recorded work or partial side evidence', () {
     final source = exercise([recorded, partial, pending]);
     final b = SeriesRecordingPolicy.changeMode(source, recorded, unilateral);

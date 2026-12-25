@@ -26,6 +26,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routines_page.dart';
+import 'package:gym_tracker/features/programs/presentation/pages/training_programs_page.dart';
+import 'package:gym_tracker/features/tools/presentation/training_tools_page.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:gym_tracker/features/routines/presentation/widgets/next_training_session_hero.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
@@ -627,16 +629,24 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('tools opens a compact sheet without starting a workout',(tester) async{
+  testWidgets('tools opens a dedicated route without starting a workout',(tester) async{
     await _pumpTrain(tester);
-    await tester.tap(find.byKey(const ValueKey('train_open_tools')));
+    final access=find.byKey(const ValueKey('train_open_tools'));
+    await tester.ensureVisible(access);
+    await tester.tap(access);
     await tester.pumpAndSettle();
+    expect(find.byType(TrainingToolsPage), findsOneWidget);
     expect(find.text('Calculadora 1RM'),findsOneWidget);
-    expect(find.text('Calculadora de discos'),findsOneWidget);
-    expect(find.text('Temporizador'),findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.tap(find.text('Discos'));
     await tester.pumpAndSettle();
-    expect(find.text('Calculadora 1RM'),findsNothing);
+    expect(find.text('Calculadora de discos'),findsOneWidget);
+    await tester.tap(find.text('Tiempo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Temporizador'),findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(TrainingToolsPage),findsNothing);
+    expect(find.byType(RoutinesPage),findsOneWidget);
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -845,37 +855,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Gestionar exposes a single template route and administration',
+  testWidgets('Programas opens management directly and reuses template catalog',
       (tester) async {
     await _pumpTrain(tester);
-    await tester.tap(find.byKey(const ValueKey('train_open_manage')));
+    final access=find.byKey(const ValueKey('train_open_manage'));
+    await tester.ensureVisible(access);
+    await tester.tap(access);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('train_manage_programs')), findsOneWidget);
+    expect(find.byType(TrainingProgramsPage), findsOneWidget);
     expect(find.byKey(const ValueKey('train_manage_templates')), findsOneWidget);
-    expect(find.byKey(const ValueKey('train_manage_routine_templates')), findsNothing);
-    expect(find.byKey(const ValueKey('train_manage_program_templates')), findsNothing);
-    expect(find.byKey(const ValueKey('train_create_plan')), findsNothing);
-    expect(find.text('Administrar programas'), findsOneWidget);
-    for (final id in ['train_manage_programs', 'train_manage_templates']) {
-      final action = find.byKey(ValueKey(id));
-      expect(find.descendant(of: action, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
-      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-    }
-    await tester.tap(find.byTooltip('Cerrar gestión'));
+    expect(find.byKey(const ValueKey('create_training_plan')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('train_manage_templates')));
     await tester.pumpAndSettle();
-    expect(find.text('Administrar programas'), findsNothing);
-    expect(tester.takeException(), isNull);
+    expect(find.byType(RoutineTemplatesPage),findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(TrainingProgramsPage),findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutinesPage),findsOneWidget);
+    expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('No active program offers one creation action on Entrenar',
+  testWidgets('No active program keeps the creation action and program catalog',
       (tester) async {
     await _pumpTrain(tester, hasProgram: false);
     expect(find.byKey(const ValueKey('train_next_session_hero')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('train_open_manage')));
+    final access=find.byKey(const ValueKey('train_open_manage'));
+    await tester.ensureVisible(access);
+    await tester.tap(access);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('train_create_plan')), findsNothing);
-    await tester.tap(find.byTooltip('Cerrar gestión'));
+    expect(find.byKey(const ValueKey('create_training_plan')), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.widgetWithText(OutlinedButton,'Crear programa'),findsOneWidget);
     expect(tester.takeException(), isNull);
