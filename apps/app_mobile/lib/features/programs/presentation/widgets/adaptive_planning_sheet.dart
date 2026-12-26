@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/adaptive_action_row.dart';
@@ -247,7 +248,7 @@ class _AdaptivePlanningSheetState extends ConsumerState<AdaptivePlanningSheet> {
         for(final d in days) Padding(padding:const EdgeInsets.only(top:AppSpacing.sm),child:
           editable.contains(d)?Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(AppDateText.full(d)),
-            DropdownButtonFormField<String>(initialValue:selected[d]==null?'habitual':selected[d]==true?'available':'blocked',
+            AppSelectFormField<String>(initialValue:selected[d]==null?'habitual':selected[d]==true?'available':'blocked',
               isExpanded:true,items:[
                 DropdownMenuItem(value:'habitual',child:Text(ProgramScheduleProjector.isTrainingDay(prepared,routines,d)?'Habitual · Disponible':'Habitual · Descanso')),
                 const DropdownMenuItem(value:'available',child:Text('Disponible excepcional')),
@@ -964,7 +965,7 @@ class ProgramStartCreditsSheet {
               }
               return Padding(padding:const EdgeInsets.only(top:12),
                 child:InputDecorator(decoration:InputDecoration(labelText:AppDateText.medium(day)),
-                  child:DropdownButtonHideUnderline(child:DropdownButton<ProgramStartCredit>(
+                  child:DropdownButtonHideUnderline(child:AppSelectMenu<ProgramStartCredit>(
                     isExpanded:true,value:chosen[day],hint:const Text('Sin incorporar'),
                     items:[const DropdownMenuItem<ProgramStartCredit>(value:null,child:Text('Sin incorporar')),
                       for(final item in options)DropdownMenuItem(value:item,

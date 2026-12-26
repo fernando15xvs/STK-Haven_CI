@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/profile/application/unilateral_rest_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/components/numeric_duration_dialog.dart';
@@ -45,7 +46,7 @@ class UnilateralPauseDurationField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<int>(
+        AppSelectFormField<int>(
           key: ValueKey('${keyPrefix}_duration_$seconds'),
           initialValue: seconds,
           decoration: const InputDecoration(

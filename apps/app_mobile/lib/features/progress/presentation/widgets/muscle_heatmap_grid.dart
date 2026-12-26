@@ -164,7 +164,7 @@ class _SummaryCard extends StatelessWidget {
         preferredColumns: 3, minTileWidth: minimum, gap: AppSpacing.xs.toDouble(),
         children: [
           SizedBox(key:const ValueKey('muscle_summary_direct'),
-            child:_Metric(label:'Series directas',value:'$total')),
+            child:_Metric(label:'Series registradas',value:'$total')),
           SizedBox(key:const ValueKey('muscle_summary_active'),
             child:_Metric(label:'Trabajados',value:'$active')),
           SizedBox(key:const ValueKey('muscle_summary_inactive'),

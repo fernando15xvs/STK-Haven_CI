@@ -53,11 +53,6 @@ class _MotivationAudioSettingsSheetState
                   child: Text('Ajustes de audio',
                       style: AppTypography.headlineLarge),
                 ),
-                IconButton(
-                  tooltip: 'Cerrar ajustes',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
               ],
             ),
             Text('Solo cambia el reproductor STK Motivation.',

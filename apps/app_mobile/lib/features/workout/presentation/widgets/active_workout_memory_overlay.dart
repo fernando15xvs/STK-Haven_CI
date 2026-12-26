@@ -56,7 +56,7 @@ class _ActiveWorkoutMemoryOverlayState
     if(_memoryOpen)return;
     _memoryOpen=true;
     try {
-    await BottomActionSheet.open<void>(context: context, builder: (sheetContext) => StatefulBuilder(
+    await BottomActionSheet.open<void>(context: context, closeTooltip:'Cerrar memoria',builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, refreshSheet) => Consumer(
           builder: (sheetContext, sheetRef, _) {
             final session = sheetRef.watch(
@@ -119,11 +119,6 @@ class _ActiveWorkoutMemoryOverlayState
                             'Memoria del ejercicio',
                             style: Theme.of(sheetContext).textTheme.titleMedium,
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Cerrar memoria',
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          icon: const Icon(Icons.close_rounded),
                         ),
                       ],
                     ),

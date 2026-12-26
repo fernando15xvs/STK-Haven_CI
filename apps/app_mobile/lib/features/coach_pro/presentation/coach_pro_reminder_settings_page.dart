@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'dart:async';
 
@@ -205,7 +206,7 @@ class _RemindersState extends ConsumerState<_Reminders>
                     Row(children: [
                       const Text('Hora local'),
                       const SizedBox(width: 16),
-                      DropdownButton<int>(
+                      AppSelectMenu<int>(
                         value: hour,
                         items: [
                           for (var h = 7; h <= 22; h++)

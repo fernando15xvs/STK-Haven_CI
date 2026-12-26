@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,7 @@ void main() {
         onChanged: (modes) => setState(() => exercise = exercise.copyWith(seriesModes: modes)),
       )),
     ))));
-    final menus = find.byType(DropdownButtonFormField<String>);
+    final menus = find.byType(AppSelectFormField<String>);
     expect(menus, findsNWidgets(2));
     await tester.tap(menus.at(1));
     await tester.pumpAndSettle();
@@ -43,7 +44,7 @@ void main() {
         onChanged: (_) {},
       )),
     ))));
-    expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(3));
+    expect(find.byType(AppSelectFormField<String>), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 }

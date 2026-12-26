@@ -590,12 +590,13 @@ class _ExerciseInsightCard extends StatefulWidget {
 }
 class _ExerciseInsightCardState extends State<_ExerciseInsightCard>{
   RecordedSeriesModality? _mode;
+  final _selectedSessions=<RecordedSeriesModality,String>{};
   @override
   void initState(){super.initState();_mode=widget.initialMode;}
   @override
   Widget build(BuildContext context){
     final modes=widget.lifetime.modalities;
-    final recent=widget.entry.trend.latestSession!.modalities;
+    final recent=widget.lifetime.latestSession?.modalities??widget.entry.trend.latestSession!.modalities;
     final defaultMode=RecordedSeriesModality.values.firstWhere(
       (mode)=>recent.contains(mode),orElse:()=>RecordedSeriesModality.bilateral);
     final selected=modes.contains(_mode)?_mode!:modes.contains(defaultMode)?defaultMode:
@@ -604,7 +605,9 @@ class _ExerciseInsightCardState extends State<_ExerciseInsightCard>{
       onOpenExercise:widget.onOpenExercise,onOpenHistory:widget.onOpenHistory,
       permanentlyExpanded:widget.permanentlyExpanded,nameInAppBar:widget.nameInAppBar,
       period:widget.period,onPeriodChanged:widget.onPeriodChanged,onOpenSession:widget.onOpenSession,
-      mode:selected,onModeChanged:(v)=>setState(()=>_mode=v));
+      mode:selected,onModeChanged:(v)=>setState(()=>_mode=v),
+      selectedSessionId:_selectedSessions[selected],
+      onSelectedSession:(id)=>setState(()=>_selectedSessions[selected]=id));
   }
 }
 class _ExerciseInsightBody extends StatelessWidget {
@@ -618,6 +621,7 @@ class _ExerciseInsightBody extends StatelessWidget {
     this.nameInAppBar=false,
     this.period,this.onPeriodChanged,this.onOpenSession,
     required this.mode,required this.onModeChanged,
+    required this.selectedSessionId,required this.onSelectedSession,
   });
 
   final _ProgressEntry entry;
@@ -631,16 +635,20 @@ class _ExerciseInsightBody extends StatelessWidget {
   final ValueChanged<String>? onOpenSession;
   final RecordedSeriesModality mode;
   final ValueChanged<RecordedSeriesModality> onModeChanged;
+  final String? selectedSessionId;
+  final ValueChanged<String> onSelectedSession;
 
   @override
   Widget build(BuildContext context) {
     final allTrend=entry.trend;
     final latest=allTrend.latestSession!;
-    final modeLifetime=lifetime.trendFor(mode)??lifetime;
+    final modeLifetime=lifetime.trendFor(mode)??const ExerciseProgressTrend(current1RM:0,history1RM:[]);
     final trend=allTrend.trendFor(mode)??const ExerciseProgressTrend(current1RM:0,history1RM:[]);
-    final comparison = trend.latestComparison;
-    // Do not claim an e1RM trend when either observation has no estimate.
-    final recordedDelta = comparison?.comparableWeightDelta;
+    final selectedId=trend.sessions.any((s)=>s.sessionId==selectedSessionId)
+        ? selectedSessionId : trend.latestSession?.sessionId;
+    final comparison=selectedId==null?null:trend.comparisonFor(selectedId);
+    final latestComparison=trend.latestSession==null?null:trend.comparisonFor(trend.latestSession!.sessionId);
+    final recordedDelta = latestComparison?.comparableWeightDelta;
 
     final hasSides=mode==RecordedSeriesModality.unilateralBySide;
 
@@ -672,7 +680,8 @@ class _ExerciseInsightBody extends StatelessWidget {
             if(period!=null&&onPeriodChanged!=null)_periodField(period!,onPeriodChanged!),
             const Text('Sin registros de esta modalidad en el período.'),
           ]else _SelectableExerciseTrend(key:ValueKey('trend_${mode.name}'),trend: trend, unit: unit,
-            exerciseName:entry.exercise.name,period:period,onPeriodChanged:onPeriodChanged,onOpenSession:onOpenSession,hasSides:hasSides),
+            exerciseName:entry.exercise.name,period:period,onPeriodChanged:onPeriodChanged,onOpenSession:onOpenSession,hasSides:hasSides,
+            selectedSessionId:selectedId,onSelectedSession:onSelectedSession),
 
           SizedBox(height:AppUiTokens.of(context).sectionGap),
           _ExerciseRecords(key:ValueKey('records_${mode.name}'),trend:trend,lifetime:modeLifetime,unit:unit),
@@ -765,7 +774,7 @@ class _ExerciseInsightBody extends StatelessWidget {
                     else if(latest.usesLimitingSide)ExerciseSidePairs(session:latest,unit:unit)
                     else Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,latest.hasRecordedPair))),
                     Text('${AppDateText.short(latest.date)} · ${latest.routineName.isEmpty?'Entrenamiento libre':latest.routineName}',style:AppTypography.bodySmall),
-                    if(!hasSides&&allTrend.modalities.length==1&&trend.latestSession?.sessionId==latest.sessionId)Text(comparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(comparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
+                    if(!hasSides&&allTrend.modalities.length==1&&trend.latestSession?.sessionId==latest.sessionId)Text(latestComparison==null?'Sin comparación':'Carga vs. anterior: ${_weightDelta(latestComparison.comparableWeightDelta,unit)}',style:AppTypography.bodySmall),
                   ])),
                 Padding(
                   padding: EdgeInsets.only(top:AppUiTokens.of(context).itemGap,bottom:AppUiTokens.of(context).cardPadding),
@@ -976,11 +985,14 @@ class _SelectableExerciseTrend extends StatefulWidget {
   const _SelectableExerciseTrend({
     super.key,required this.trend,
     required this.unit,required this.exerciseName,this.period,this.onPeriodChanged,this.onOpenSession,required this.hasSides,
+    required this.selectedSessionId,required this.onSelectedSession,
   });
   final ExerciseProgressTrend trend;
   final WeightUnit unit;
   final String exerciseName;
   final bool hasSides;
+  final String? selectedSessionId;
+  final ValueChanged<String> onSelectedSession;
   final ProgressPeriod? period;
   final ValueChanged<ProgressPeriod>? onPeriodChanged;
   final ValueChanged<String>? onOpenSession;
@@ -1006,7 +1018,6 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     };
   }
   bool _pickerOpen=false;
-  String? _selectedSessionId;
   bool _zoomed = false;
   final ScrollController _chartScroll = ScrollController();
 
@@ -1037,7 +1048,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         selectedId:selectedId,idOf:(s)=>s.sessionId,dateOf:(s)=>s.date,titleOf:_routine,
         subtitleOf:(s)=>s.usesLimitingSide?'I: ${recordedSidePair(s.leftRecorded,widget.unit)} · D: ${recordedSidePair(s.rightRecorded,widget.unit)}':'${s.completedWorkingSets} series · ${recordedExercisePair(s,widget.unit)}',
         searchOf:_routine));
-      if(mounted&&id!=null&&widget.trend.sessions.any((s)=>s.sessionId==id))setState(()=>_selectedSessionId=id);
+      if(mounted&&id!=null&&widget.trend.sessions.any((s)=>s.sessionId==id))widget.onSelectedSession(id);
     }finally{_pickerOpen=false;}
   }
 
@@ -1054,15 +1065,19 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
 
     // Session IDs remain stable after switching metric/period.
     final selectedId = sessions.any(
-      (s) => s.sessionId == _selectedSessionId,
-    ) ? _selectedSessionId! : sessions.last.sessionId;
-    _selectedSessionId=selectedId;
+      (s) => s.sessionId == widget.selectedSessionId,
+    ) ? widget.selectedSessionId! : sessions.last.sessionId;
     final detail = sessions.firstWhere((s) => s.sessionId == selectedId);
     // Missing RIR is NOT zero; never fabricate a chart point.
     final sideChart=widget.hasSides;
     final allPlotted = sessions.where((s) => !widget.hasSides&&_value(s)?.isFinite == true).toList();
     final sampled = ExerciseProgressCalculator.chartSampleIndices(allPlotted.map((s)=>_value(s)!).toList(),widget.trend.chartPointLimit,selected:allPlotted.indexWhere((s)=>s.sessionId==selectedId));
     final plotted=sampled.map((i)=>allPlotted[i]).toList();
+    final breakBefore=<int>{
+      for(var i=1;i<plotted.length;i++)
+        if(!widget.trend.canConnectObservations(plotted[i-1].sessionId,plotted[i].sessionId,
+          hasObservation:(s)=>_value(s)?.isFinite==true))i,
+    };
     final weighted = selected == ExerciseTrendMetric.weight ||
         selected == ExerciseTrendMetric.estimatedOneRm || selected == ExerciseTrendMetric.volume;
     final values = plotted.map((s) => (
@@ -1128,7 +1143,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                 onTapUp:(event){
                   final index=geometry.nearest(event.localPosition,
                     Size(chartWidth,180));
-                  setState(()=>_selectedSessionId=plotted[index].sessionId);
+                  widget.onSelectedSession(plotted[index].sessionId);
                 },
                 child:Semantics(
                   label:'Gráfico de ${selected.label} por sesión, $axisUnit. Selecciona un punto o la sesión inferior.',
@@ -1136,7 +1151,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
                     child:CustomPaint(
                       key:const ValueKey('progress_exercise_trend_plot'),
                       painter:ProgressTimelinePainter(
-                        geometry:geometry,selectedPointIndex:highlight,
+                        geometry:geometry,selectedPointIndex:highlight,breakBefore:breakBefore,
                         lineColor:AppColors.of(context).primary,
                         gridColor:ProgressChartStyle.gridColor(context),
                         surface:AppColors.of(context).surface,
@@ -1157,6 +1172,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
               controller:_chartScroll,scrollDirection:Axis.horizontal,
               child:SizedBox(width:chartWidth,child:plot));
           }),
+          if(breakBefore.isNotEmpty)const Text('Los huecos separan registros ausentes o contextos distintos.'),
         ],
         ])),
         SizedBox(height:AppUiTokens.of(context).sectionGap),
@@ -1227,9 +1243,9 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
     int? previous;
     for(final i in indices){
       if(previous!=null){
-        for(var j=previous+1;j<i;j++){
-          if(_sideValue(sessions[j],WorkoutSide.left)==null)left.add(null);
-          if(_sideValue(sessions[j],WorkoutSide.right)==null)right.add(null);
+        for(final (side,series) in [(WorkoutSide.left,left),(WorkoutSide.right,right)]){
+          if(!widget.trend.canConnectObservations(sessions[previous].sessionId,sessions[i].sessionId,
+            hasObservation:(s)=>_sideValue(s,side)?.isFinite==true))series.add(null);
         }
       }
       final s=sessions[i];
@@ -1270,7 +1286,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
               final d=(p.dx-event.localPosition.dx).abs()*4+(p.dy-event.localPosition.dy).abs()*.01;
               if(d<distance){best=i;distance=d;}
             }
-            setState(()=>_selectedSessionId=ids[best]);
+            widget.onSelectedSession(ids[best]);
           },child:Semantics(label:'Gráfico por lado, $axisUnit. Los huecos son datos ausentes.',child:SizedBox(height:180,width:width,
             child:CustomPaint(key:const ValueKey('progress_side_chart_plot'),painter:SideProgressTimelinePainter(
               geometry:geometry,left:visibleLeft,right:visibleRight,selectedPointIndex:selectedPoint,
@@ -1282,7 +1298,7 @@ class _SelectableExerciseTrendState extends State<_SelectableExerciseTrend> {
         return _zoomed?SingleChildScrollView(key:const ValueKey('progress_side_chart_scroll'),controller:_chartScroll,scrollDirection:Axis.horizontal,child:plot):plot;
       }),
       if(visible.map((i)=>ids[i]).toSet().length==1)const Text('Una única sesión con datos; todavía no hay una tendencia.'),
-      if(visibleLeft.contains(null)||visibleRight.contains(null))const Text('Los huecos indican datos no registrados por lado.'),
+      if(visibleLeft.contains(null)||visibleRight.contains(null))const Text('Los huecos indican datos ausentes o contextos distintos.'),
     ]);
   }
 }

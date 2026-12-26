@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
@@ -118,7 +119,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                 style: AppTypography.bodySmall,
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
+              AppSelectFormField<int>(
                 value: firstIndex,
                 decoration: const InputDecoration(labelText: 'Ejercicio A'),
                 items: List.generate(
@@ -142,7 +143,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                 },
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
+              AppSelectFormField<int>(
                 value: secondIndex,
                 decoration: const InputDecoration(labelText: 'Ejercicio B'),
                 items: List.generate(session.exercises.length, (index) => index)
@@ -951,11 +952,11 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                     if (unilateral || widget.workoutExercise.hasUnilateralSeries) ...[
                       SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mismo peso en ambos lados'),value:sameWeight,
                         onChanged:(v)=>setDialogState(()=>sameWeight=v)),
-                      DropdownButtonFormField<PreferredWorkoutSide>(initialValue:preferredStartSide,
+                      AppSelectFormField<PreferredWorkoutSide>(initialValue:preferredStartSide,
                         decoration:const InputDecoration(labelText:'Lado inicial'),
                         items:PreferredWorkoutSide.values.map((side)=>DropdownMenuItem(value:side,child:Text(side.label))).toList(),
                         onChanged:(v){if(v!=null)setDialogState(()=>preferredStartSide=v);}),
-                      DropdownButtonFormField<UnilateralTarget>(
+                      AppSelectFormField<UnilateralTarget>(
                         initialValue: target,
                         decoration: const InputDecoration(labelText: 'Zona'),
                         items: UnilateralTarget.values

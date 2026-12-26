@@ -34,7 +34,7 @@ class ProgressConsistencyMetrics extends StatelessWidget {
             message: 'Promedio de duración registrada, incluidas pausas y '
                 'tiempo de una sesión abierta. No equivale a esfuerzo activo.',
             child: CompactMetricValue(
-              label: 'Duración media',
+              label: 'Duración media registrada',
               spokenLabel: 'Duración media registrada',
               spokenValue: hasRecordedDuration ? '${averageSessionMinutes.round()} minutos' : 'Sin duración registrada',
               value: hasRecordedDuration ? '${averageSessionMinutes.round()} min' : '—',

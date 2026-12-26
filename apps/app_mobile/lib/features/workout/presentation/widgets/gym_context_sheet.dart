@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -117,7 +118,7 @@ class GymContextSheet{
                     if(omitted.contains(slot))const Text('Omitido en esta sesión')
                     else ...[
                       if(replacements.containsKey(slot))Text('Alternativa: ${definition?.name??'Ejercicio'}'),
-                      DropdownButtonFormField<String>(key:ValueKey('gym_slot_${slot}_$movement'),value:options.any((e)=>e.id==selected[slot])?selected[slot]:'',
+                      AppSelectFormField<String>(key:ValueKey('gym_slot_${slot}_$movement'),value:options.any((e)=>e.id==selected[slot])?selected[slot]:'',
                         isExpanded:true,decoration:const InputDecoration(labelText:'Equipamiento'),
                         items:[const DropdownMenuItem(value:'',child:Text('Sin identificar')),
                           for(final e in options)DropdownMenuItem(value:e.id,child:Text(profiles.equipmentDisplayName(e,name,catalog),overflow:TextOverflow.ellipsis))],
@@ -243,10 +244,10 @@ class MachineSettingsSheet{
     return showDialog<MachineSpec>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
       scrollable:true,title:const Text('Características de la máquina'),
       content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        DropdownButtonFormField<ResistanceKind>(value:kind,isExpanded:true,decoration:const InputDecoration(labelText:'Tipo de resistencia'),
+        AppSelectFormField<ResistanceKind>(value:kind,isExpanded:true,decoration:const InputDecoration(labelText:'Tipo de resistencia'),
           items:[for(final item in ResistanceKind.values)DropdownMenuItem(value:item,child:Text(item.label))],
           onChanged:(v)=>change(()=>kind=v??original.kind)),
-        DropdownButtonFormField<MachineMeasurement>(value:mode,isExpanded:true,decoration:const InputDecoration(labelText:'Medición real'),
+        AppSelectFormField<MachineMeasurement>(value:mode,isExpanded:true,decoration:const InputDecoration(labelText:'Medición real'),
           items:[for(final item in MachineMeasurement.values)DropdownMenuItem(value:item,child:Text(item.label))],
           onChanged:(v)=>change(()=>mode=v??original.measurement)),
         TextFormField(initialValue:pattern,maxLength:100,decoration:const InputDecoration(labelText:'Patrón de movimiento (opcional)'),onChanged:(v)=>pattern=v),
@@ -282,7 +283,7 @@ class MachineSettingsSheet{
           const Text('La modalidad de registro se aplica al seleccionar de nuevo la máquina. Nunca modifica series ya registradas.'),
           if(spec.measurement==MachineMeasurement.mass)...[
           const Text('Selecciona la unidad real indicada por esta máquina.'),
-          DropdownButtonFormField<String>(key:ValueKey(selected?.name??'profile'),value:selected?.name??'profile',
+          AppSelectFormField<String>(key:ValueKey(selected?.name??'profile'),value:selected?.name??'profile',
             decoration:const InputDecoration(labelText:'Unidad de entrada'),
             items:[DropdownMenuItem(value:'profile',child:Text('Perfil (${profileUnit.label})')),
               const DropdownMenuItem(value:'kg',child:Text('Kilogramos')),

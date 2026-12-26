@@ -24,6 +24,7 @@ class BarbellCalculatorModal extends ConsumerStatefulWidget {
     String? contextLabel,
   }) {
     return BottomActionSheet.open<void>(context: context,
+      closeKey:const Key('barbell_calculator_close'),closeTooltip:'Cerrar calculadora',
       builder: (_) => BarbellCalculatorModal(initialTargetWeight: initialTargetWeight,contextLabel:contextLabel));
   }
 

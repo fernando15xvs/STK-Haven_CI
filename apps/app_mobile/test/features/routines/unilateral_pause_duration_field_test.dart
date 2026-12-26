@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/unilateral_pause_duration_field.dart';
@@ -25,7 +26,7 @@ void main() {
           ),
         ),
       ));
-      expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
+      expect(find.byType(AppSelectFormField<int>), findsOneWidget);
       expect(find.byKey(const ValueKey('pause_custom')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

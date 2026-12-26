@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/routine_template.dart';
 import 'package:core/domain/models/training_program.dart';
@@ -210,7 +211,7 @@ class _PlacementDialogState extends State<_PlacementDialog> {
         if (!scheduled) ...[
           const Text('Posición en la rotación'),
           const SizedBox(height: AppSpacing.xs),
-          DropdownButtonFormField<int>(
+          AppSelectFormField<int>(
             initialValue: _index, isExpanded: true,
             items: [for (var i = 0; i <= p.routineIds.length; i++)
               DropdownMenuItem(value: i, child: Text(i == p.routineIds.length
@@ -228,7 +229,7 @@ class _PlacementDialogState extends State<_PlacementDialog> {
             const SizedBox(height: AppSpacing.sm),
             Text(fixed ? _days[entry.key - 1] : 'Sesión ${entry.key + 1}'),
             Text('Actual: ${name(entry.value)}', style: Theme.of(context).textTheme.bodySmall),
-            DropdownButtonFormField<String>(
+            AppSelectFormField<String>(
               initialValue: _assignments[entry.key] ?? '',
               isExpanded: true,
               items: [

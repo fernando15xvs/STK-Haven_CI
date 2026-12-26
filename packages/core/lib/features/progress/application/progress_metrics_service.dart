@@ -17,10 +17,11 @@ bool isRecordedWorkingSet(WorkoutSet set) =>
 
 /// Non-mass entries count as recorded activity but do not supply a kg·reps
 /// observation. A real zero-mass record is distinct from a missing value.
-double? recordedMassVolume(String exerciseId,WorkoutSet set){
-  if(!isRecordedWorkingSet(set)||EquipmentIdentity.isNonMass(exerciseId)||set.hasResistanceLabel)return null;
-  final value=set.performedVolume;
-  return value.isFinite&&value>=0?value:null;
+double? recordedMassVolume(String exerciseId, WorkoutSet set, {RecordedSeriesModality? modality}) {
+  if(!isRecordedWorkingSet(set)||EquipmentIdentity.isNonMass(exerciseId))return null;
+  final recordedMode=modality ?? (set.hasRecordedSideEvidence
+      ? RecordedSeriesModality.unilateralBySide : RecordedSeriesModality.bilateral);
+  return set.recordedMassVolumeFor(recordedMode);
 }
 
 bool hasRecordedTrainingActivity(WorkoutSession session) =>
@@ -321,7 +322,7 @@ DashboardMetrics calculateDashboardMetrics(
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
           totalSets++;
-          final volume=recordedMassVolume(ex.exerciseId,set);
+          final volume=recordedMassVolume(ex.exerciseId,set,modality:ex.modalityFor(set));
           if(volume!=null){sessionVolume+=volume;observedMass=true;}
         }
       }
@@ -344,7 +345,7 @@ DashboardMetrics calculateDashboardMetrics(
     for (final ex in session.exercises) {
       for (final set in ex.sets) {
         if (isRecordedWorkingSet(set)) {
-          final volume=recordedMassVolume(ex.exerciseId,set);
+          final volume=recordedMassVolume(ex.exerciseId,set,modality:ex.modalityFor(set));
           if(volume!=null)previousTotalVolume+=volume;
         }
       }

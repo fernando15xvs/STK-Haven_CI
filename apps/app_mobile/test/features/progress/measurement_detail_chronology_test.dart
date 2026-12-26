@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/domain/measurement_progress.dart';
 import 'package:flutter/material.dart';
@@ -53,7 +54,7 @@ void main() {
     expect(find.text('+8,0 cm'), findsWidgets);
     final period = find.byKey(const Key('measurement_detail_period'));
     await reveal(tester, period);
-    expect(tester.widget<DropdownButton<int?>>(period).value, isNull);
+    expect(tester.widget<AppSelectMenu<int?>>(period).value, isNull);
     final chart = find.byKey(const Key('measurement_detail_chart'));
     await reveal(tester, chart);
     final selected = find.byKey(const Key('measurement_chart_selected_record'));

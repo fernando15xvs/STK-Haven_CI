@@ -104,8 +104,8 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         child:MaterialApp(home:Scaffold(
           body:Builder(builder:(context)=>TextButton(
-            onPressed:()=>showModalBottomSheet<void>(
-              context:context,
+            onPressed:()=>BottomActionSheet.open<void>(
+              context:context,closeKey:const Key('program_preview_close'),closeTooltip:'Cerrar vista previa',
               isScrollControlled:true,
               builder:(_)=>ProgramPreviewModal(
                 program:presetPrograms.first,

@@ -1,3 +1,5 @@
+import 'package:gym_tracker/core/theme/components/premium_card.dart';
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:core/features/exercises/application/custom_exercise_service.dart';
@@ -269,10 +271,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('progress_exercises_toggle_filters')));
     await tester.pumpAndSettle();
-    final field=find.byType(DropdownButton<String?>);
-    final dropdown=tester.widget<DropdownButton<String?>>(field);
-    expect(dropdown.items!.where((item)=>item.value=='Cuádriceps'),hasLength(1));
-    expect(dropdown.items!.where((item)=>item.value=='cuádriceps'),isEmpty);
+    final field=find.byType(AppSelectMenu<String?>);
+    final dropdown=tester.widget<AppSelectMenu<String?>>(field);
+    expect(dropdown.items.where((item)=>item.value=='Cuádriceps'),hasLength(1));
+    expect(dropdown.items.where((item)=>item.value=='cuádriceps'),isEmpty);
     dropdown.onChanged!('Cuádriceps');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aplicar filtros'));
@@ -495,20 +497,20 @@ void main() {
     expect(sortFinder, findsOneWidget);
     expect(muscleFinder, findsOneWidget);
 
-    tester.widget<DropdownButton<ExerciseProgressOrder>>(sortFinder)
+    tester.widget<AppSelectMenu<ExerciseProgressOrder>>(sortFinder)
         .onChanged!(ExerciseProgressOrder.inactive);
     await tester.pumpAndSettle();
     expect(
-      tester.widget<DropdownButton<ExerciseProgressOrder>>(sortFinder).value,
+      tester.widget<AppSelectMenu<ExerciseProgressOrder>>(sortFinder).value,
       ExerciseProgressOrder.inactive,
     );
-    tester.widget<DropdownButton<String?>>(muscleFinder)
+    tester.widget<AppSelectMenu<String?>>(muscleFinder)
         .onChanged!('Tríceps');
     await tester.pumpAndSettle();
     expect(find.text('Extensiones'), findsOneWidget);
     expect(find.text('Curl de bíceps'), findsNothing);
 
-    tester.widget<DropdownButton<String?>>(muscleFinder)
+    tester.widget<AppSelectMenu<String?>>(muscleFinder)
         .onChanged!(null);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Curl de bíceps'));
@@ -520,12 +522,12 @@ void main() {
     await tester.ensureVisible(trendFinder.first);
     await tester.pumpAndSettle();
     expect(trendFinder, findsOneWidget);
-    expect(tester.widget<DropdownButton<ExerciseTrendMetric>>(trendFinder).value,ExerciseTrendMetric.weight);
+    expect(tester.widget<AppSelectMenu<ExerciseTrendMetric>>(trendFinder).value,ExerciseTrendMetric.weight);
     expect(
       find.byKey(const ValueKey('progress_exercise_trend_plot')),
       findsOneWidget,
     );
-    tester.widget<DropdownButton<ExerciseTrendMetric>>(trendFinder)
+    tester.widget<AppSelectMenu<ExerciseTrendMetric>>(trendFinder)
         .onChanged!(ExerciseTrendMetric.rir);
     await tester.pumpAndSettle();
     expect(find.text('Sin datos de RIR registrados'), findsOneWidget);
@@ -587,11 +589,16 @@ void main() {
     expect(find.text('Rendimiento'),findsNothing);
     final period=find.byKey(const ValueKey('progress_exercise_period'));
     expect(find.descendant(of:find.byKey(const ValueKey('focused_exercise_scroll')),matching:period),findsOneWidget);
-    expect(tester.widget<DropdownButton<ProgressPeriod>>(period).value,ProgressPeriod.all);
+    expect(tester.widget<AppSelectMenu<ProgressPeriod>>(period).value,ProgressPeriod.all);
     expect(find.byKey(const ValueKey('progress_evolution_card')),findsOneWidget);
     expect(find.byKey(const ValueKey('progress_selected_session_card')),findsOneWidget);
     expect(find.descendant(of:find.byKey(const ValueKey('progress_evolution_card')),matching:find.byKey(const ValueKey('progress_exercise_session_selector'))),findsNothing);
     await _selectRecordedSession(tester,'session-middle',query:'Brazos B');
+    final comparisonTitle=find.text('Comparación entre sesiones');
+    await tester.ensureVisible(comparisonTitle);
+    await tester.pumpAndSettle();
+    final comparisonCard=find.ancestor(of:comparisonTitle,matching:find.byType(PremiumCard)).first;
+    expect(find.descendant(of:comparisonCard,matching:find.text('6 nov frente al 4 nov')),findsOneWidget);
     final action=find.text('Ver series registradas');
     await tester.ensureVisible(action);
     await tester.pumpAndSettle();
@@ -848,7 +855,7 @@ void main() {
     final machine=find.byKey(const ValueKey('progress_exercises_equipment'));
     expect(gym,findsOneWidget);
     expect(machine,findsOneWidget);
-    tester.widget<DropdownButton<String?>>(gym).onChanged!('local a');
+    tester.widget<AppSelectMenu<String?>>(gym).onChanged!('local a');
     await tester.pumpAndSettle();
     final apply=find.text('Aplicar filtros');
     await tester.ensureVisible(apply);
@@ -893,8 +900,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('progress_side_chart_plot')),findsOneWidget);
     expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),findsNothing);
-    expect(tester.widget<DropdownButton<String>>(sides).value,'both');
-    tester.widget<DropdownButton<String>>(sides).onChanged!('left');
+    expect(tester.widget<AppSelectMenu<String>>(sides).value,'both');
+    tester.widget<AppSelectMenu<String>>(sides).onChanged!('left');
     await tester.pumpAndSettle();
     expect(find.text('○ Izquierda'),findsOneWidget);
     expect(find.text('■ Derecha'),findsNothing);
@@ -924,15 +931,15 @@ void main() {
     final selector=find.byKey(const ValueKey('progress_exercise_modality'));
     await tester.ensureVisible(selector);
     await tester.pumpAndSettle();
-    expect(tester.widget<DropdownButton<RecordedSeriesModality>>(selector).value,
+    expect(tester.widget<AppSelectMenu<RecordedSeriesModality>>(selector).value,
       RecordedSeriesModality.bilateral);
-    tester.widget<DropdownButton<RecordedSeriesModality>>(selector)
+    tester.widget<AppSelectMenu<RecordedSeriesModality>>(selector)
       .onChanged!(RecordedSeriesModality.unilateralBySide);
     await tester.pumpAndSettle();
     final sideSelector=find.byKey(const ValueKey('progress_side_mode'));
     await tester.ensureVisible(sideSelector);
     await tester.pumpAndSettle();
-    expect(tester.widget<DropdownButton<String>>(sideSelector).value,'both');
+    expect(tester.widget<AppSelectMenu<String>>(sideSelector).value,'both');
     expect(find.byKey(const ValueKey('progress_side_chart_plot')),findsOneWidget);
     expect(find.byKey(const ValueKey('progress_exercise_trend_plot')),findsNothing);
     expect(tester.takeException(),isNull);

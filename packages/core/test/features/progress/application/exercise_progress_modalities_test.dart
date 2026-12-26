@@ -2,6 +2,7 @@ import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/progress/application/exercise_progress_calculator.dart';
 import 'package:test/test.dart';
+import 'package:core/features/progress/application/progress_metrics_service.dart' show recordedMassVolume;
 
 WorkoutSession _session(String id,int day,List<WorkoutSet> sets,{String? gym,String exerciseId='movement'}) {
   final date=DateTime(2026,10,day);
@@ -70,6 +71,68 @@ void main(){
     expect(trend.latestComparison!.comparableWeightDelta,isNull);
     expect(trend.latestComparison!.comparableVolumeDelta,isNull);
     expect(trend.latestComparison!.rirDelta,isNull);
+  });
+
+  test('comparison follows the selected id and does not cross context changes',(){
+    final trend=ExerciseProgressCalculator.calculateTrend([
+      _session('first',1,[_bilateral],gym:'Gym A'),
+      _session('side',2,[_sides],gym:'Gym A'),
+      _session('other',3,[_bilateral],gym:'Gym B'),
+      _session('back',4,[_bilateral],gym:'Gym A'),
+      _session('later',5,[_bilateral],gym:'Gym A'),
+    ],'movement');
+    final bilateral=trend.trendFor(RecordedSeriesModality.bilateral)!;
+    expect(bilateral.comparisonFor('first'),isNull);
+    expect(bilateral.comparisonFor('other'),isNull);
+    expect(bilateral.comparisonFor('back')!.previous.sessionId,'first');
+    expect(bilateral.comparisonFor('back')!.latest.sessionId,'back');
+    expect(bilateral.comparisonFor('later')!.previous.sessionId,'back');
+    expect(bilateral.comparisonFor('side'),isNull);
+    expect(bilateral.canConnectObservations('first','back',hasObservation:(s)=>s.recordedWeight!=null),isFalse);
+    expect(bilateral.canConnectObservations('back','later',hasObservation:(s)=>s.recordedWeight!=null),isTrue);
+    expect(bilateral.canConnectObservations('back','later',hasObservation:(s)=>s.sessionId!='later'),isFalse);
+    expect(trend.trendFor(RecordedSeriesModality.unilateralBySide)!.comparisonFor('side'),isNull);
+  });
+
+  test('actual historical side outcomes take precedence over contradictory defaults',(){
+    final set=_sides.copyWith(recordingMode:SeriesRecordingMode.bilateral);
+    final exercise=_session('legacy',1,[set]).exercises.single;
+    expect(exercise.usesUnilateralTracking(set),isTrue);
+    expect(exercise.modalityFor(set),RecordedSeriesModality.unilateralBySide);
+    final sides=ExerciseProgressCalculator.calculateTrend([
+      _session('legacy',1,[set]),
+    ],'movement').trendFor(RecordedSeriesModality.unilateralBySide)!;
+    expect(sides.latestSession!.leftRecorded!.weight,12);
+    expect(sides.latestSession!.rightRecorded!.weight,13);
+  });
+
+  test('stale side fields in explicitly bilateral history do not override recorded shared data',(){
+    const set=WorkoutSet(weight:24,reps:8,completed:true,rir:2,
+      recordingMode:SeriesRecordingMode.bilateral,leftWeight:12,leftReps:4);
+    final session=_session('bilateral-stale',1,[set]);
+    final exercise=session.exercises.single;
+    expect(exercise.modalityFor(set),RecordedSeriesModality.bilateral);
+    expect(recordedMassVolume(exercise.exerciseId,set,modality:exercise.modalityFor(set)),192);
+    final record=ExerciseProgressCalculator.calculateTrend([session],'movement').latestSession!;
+    expect(record.recordedWeight,24);
+    expect(record.recordedReps,8);
+    expect(record.averageRir,2);
+    expect(record.recordedVolume,192);
+    expect(record.leftRecorded,isNull);
+    expect(record.rightRecorded,isNull);
+  });
+
+  test('missing side evidence is not a zero or a shared mass record',(){
+    const set=WorkoutSet(weight:24,reps:8,completed:true,
+      recordingMode:SeriesRecordingMode.unilateral,leftCompleted:true,leftWeight:12,leftReps:8);
+    final session=_session('missing-side',1,[set]);
+    final exercise=session.exercises.single;
+    expect(exercise.modalityFor(set),RecordedSeriesModality.unilateralBySide);
+    expect(recordedMassVolume(exercise.exerciseId,set,modality:exercise.modalityFor(set)),isNull);
+    final record=ExerciseProgressCalculator.calculateTrend([session],'movement').latestSession!;
+    expect(record.recordedVolume,isNull);
+    expect(record.rightRecorded,isNull);
+    expect(record.leftRecorded!.reps,8);
   });
 
   test('explicit resistance adjustments are not mass observations',(){

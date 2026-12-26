@@ -123,7 +123,8 @@ class ExerciseSessionComparison {
   bool get hasComparableContext =>
       latest.gymKey == previous.gymKey &&
       !latest.hasMixedModalities && !previous.hasMixedModalities &&
-      (latest.modalities.isEmpty || previous.modalities.isEmpty ||
+      (latest.modalities.isEmpty && previous.modalities.isEmpty ||
+        latest.modalities.length==1 && previous.modalities.length==1 &&
         latest.modalities.single == previous.modalities.single) &&
       latest.usesLimitingSide == previous.usesLimitingSide;
   bool get hasComparablePair => latest.hasRecordedPair && previous.hasRecordedPair && hasComparableContext;
@@ -278,6 +279,33 @@ class ExerciseProgressTrend {
     return ExerciseSessionComparison(latest: latest, previous: previous);
   }
 
+  /// Compare the requested session with the nearest earlier observation of
+  /// the same recording context. Never cross a modality or equipment boundary.
+  ExerciseSessionComparison? comparisonFor(String sessionId) {
+    final index=sessions.indexWhere((item)=>item.sessionId==sessionId);
+    if(index<=0)return null;
+    for(var i=index-1;i>=0;i--){
+      final comparison=ExerciseSessionComparison(latest:sessions[index],previous:sessions[i]);
+      if(comparison.hasComparableContext)return comparison;
+    }
+    return null;
+  }
+
+  /// A visual connection is valid only over an uninterrupted range of
+  /// observations in the same recorded context. Missing observations and
+  /// context changes stay visible even when chart sampling omits a session.
+  bool canConnectObservations(String fromId, String toId,
+      {required bool Function(ExerciseSessionPerformance) hasObservation}) {
+    final from = sessions.indexWhere((s) => s.sessionId == fromId);
+    final to = sessions.indexWhere((s) => s.sessionId == toId);
+    if (from < 0 || to <= from || !hasObservation(sessions[from])) return false;
+    for (var i = from + 1; i <= to; i++) {
+      if (!hasObservation(sessions[i]) ||
+          !ExerciseSessionComparison(latest: sessions[i], previous: sessions[i - 1]).hasComparableContext) return false;
+    }
+    return true;
+  }
+
   /// Informational signal only. It means the last three e1RM observations are
   /// within a narrow two-percent band; it is not a diagnosis nor an automatic
   /// reason to deload.
@@ -314,19 +342,15 @@ class ExerciseProgressCalculator {
 
   /// Only recorded, completed side pairs qualify; never fill missing side
   /// values with shared legacy fields for side-specific statistics.
-  static ({double weight,int reps})? recordedSide(WorkoutSet set,WorkoutSide side) {
-    final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
-    final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
-    if(!set.completedForSide(side)||set.omittedForSide(side)||weight==null||reps==null||!weight.isFinite||weight<0||reps<=0)return null;
-    return (weight:weight,reps:reps);
-  }
+  static ({double weight,int reps})? recordedSide(WorkoutSet set,WorkoutSide side) =>
+      set.recordedPairForSide(side);
 
-  /// Use the limiting actual pair, not independent minima of weight and reps.
-  static ({double weight,int reps})? representativePair(WorkoutSet set) {
-    if(!set.hasDetailedSideData) {
-      return set.weight.isFinite&&set.weight>=0&&set.reps>0
-        ?(weight:set.weight,reps:set.reps):null;
-    }
+  /// Use the actual pair, not independent extrema or stale side fields.
+  static ({double weight,int reps})? representativePair(WorkoutSet set,
+      {RecordedSeriesModality? modality}) {
+    final bySide = modality == RecordedSeriesModality.unilateralBySide ||
+        (modality == null && set.hasRecordedSideEvidence);
+    if (!bySide) return set.recordedSharedPair;
     final l=recordedSide(set,WorkoutSide.left),r=recordedSide(set,WorkoutSide.right);
     if(l==null||r==null)return null;
     final le=FitnessMath.estimated1RM(l.weight,l.reps);
@@ -395,7 +419,7 @@ class ExerciseProgressCalculator {
             partialWorkingSets++;
             // Partial observations are visible in the explicit side projection,
             // but do not alter legacy aggregate completed-set metrics.
-            if (modality==RecordedSeriesModality.unilateralBySide && !EquipmentIdentity.isNonMass(exerciseId) && !set.hasResistanceLabel) {
+            if (modality==RecordedSeriesModality.unilateralBySide && !EquipmentIdentity.isNonMass(exerciseId) && !set.hasNonMassRecordFor(mode)) {
               leftRecords.add(set,WorkoutSide.left);
               rightRecords.add(set,WorkoutSide.right);
               usesLimitingSide=true;
@@ -404,8 +428,8 @@ class ExerciseProgressCalculator {
           }
           sessionCompletedSets++;
           completedWorkSets++;
-          hasSharedWorkingSets=hasSharedWorkingSets||!set.hasDetailedSideData;
-          if(EquipmentIdentity.isNonMass(exerciseId)||set.hasResistanceLabel){
+          hasSharedWorkingSets=hasSharedWorkingSets||mode!=RecordedSeriesModality.unilateralBySide;
+          if(EquipmentIdentity.isNonMass(exerciseId)||set.hasNonMassRecordFor(mode)){
             hasCompleteVolume=false;
             continue;
           }
@@ -413,12 +437,12 @@ class ExerciseProgressCalculator {
             leftRecords.add(set,WorkoutSide.left);
             rightRecords.add(set,WorkoutSide.right);
           }
-          final pair = mode==RecordedSeriesModality.unilateralBySide && !set.hasDetailedSideData ? null : representativePair(set);
+          final pair = representativePair(set, modality:mode);
           // Preserve the legacy per-side average convention, but do not
           // fill missing explicit side evidence with shared legacy fields.
-          final rawVolume = set.performedVolume;
-          final validVolume = pair != null && rawVolume.isFinite && rawVolume >= 0;
-          final setVolume = validVolume ? rawVolume : 0.0;
+          final rawVolume = set.recordedMassVolumeFor(mode);
+          final validVolume = rawVolume != null;
+          final setVolume = rawVolume ?? 0.0;
           hasCompleteVolume = hasCompleteVolume && validVolume;
           hasRecordedSetVolume = hasRecordedSetVolume || validVolume;
           sessionVolume += setVolume;
@@ -436,10 +460,10 @@ class ExerciseProgressCalculator {
           }
           if (setVolume > bestSetVolume) bestSetVolume = setVolume;
 
-          final rir = set.hasDetailedSideData
+          final rir = mode == RecordedSeriesModality.unilateralBySide
             ? (set.leftCompleted && set.rightCompleted && set.leftRir!=null && set.rightRir!=null
               ? math.min(set.leftRir!,set.rightRir!) : null)
-            : set.performanceRir;
+            : set.rir;
           if (rir != null && rir >= 0 && rir <= 10) {
             rirTotal += rir;
             rirCount++;
@@ -520,7 +544,7 @@ class ExerciseProgressCalculator {
       for (final candidate in performances) {
         if (!candidate.date.isBefore(comparisonStart) &&
             candidate.date.isBefore(latestDate) &&
-            candidate.gymKey==performances.last.gymKey &&
+            ExerciseSessionComparison(latest:performances.last,previous:candidate).hasComparableContext &&
             candidate.estimated1RM > 0) {
           baseline = candidate;
           break;

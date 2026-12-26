@@ -143,7 +143,45 @@ class WorkoutSet {
   bool omittedForSide(WorkoutSide side) =>
       side == WorkoutSide.left ? leftOmitted : rightOmitted;
 
+  /// Historical mass evidence. These accessors never fall back across the
+  /// shared and side-specific storage formats or turn an absent value into 0.
+  ({double weight,int reps})? get recordedSharedPair =>
+      completed && weight.isFinite && weight >= 0 && reps > 0
+          ? (weight:weight,reps:reps) : null;
+
+  ({double weight,int reps})? recordedPairForSide(WorkoutSide side) {
+    final load = side == WorkoutSide.left ? leftWeight : rightWeight;
+    final count = side == WorkoutSide.left ? leftReps : rightReps;
+    if (!completedForSide(side) || omittedForSide(side) || load == null ||
+        count == null || !load.isFinite || load < 0 || count <= 0) return null;
+    return (weight:load,reps:count);
+  }
+
+  bool hasNonMassRecordFor(RecordedSeriesModality mode) =>
+      mode == RecordedSeriesModality.unilateralBySide ? hasResistanceLabel : resistanceLabel != null;
+
+  /// Keep the existing per-series normalization only when both sides have
+  /// real observations. Incomplete/ambiguous evidence is missing, not zero.
+  double? recordedMassVolumeFor(RecordedSeriesModality mode) {
+    if (!completed || hasNonMassRecordFor(mode)) return null;
+    final double value;
+    if (mode == RecordedSeriesModality.unilateralBySide) {
+      final left = recordedPairForSide(WorkoutSide.left);
+      final right = recordedPairForSide(WorkoutSide.right);
+      if (left == null || right == null) return null;
+      value = (left.weight * left.reps + right.weight * right.reps) / 2;
+    } else {
+      final pair = recordedSharedPair;
+      if (pair == null) return null;
+      value = pair.weight * pair.reps;
+    }
+    return value.isFinite && value >= 0 ? value : null;
+  }
+
   bool get hasRecordedWork => completed || leftCompleted || rightCompleted;
+  bool get hasRecordedSideEvidence =>
+      leftCompleted || rightCompleted || leftOmitted || rightOmitted ||
+      (recordingMode == null && hasRecordedWork && hasDetailedSideData);
   bool get hasEvidence => hasRecordedWork || recordedOutcome != null ||
       leftOmitted || rightOmitted;
   SeriesResolution get resolution {
@@ -358,8 +396,7 @@ class WorkoutExercise {
 
   RecordedSeriesModality modalityFor(WorkoutSet set) {
     // Explicit side records take precedence over a legacy exercise-wide flag.
-    if (set.leftCompleted || set.rightCompleted || set.leftOmitted || set.rightOmitted ||
-        (set.recordingMode == null && set.hasRecordedWork && set.hasDetailedSideData)) {
+    if (set.hasRecordedSideEvidence) {
       return RecordedSeriesModality.unilateralBySide;
     }
     if (usesUnilateralTracking(set)) {
@@ -384,11 +421,9 @@ class WorkoutExercise {
   }
 
   bool usesUnilateralTracking(WorkoutSet set) {
+    if (set.hasRecordedSideEvidence) return true;
     if (set.recordingMode != null) {
       return set.recordingMode == SeriesRecordingMode.unilateral;
-    }
-    if (set.leftCompleted || set.rightCompleted || set.leftOmitted || set.rightOmitted) {
-      return true;
     }
     if (!unilateral) return false;
     if (set.setType == WorkoutSetType.warmup ||

@@ -28,7 +28,7 @@ class SeriesRecordingPolicy {
     WorkoutExercise exercise, WorkoutSet set, SeriesRecordingMode mode,
   ) {
     final old = modeOf(exercise, set);
-    if (set.hasEvidence) return set.copyWith(recordingMode: old);
+    if (set.hasEvidence) return set.recordingMode == null ? set.copyWith(recordingMode: old) : set;
     if (old == mode) return set.copyWith(recordingMode: mode);
     return emptyLike(set, mode: mode);
   }

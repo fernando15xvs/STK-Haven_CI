@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:gym_tracker/features/coach_pro/presentation/coach_pro_checkin_cadence_page.dart';
 import 'package:gym_tracker/features/coach_pro/presentation/coach_pro_reminder_settings_page.dart';
@@ -110,6 +111,6 @@ class _CoachCheckinsPageState extends ConsumerState<CoachCheckinsPage>{
 class _Score extends StatelessWidget{
   final String label;final int value;final ValueChanged<int> onChanged;
   const _Score({required this.label,required this.value,required this.onChanged});
-  @override Widget build(BuildContext context)=>Row(children:[Expanded(child:Text(label)),DropdownButton<int>(value:value,items:[for(var i=1;i<=5;i++)DropdownMenuItem(value:i,child:Text('$i / 5'))],onChanged:(v){if(v!=null)onChanged(v);})]);
+  @override Widget build(BuildContext context)=>Row(children:[Expanded(child:Text(label)),AppSelectMenu<int>(value:value,items:[for(var i=1;i<=5;i++)DropdownMenuItem(value:i,child:Text('$i / 5'))],onChanged:(v){if(v!=null)onChanged(v);})]);
 }
 String _date(DateTime v){final x=v.toLocal();return '${x.day.toString().padLeft(2,'0')}/${x.month.toString().padLeft(2,'0')}/${x.year}';}

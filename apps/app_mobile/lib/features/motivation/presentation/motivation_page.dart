@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
@@ -310,7 +311,7 @@ class _MotivationPageState extends State<MotivationPage> {
                         labelText:'Nombre (opcional)',
                         border:OutlineInputBorder()),
                     ),
-                    DropdownButtonFormField<MotivationMode>(
+                    AppSelectFormField<MotivationMode>(
                       initialValue:mode,
                       isExpanded:true,
                       decoration:const InputDecoration(
@@ -653,10 +654,6 @@ class _MotivationPageState extends State<MotivationPage> {
               title:Text('Ordenar: ${list.title}'),
               subtitle:const Text('Mantén pulsado el asa para mover. '
                 'Los cambios se guardan en el dispositivo.'),
-              trailing:IconButton(
-                tooltip:'Cerrar',
-                onPressed:()=>Navigator.pop(ctx),
-                icon:const Icon(Icons.close)),
             ),
             Expanded(
               child:tracks.isEmpty

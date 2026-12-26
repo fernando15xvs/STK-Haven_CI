@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/routine_templates_page.dart';
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/create_routine_page.dart';
@@ -467,9 +468,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       decoration: const InputDecoration(labelText: 'Nombre'),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
+                    AppSelectFormField<int>(
                       isExpanded: true,
-                      itemHeight: null,
+
                       value: durationWeeks,
                       decoration: const InputDecoration(
                         labelText: 'Duración del mesociclo',
@@ -626,9 +627,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
-                    DropdownButtonFormField<ProgramScheduleMode>(
+                    AppSelectFormField<ProgramScheduleMode>(
                       isExpanded: true,
-                      itemHeight: null,
+
                       value: scheduleMode,
                       decoration: const InputDecoration(
                         labelText: 'Modo de programación',
@@ -718,9 +719,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       ])
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: DropdownButtonFormField<String>(
+                          child: AppSelectFormField<String>(
                             isExpanded: true,
-                            itemHeight: null,
+
                             value:
                                 fixedWeekdayRoutineIds[entry.$1] ?? '__rest__',
                             decoration: InputDecoration(
@@ -784,9 +785,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 10),
-                      DropdownButtonFormField<int>(
+                      AppSelectFormField<int>(
                         isExpanded: true,
-                        itemHeight: null,
+
                         value: targetSessionsPerWeek.clamp(1, 7).toInt(),
                         decoration: const InputDecoration(
                           labelText: 'Sesiones por semana',
@@ -810,9 +811,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                     ],
                     if (scheduleMode != ProgramScheduleMode.fixed) ...[
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<ProgramSequencePolicy>(
+                      AppSelectFormField<ProgramSequencePolicy>(
                         isExpanded: true,
-                        itemHeight: null,
+
                         key: const ValueKey('program_sequence_policy'),
                         value: sequencePolicy,
                         decoration: const InputDecoration(labelText: 'Secuencia'),
@@ -859,9 +860,9 @@ class _TrainingProgramsPageState extends ConsumerState<TrainingProgramsPage> {
                       for (var i = 0; i < weeklySlots.length; i++)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
-                          child: DropdownButtonFormField<String>(
+                          child: AppSelectFormField<String>(
                             isExpanded: true,
-                            itemHeight: null,
+
                             key: ValueKey('weekly_slot_$i:${weeklySlots[i]}'),
                             value: weeklySlots[i],
                             decoration: InputDecoration(labelText: 'Sesión ${i + 1}'),

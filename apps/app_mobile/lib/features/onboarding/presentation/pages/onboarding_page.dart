@@ -1163,7 +1163,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton(
-                            onPressed: () => BottomActionSheet.open<void>(context: context, backgroundColor: Colors.transparent, builder: (_) =>
+                            onPressed: () => BottomActionSheet.open<void>(context: context, closeKey:const Key('program_preview_close'),closeTooltip:'Cerrar vista previa',builder: (_) =>
                                   ProgramPreviewModal(program: recommended, mode: ProgramPreviewMode.preview),
                             ),
                             child: const Text('Ver rutinas'),

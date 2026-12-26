@@ -324,7 +324,7 @@ void main() {
                 expect(tester.getTopLeft(totals[2]).dy, firstTop);
               }
               expect(find.bySemanticsLabel(
-                  RegExp(r'^Series directas: \d+$')), findsOneWidget);
+                  RegExp(r'^Series registradas: \d+$')), findsOneWidget);
               expect(find.bySemanticsLabel(
                   RegExp(r'^Trabajados: \d+$')), findsOneWidget);
               expect(find.bySemanticsLabel(

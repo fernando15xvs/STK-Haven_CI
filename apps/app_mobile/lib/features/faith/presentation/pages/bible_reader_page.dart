@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'faith_path_page.dart';
 import 'package:core/features/faith/application/bible_init_provider.dart';
@@ -67,9 +68,9 @@ class BibleReaderPage extends ConsumerWidget {
                     Expanded(
                       flex: 2,
                       child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
+                        child: AppSelectMenu<String>(
                           isExpanded: true,
-                          dropdownColor: AppColors.of(context).surfaceHigh,
+
                           icon: Icon(
                             Icons.expand_more,
                             color: AppColors.of(context).textSecondary,
@@ -108,9 +109,9 @@ class BibleReaderPage extends ConsumerWidget {
                     Expanded(
                       flex: 1,
                       child: DropdownButtonHideUnderline(
-                        child: DropdownButton<int>(
+                        child: AppSelectMenu<int>(
                           isExpanded: true,
-                          dropdownColor: AppColors.of(context).surfaceHigh,
+
                           icon: Icon(
                             Icons.expand_more,
                             color: AppColors.of(context).textSecondary,

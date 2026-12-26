@@ -39,6 +39,7 @@ class _BodyMeasurementPageState extends ConsumerState<BodyMeasurementPage> {
   static Future<void> _showAddMeasurementModal(BuildContext context,
       [BodyMeasurement? existing]) {
     return BottomActionSheet.open<void>(context: context,
+      closeKey:const Key('measurement_modal_close'),closeTooltip:'Cerrar sin guardar',
       builder: (_) => _AddMeasurementModal(existingMeasurement: existing),
     );
   }

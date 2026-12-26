@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
 import 'package:core/domain/models/appearance_settings.dart';
 import 'package:core/domain/models/routine.dart';
@@ -61,7 +62,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('3 de 3 · Planificación'),findsOneWidget);
         expect(tester.takeException(),isNull,reason:'Planificación $width / $scale');
-        final selects = tester.widgetList<DropdownButton<dynamic>>(find.byWidgetPredicate((w)=>w is DropdownButton));
+        final selects = tester.widgetList<AppSelectFormField<dynamic>>(find.byWidgetPredicate((w)=>w is AppSelectFormField));
         expect(selects,isNotEmpty);
         expect(selects.every((w)=>w.isExpanded),isTrue);
         expect(find.text('Crear programa'),findsWidgets);

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../app_date_text.dart';
@@ -30,17 +29,15 @@ class _AppHistoryPickerState<T> extends State<AppHistoryPicker<T>> {
     .replaceAll('é','e').replaceAll('í','i').replaceAll('ó','o').replaceAll('ú','u').replaceAll('ü','u');
   String _dateSearch(DateTime value){
     final d=value.toLocal();
-    return '${AppDateText.full(d)} ${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+    return '${AppDateText.full(d)} ${AppDateText.short(d)} ${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
   }
   @override
   Widget build(BuildContext context){
     final ui=AppUiTokens.of(context);
     final query=_normalize(_controller.text);
     final rows=widget.items.where((item)=>_normalize('${widget.searchOf(item)} ${_dateSearch(widget.dateOf(item))}').contains(query)).toList();
-    final media=MediaQuery.of(context);
-    final available=math.max(100.0,media.size.height-media.viewInsets.bottom-media.padding.top-media.padding.bottom);
-    final height=math.min(math.max(96.0,available*.42),math.max(96.0,rows.length*110.0));
     return AppSheetFrame(title:widget.title,onClose:()=>Navigator.pop(context),maxHeightFraction:.78,
+      scrollKey:const ValueKey('app_history_picker_list'),scrollController:_scroll,
       content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if(widget.contextLabel!=null)Text(widget.contextLabel!,style:AppTypography.bodySmall),
         SizedBox(height:ui.itemGap),
@@ -49,14 +46,17 @@ class _AppHistoryPickerState<T> extends State<AppHistoryPicker<T>> {
           setState((){});
         }),
         SizedBox(height:ui.itemGap),
-        if(rows.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:16),child:Text('Sin coincidencias. Prueba otra fecha o rutina.'))
-        else SizedBox(height:height,child:ListView.builder(
-          key:const ValueKey('app_history_picker_list'),controller:_scroll,primary:false,
-          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
-          itemCount:rows.length,itemBuilder:(context,index){
+      ]),
+      contentSlivers:[
+        if(rows.isEmpty)SliverToBoxAdapter(child:Padding(
+          padding:ui.pageInsets(top:0,bottom:ui.itemGap),
+          child:const Text('Sin coincidencias. Prueba otra fecha o rutina.')))
+        else SliverPadding(
+          padding:ui.pageInsets(top:0,bottom:ui.itemGap),
+          sliver:SliverList(delegate:SliverChildBuilderDelegate((context,index){
             final item=rows[index],date=widget.dateOf(item).toLocal();
             final month=AppDateText.monthYear(date);
-            final group=index==0||AppDateText.monthYear(widget.dateOf(rows[index-1]))!=month;
+            final group=index==0||AppDateText.monthYear(widget.dateOf(rows[index-1]).toLocal())!=month;
             final id=widget.idOf(item),selected=id==widget.selectedId;
             return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               if(group)Padding(padding:EdgeInsets.symmetric(vertical:ui.itemGap/2),
@@ -68,7 +68,7 @@ class _AppHistoryPickerState<T> extends State<AppHistoryPicker<T>> {
                 onTap:()=>Navigator.pop(context,id)),
               const Divider(height:1),
             ]);
-          })),
-      ]));
+          },childCount:rows.length))),
+      ]);
   }
 }

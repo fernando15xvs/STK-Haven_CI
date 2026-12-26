@@ -57,7 +57,7 @@ void main() {
       expect(tester.takeException(),isNull);
     });
   }
-  testWidgets('outside and downward gestures do not close; X closes', (tester) async {
+  testWidgets('editable sheet scroll is protected; the handle closes', (tester) async {
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
       TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,showClose:true,
         builder:(_)=>const SizedBox(height:120,child:Center(child:Text('Contenido de prueba')))),
@@ -73,8 +73,23 @@ void main() {
     await tester.drag(find.text('Contenido de prueba'),const Offset(0,240));
     await tester.pumpAndSettle();
     expect(find.text('Contenido de prueba'),findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar'));
+    expect(find.byIcon(Icons.close),findsNothing);
+    await tester.drag(find.byType(AppSheetDragHandle),const Offset(0,100));
     await tester.pumpAndSettle();
     expect(find.text('Contenido de prueba'),findsNothing);
+  });
+  testWidgets('handle drag respects discard confirmation and can be cancelled',(tester) async {
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,confirmDiscard:true,
+        builder:(_)=>const SizedBox(height:120,child:Text('Editor'))),child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.close),findsNothing);
+    await tester.drag(find.byType(AppSheetDragHandle),const Offset(0,100));await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'),findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));await tester.pumpAndSettle();
+    expect(find.text('Editor'),findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Descartar'));await tester.pumpAndSettle();
+    expect(find.text('Editor'),findsNothing);
   });
 }

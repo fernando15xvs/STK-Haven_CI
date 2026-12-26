@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:flutter/material.dart';
 
@@ -35,7 +36,7 @@ class RoutineSeriesModeEditor extends StatelessWidget {
         const SizedBox(height: 12),
         for (final group in exercise.plannedSeriesCounts.entries)
           for (var ordinal = 0; ordinal < group.value; ordinal++) ...[
-            DropdownButtonFormField<String>(
+            AppSelectFormField<String>(
               key: ValueKey('series_mode_${group.key}_${ordinal}_${exercise.seriesModes['${group.key}:$ordinal']?.name ?? 'default'}_${defaults.modeForSeries(group.key, ordinal).name}'),
               isExpanded: true,
               initialValue: exercise.seriesModes['${group.key}:$ordinal']?.name ?? 'default',

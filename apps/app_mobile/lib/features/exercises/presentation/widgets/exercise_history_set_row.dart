@@ -32,11 +32,10 @@ class ExerciseHistorySetRow extends StatelessWidget {
     return '${label!=null?'Ajuste $label':weight==null?'Sin carga registrada':FitnessFormatter.formatWeight(weight,weightUnit)} × ${reps==null?'Sin reps':reps} · RIR ${rir??'Sin registrar'}';
   }
   bool _hasSideResult(WorkoutSide side){
-    final weight=side==WorkoutSide.left?set.leftWeight:set.rightWeight;
     final reps=side==WorkoutSide.left?set.leftReps:set.rightReps;
     final label=side==WorkoutSide.left?set.leftResistanceLabel:set.rightResistanceLabel;
-    return set.completedForSide(side)&&reps!=null&&reps>0&&
-        (label!=null||(weight!=null&&weight.isFinite&&weight>=0));
+    return !set.omittedForSide(side) && (set.recordedPairForSide(side)!=null ||
+        (set.completedForSide(side)&&label!=null&&reps!=null&&reps>0));
   }
   @override
   Widget build(BuildContext context) {
@@ -46,7 +45,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
       recordedOutcome: recordedOutcome,
     );
     final bySide=modality==RecordedSeriesModality.unilateralBySide||
-        (modality==null&&(set.hasDetailedSideData||set.leftOmitted||set.rightOmitted));
+        (modality==null&&set.hasRecordedSideEvidence);
     if(bySide){
       return Padding(padding:const EdgeInsets.only(bottom:AppSpacing.sm),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         for(final side in WorkoutSide.values)...[
@@ -59,7 +58,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
         Divider(color:palette.decorativeCardBorder),
       ]));
     }
-    final hasResult=set.completed&&set.reps>0&&(set.resistanceLabel!=null||(set.weight.isFinite&&set.weight>=0));
+    final hasResult=set.recordedSharedPair!=null || (set.completed&&set.reps>0&&set.resistanceLabel!=null);
     final shared=modality==RecordedSeriesModality.unilateralShared||(modality==null&&unilateral);
     final value =
         '${set.resistanceLabel==null?FitnessFormatter.formatWeight(set.weight, weightUnit):'Ajuste ${set.resistanceLabel}'} × ${set.reps}';
@@ -70,7 +69,7 @@ class ExerciseHistorySetRow extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              hasResult?(shared?'Compartido · $value':set.recordingMode!=null?'Bilateral · $value':value):(set.recordingMode!=null?'Bilateral · Sin registro':'Sin registro'),
+              hasResult?(shared?'Compartido · $value':set.recordingMode!=null?'Bilateral · $value':value):(shared?'Compartido · Sin registro':set.recordingMode!=null?'Bilateral · Sin registro':'Sin registro'),
               key: const ValueKey('history_set_value'),
               style: AppTypography.monoMedium.copyWith(
                 color: hasResult

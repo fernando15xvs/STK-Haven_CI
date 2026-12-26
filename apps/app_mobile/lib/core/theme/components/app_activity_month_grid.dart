@@ -6,10 +6,11 @@ import 'metric_tile.dart';
 
 /// One compact month renderer for the rolling overview and multi-year history.
 class ActivityMonthGrid extends StatelessWidget {
-  const ActivityMonthGrid({super.key,required this.months,this.onOpenMonth,this.asOf});
+  const ActivityMonthGrid({super.key,required this.months,this.onOpenMonth,this.asOf,this.alignMonths=false});
   final List<CalendarActivityMonth> months;
   final ValueChanged<DateTime>? onOpenMonth;
   final DateTime? asOf;
+  final bool alignMonths;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +40,7 @@ class ActivityMonthGrid extends StatelessWidget {
                   child:Column(children:[
                     Text(name,style:AppTypography.labelSmall,textAlign:TextAlign.center,maxLines:2),
                     const SizedBox(height:AppSpacing.xs),
-                    for(var week=firstWeek;week<=lastWeek;week++)
+                    for(var week=alignMonths?0:firstWeek;week<=(alignMonths?5:lastWeek);week++)
                       Row(key: ValueKey('activity_week_${month.month.year}_${month.month.month}_$week'),children:[
                         for(var weekday=0;weekday<7;weekday++)
                           Expanded(child:AspectRatio(aspectRatio:1,child:Builder(builder:(context){

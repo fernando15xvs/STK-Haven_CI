@@ -130,6 +130,8 @@ class ProgressInsightCalculator {
       final first = lastThree.first;
       final middle = lastThree[1];
       final last = lastThree.last;
+      if (!ExerciseSessionComparison(latest:middle,previous:first).hasComparableContext ||
+          !ExerciseSessionComparison(latest:last,previous:middle).hasComparableContext) continue;
       if (last.date.difference(first.date).inDays < 14) continue;
       // Repeated sessions on the same day don't make independent evidence.
       final dates = lastThree.map((e) => _keyDate(_day(e.date))).toSet();

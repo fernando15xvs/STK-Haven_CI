@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/keyboard_field_navigation.dart';
 import 'package:core/core/utils/numeric_input.dart';
@@ -319,7 +320,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                     decoration: const InputDecoration(labelText: 'Categoría'),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<HabitTaskType>(
+                  AppSelectFormField<HabitTaskType>(
                     initialValue: type,
                     decoration: const InputDecoration(labelText: 'Tipo'),
                     items: [
@@ -342,7 +343,7 @@ class _CoachTasksPageState extends ConsumerState<CoachTasksPage> with WidgetsBin
                         const InputDecoration(labelText: 'Minutos objetivo'),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<HabitRecurrenceType>(
+                  AppSelectFormField<HabitRecurrenceType>(
                     initialValue: recurrence,
                     decoration:
                         const InputDecoration(labelText: 'Recurrencia'),

@@ -35,7 +35,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('Sesiones por semana'), findsOneWidget);
-      expect(find.text('Duración media'), findsOneWidget);
+      expect(find.text('Duración media registrada'), findsOneWidget);
       expect(find.text('DÍAS ACTIVOS'), findsNothing);
       expect(find.text('2,5'), findsOneWidget);
       expect(find.text('252 min'), findsOneWidget);
@@ -110,7 +110,7 @@ void main() {
               expect(find.bySemanticsLabel(
                   'Duración media registrada: 252 minutos'),
                   findsOneWidget);
-              expect(find.text('Duración media'), findsOneWidget);
+              expect(find.text('Duración media registrada'), findsOneWidget);
               expect(find.text('252 min'), findsOneWidget);
               expect(
                 tester.widget<Text>(find.text('252 min')).maxLines,

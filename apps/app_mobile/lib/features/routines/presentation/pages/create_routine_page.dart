@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_reorderable_row.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
@@ -191,7 +192,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
       });
     }
 
-    await BottomActionSheet.open<void>(context: context, builder: (ctx) => StatefulBuilder(
+    await BottomActionSheet.open<void>(context: context, closeKey:const ValueKey('exercise_config_close'),closeTooltip:'Cerrar configuración',builder: (ctx) => StatefulBuilder(
         builder: (ctx, setBottomState) {
           void markDirty(VoidCallback update) {
             setBottomState(() {
@@ -227,12 +228,6 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                               style: AppTypography.bodySmall),
                           ],
                         )),
-                        IconButton(
-                          key: const ValueKey('exercise_config_close'),
-                          tooltip: 'Cerrar configuración',
-                          onPressed: () => requestClose(ctx, setBottomState),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
                       ],
                     ),
                   ),
@@ -322,11 +317,11 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                           children: [
                         SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Mismo peso en ambos lados'),
                           value:sameWeight,onChanged:(v)=>markDirty(()=>sameWeight=v)),
-                        DropdownButtonFormField<PreferredWorkoutSide>(
+                        AppSelectFormField<PreferredWorkoutSide>(
                           initialValue:preferredStartSide,decoration:const InputDecoration(labelText:'Lado inicial'),
                           items:PreferredWorkoutSide.values.map((side)=>DropdownMenuItem(value:side,child:Text(side.label))).toList(),
                           onChanged:(v){if(v!=null)markDirty(()=>preferredStartSide=v);}),
-                        DropdownButtonFormField<UnilateralTarget>(
+                        AppSelectFormField<UnilateralTarget>(
                           initialValue: unilateralTarget,
                           decoration: const InputDecoration(
                             labelText: 'Zona unilateral',
@@ -490,7 +485,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   collapsible: true,
                   initiallyExpanded: phase != RoutineExercisePhase.main,
                   subtitle: phase.label,
-                  child: DropdownButtonFormField<RoutineExercisePhase>(
+                  child: AppSelectFormField<RoutineExercisePhase>(
                     initialValue: phase,
                     decoration: const InputDecoration(
                       labelText: 'Tipo de ejercicio dentro de la rutina',
@@ -757,7 +752,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                 const SizedBox(height: 18),
                 Text('Crear un par', style: AppTypography.headlineSmall),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
+                AppSelectFormField<int>(
                   initialValue: firstIndex,
                   decoration: const InputDecoration(labelText: 'Ejercicio A'),
                   items: List.generate(
@@ -781,7 +776,7 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                   },
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
+                AppSelectFormField<int>(
                   key: ValueKey('routine-superset-$firstIndex-$secondIndex'),
                   initialValue: secondIndex,
                   decoration: const InputDecoration(labelText: 'Ejercicio B'),

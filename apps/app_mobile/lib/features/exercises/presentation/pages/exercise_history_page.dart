@@ -1,3 +1,4 @@
+import 'package:core/domain/models/workout_session.dart';
 import 'package:core/features/exercises/application/gym_context.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/exercise.dart';
@@ -139,12 +140,14 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage>{
                           )
                         else
                           for (final item in matchingExercises)
-                            for (final set in item.sets)
+                            for (final set in item.sets) ...[
+                              Text(set.setType.label,style:AppTypography.labelSmall),
                               ExerciseHistorySetRow(
                                 set: set,
                                 weightUnit: weightUnit,
                                 modality:item.modalityFor(set),
                               ),
+                            ],
                       ],
                     ),
                   ),

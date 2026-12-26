@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/layout/mobile_content_frame.dart';
 import 'package:core/domain/models/coach_program_assignment.dart';
@@ -189,7 +190,7 @@ class _CoachProgramAssignmentsPageState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<String>(
+                AppSelectFormField<String>(
                   initialValue: selectedProgramId,
                   decoration: const InputDecoration(
                     labelText: 'Programa local',

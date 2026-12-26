@@ -97,7 +97,7 @@ class TrainingPreferencesPage extends ConsumerWidget {
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    DropdownButton<RestTimingMode>(
+                    AppSelectMenu<RestTimingMode>(
                       isExpanded: true,
                       value: settings.restTimingMode,
                       items: const [

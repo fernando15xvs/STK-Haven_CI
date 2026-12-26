@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
 import 'package:core/domain/models/settings_state.dart';
@@ -57,7 +58,7 @@ class _ActivityHistoryPageState extends ConsumerState<ActivityHistoryPage>{
         itemCount:history.years.length+1,
         itemBuilder:(context,index){
           if(index==0)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            if(gyms.isNotEmpty)DropdownButtonFormField<String>(value:selected==null?'all':'gym:$selected',isExpanded:true,decoration:const InputDecoration(labelText:'Gimnasio'),items:[
+            if(gyms.isNotEmpty)AppFilterField<String>(value:selected==null?'all':'gym:$selected',label:'Gimnasio',options:[
               const DropdownMenuItem(value:'all',child:Text('Todos los gimnasios')),
               const DropdownMenuItem(value:'gym:',child:Text('Sin identificar')),
               for(final gym in gyms)DropdownMenuItem(value:'gym:$gym',child:Text(gym,overflow:TextOverflow.ellipsis)),
@@ -119,7 +120,7 @@ class _YearMonthsState extends State<_YearMonths>{
     final active=past.where((m)=>m.activeDays>0).toList();
     final omitted=past.length-active.length;
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      ActivityMonthGrid(months:_all?past:active,asOf:widget.asOf,onOpenMonth:widget.onOpenMonth),
+      ActivityMonthGrid(months:_all?past:active,asOf:widget.asOf,alignMonths:true,onOpenMonth:widget.onOpenMonth),
       if(omitted>0)TextButton.icon(onPressed:()=>setState(()=>_all=!_all),
         icon:Icon(_all?Icons.expand_less:Icons.expand_more),
         label:Text(_all?'Ocultar meses sin actividad':'Ver meses sin actividad ($omitted)')),

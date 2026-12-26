@@ -53,7 +53,7 @@ void main() {
     expect(memory, contains('item.instanceId == requestedInstanceId'));
     expect(memory, contains('BottomActionSheet.open<void>('));
     expect(memory, isNot(contains('showDragHandle: true')));
-    expect(memory, contains("tooltip: 'Cerrar memoria'"));
+    expect(memory, contains("closeTooltip:'Cerrar memoria'"));
     expect(memory, contains('onRefresh?.call()'));
     expect(memory, isNot(contains("key: const ValueKey('memory_launcher')")));
     expect(memory, isNot(contains('Positioned(')));

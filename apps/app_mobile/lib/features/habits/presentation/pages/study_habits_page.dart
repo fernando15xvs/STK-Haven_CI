@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/components/app_context_menu.dart';
@@ -629,7 +630,7 @@ class StudyHabitsPage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<HabitTaskType>(
+                    AppSelectFormField<HabitTaskType>(
                       initialValue: type,
                       decoration: const InputDecoration(
                         labelText: 'Tipo',
@@ -668,7 +669,7 @@ class StudyHabitsPage extends ConsumerWidget {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<HabitRecurrenceType>(
+                    AppSelectFormField<HabitRecurrenceType>(
                       initialValue: recurrence,
                       decoration: const InputDecoration(
                         labelText: 'Recurrencia',

@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/application/body_measurement_provider.dart';
@@ -179,7 +180,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('progress_shared_period')), findsNothing);
-      expect(find.byType(DropdownButton<ProgressPeriod>), findsNothing);
+      expect(find.byType(AppSelectMenu<ProgressPeriod>), findsNothing);
       expect(find.text('Prensa reciente'), findsOneWidget);
       final scope = ProviderScope.containerOf(
         tester.element(find.byType(ProgressExercisesPanel)));
@@ -215,7 +216,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(DropdownButton<ProgressPeriod>), findsOneWidget);
+    expect(find.byType(AppSelectMenu<ProgressPeriod>), findsOneWidget);
     expect(find.text('Remo antiguo'), findsOneWidget);
     expect(find.text('Prensa reciente'), findsNothing);
     expect(find.byKey(const ValueKey('progress_shared_period')), findsNothing);

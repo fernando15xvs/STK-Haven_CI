@@ -40,12 +40,13 @@ class ProgressTimelineGeometry {
 class ProgressTimelinePainter extends CustomPainter {
   ProgressTimelinePainter({required this.geometry,required this.lineColor,
     required this.gridColor,required this.surface,required this.axisStyle,
-    required this.scaler,this.selectedPointIndex=-1});
+    required this.scaler,this.selectedPointIndex=-1,this.breakBefore=const {}});
   final ProgressTimelineGeometry geometry;
   final Color lineColor,gridColor,surface;
   final TextStyle axisStyle;
   final TextScaler scaler;
   final int selectedPointIndex;
+  final Set<int> breakBefore;
 
   @override
   void paint(Canvas canvas,Size size){
@@ -85,7 +86,10 @@ class ProgressTimelinePainter extends CustomPainter {
     final dots=Paint()..color=lineColor;
     if(points.length>1){
       final path=Path()..moveTo(at(0).dx,at(0).dy);
-      for(var i=1;i<points.length;i++){path.lineTo(at(i).dx,at(i).dy);}
+      for(var i=1;i<points.length;i++){
+        if(breakBefore.contains(i)){path.moveTo(at(i).dx,at(i).dy);}
+        else{path.lineTo(at(i).dx,at(i).dy);}
+      }
       canvas.drawPath(path,stroke);
     }
     if(selectedPointIndex>=0&&selectedPointIndex<points.length){
@@ -101,7 +105,7 @@ class ProgressTimelinePainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant ProgressTimelinePainter old) =>
-    old.geometry!=geometry||old.selectedPointIndex!=selectedPointIndex||
+    old.geometry!=geometry||old.selectedPointIndex!=selectedPointIndex||old.breakBefore!=breakBefore||
     old.lineColor!=lineColor||old.gridColor!=gridColor||old.surface!=surface||
     old.axisStyle!=axisStyle||old.scaler!=scaler;
 }
