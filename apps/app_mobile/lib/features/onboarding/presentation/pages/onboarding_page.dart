@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/features/identity/presentation/account_entry_page.dart';
 import 'package:core/features/profile/application/profile_edit_policy.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
@@ -949,8 +950,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             ),
           ),
         const SizedBox(height: AppSpacing.md),
-        DropdownButtonFormField<GenderIdentity>(
-          initialValue: _genderIdentity,
+        AppSelectFormField<GenderIdentity>(
+          value: _genderIdentity,
+          hint: const Text('Sin indicar'),
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Género (opcional)'),
           items: const [

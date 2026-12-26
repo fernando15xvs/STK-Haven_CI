@@ -3,6 +3,7 @@ import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/components/premium_card.dart';
 import '../widgets/progress_timeline.dart';
+import '../widgets/measurement_reminder_controls.dart';
 import '../widgets/progress_chart_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -196,14 +197,11 @@ class _MeasurementProgressPanelState
                     value: settings.enabled,
                     onChanged: _saving ? null : (v) => _change(enabled: v),
                   ),
-                  DropdownButton<int>(
-                    isExpanded: true,
+                  AppFilterField<int>(
+                    controlKey: const Key('measurement_reminder_frequency'),
+                    label: 'Frecuencia',
                     value: settings.months,
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('Cada mes')),
-                      DropdownMenuItem(value: 2, child: Text('Cada 2 meses')),
-                      DropdownMenuItem(value: 3, child: Text('Cada 3 meses')),
-                    ],
+                    options: measurementReminderCadenceOptions,
                     onChanged: _saving
                         ? null
                         : (v) {

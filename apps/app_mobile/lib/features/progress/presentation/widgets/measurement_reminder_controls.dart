@@ -1,8 +1,17 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_date_picker.dart';
 import 'package:core/domain/models/body_measurement.dart';
 import 'package:core/features/progress/services/measurement_reminder_service.dart';
 import 'package:flutter/material.dart';
+
+/// Identical choices for both existing reminder settings surfaces.
+/// Presentation only: the scheduling policy and persistence remain in Core.
+const measurementReminderCadenceOptions = <DropdownMenuItem<int>>[
+  DropdownMenuItem(value: 1, child: Text('Cada mes')),
+  DropdownMenuItem(value: 2, child: Text('Cada 2 meses')),
+  DropdownMenuItem(value: 3, child: Text('Cada 3 meses')),
+];
 
 /// One control surface shared by Notifications and the measurement entry form.
 /// Keeps the existing persisted schedule and iOS/Android permission handling.
@@ -97,21 +106,15 @@ class _MeasurementReminderControlsState
             onChanged: _saving ? null : (enabled) => _change(enabled: enabled),
           ),
           if (settings.enabled) ...[
-            Row(children: [
-              const Expanded(child: Text('Frecuencia')),
-              DropdownButton<int>(
-                key: const Key('measurement_reminder_frequency'),
-                value: settings.months,
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('Cada mes')),
-                  DropdownMenuItem(value: 2, child: Text('Cada 2 meses')),
-                  DropdownMenuItem(value: 3, child: Text('Cada 3 meses')),
-                ],
-                onChanged: _saving ? null : (m) {
-                  if (m != null) _change(months: m);
-                },
-              ),
-            ]),
+            AppFilterField<int>(
+              controlKey: const Key('measurement_reminder_frequency'),
+              label: 'Frecuencia',
+              value: settings.months,
+              options: measurementReminderCadenceOptions,
+              onChanged: _saving ? null : (m) {
+                if (m != null) _change(months: m);
+              },
+            ),
             ListTile(
               key: const Key('measurement_reminder_time'),
               contentPadding: EdgeInsets.zero,

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import 'app_context_menu.dart';
 
-/// Selects an option by its position, so a selected null value (e.g. "Todos")
-/// is distinguished from dismissing the popup. Contextual actions and selectors
-/// share the menu surface, spacing, animation, and viewport bounds.
+/// Routes a non-null menu item rather than its index or nullable value. A
+/// selected null (e.g. "Todos") is distinct from dismissing the popup, and
+/// reordered/removed options cannot silently select a different item.
+/// Contextual actions and selectors share the same menu surface.
 class AppSelectMenu<T> extends StatelessWidget {
   const AppSelectMenu({super.key,required this.value,required this.items,
     required this.onChanged,this.hint,this.isExpanded=false,this.icon,this.style,this.minHeight=kMinInteractiveDimension,
@@ -32,12 +33,18 @@ class AppSelectMenu<T> extends StatelessWidget {
     final selected=index<0?(hint??const Text('Seleccionar')):items[index].child;
     final title=DefaultTextStyle.merge(style:style??Theme.of(context).textTheme.bodyLarge??const TextStyle(),
       child:Align(alignment:Alignment.centerLeft,widthFactor:1,child:selected));
-    return AppContextMenu<int>(
-      tooltip:tooltip,enabled:active,initialValue:index<0?null:index,
-      onSelected:(i){if(i>=0&&i<items.length&&items[i].enabled)onChanged?.call(items[i].value);},
+    return AppContextMenu<DropdownMenuItem<T>>(
+      tooltip:tooltip,enabled:active,initialValue:index<0?null:items[index],
+      onSelected:(option){
+        // A route may outlive its original list (e.g. live filters). Only
+        // accept a value that is still present and enabled in the current list.
+        if(items.any((item)=>item.value==option.value&&item.enabled)){
+          onChanged?.call(option.value);
+        }
+      },
       itemBuilder:(ctx)=>[
-        for(var i=0;i<items.length;i++)PopupMenuItem<int>(
-          enabled:items[i].enabled,value:i,
+        for(var i=0;i<items.length;i++)PopupMenuItem<DropdownMenuItem<T>>(
+          enabled:items[i].enabled,value:items[i],
           child:Row(children:[
             Expanded(child:_label(items[i].child)),
             if(i==index)Icon(Icons.check_rounded,color:AppColors.of(ctx).primary),

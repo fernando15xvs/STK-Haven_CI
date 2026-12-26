@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/components/bottom_action_sheet.dart';
 import 'package:core/core/utils/fitness_formatter.dart';
 import 'package:core/features/profile/application/providers/settings_provider.dart';
@@ -205,12 +206,12 @@ class _WellnessSettingsState extends ConsumerState<_WellnessSettings> {
         const Divider(),
         SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,title:const Text('Recordatorios'),
           value:reminders,onChanged:busy?null:(v)=>setState(()=>reminders=v)),
-        if(reminders && widget.water) DropdownButtonFormField<int>(
-          initialValue:hour,decoration:const InputDecoration(labelText:'Horario'),
+        if(reminders && widget.water) AppSelectFormField<int>(
+          value:hour,decoration:const InputDecoration(labelText:'Horario'),
           items:[for(var h=6;h<=22;h++)DropdownMenuItem(value:h,child:Text('${h.toString().padLeft(2,'0')}:00'))],
           onChanged:busy?null:(v)=>setState(()=>hour=v??hour)),
-        if(reminders && !widget.water) DropdownButtonFormField<StepReminderCadence>(
-          initialValue:cadence,decoration:const InputDecoration(labelText:'Frecuencia'),
+        if(reminders && !widget.water) AppSelectFormField<StepReminderCadence>(
+          value:cadence,decoration:const InputDecoration(labelText:'Frecuencia'),
           items:const [
             DropdownMenuItem(value:StepReminderCadence.gentle,child:Text('Suave · 20:00')),
             DropdownMenuItem(value:StepReminderCadence.balanced,child:Text('17:30 y 20:30')),

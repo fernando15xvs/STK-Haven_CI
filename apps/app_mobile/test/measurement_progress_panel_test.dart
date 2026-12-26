@@ -54,8 +54,8 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.byType(DropdownButton<int>));
-      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.ensureVisible(find.byKey(const Key('measurement_reminder_frequency')));
+      await tester.tap(find.byKey(const Key('measurement_reminder_frequency')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cada 3 meses').last);
       await tester.pumpAndSettle();
