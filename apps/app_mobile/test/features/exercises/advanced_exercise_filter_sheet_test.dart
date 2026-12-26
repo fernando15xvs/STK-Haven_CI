@@ -107,11 +107,9 @@ void main() {
         body: Builder(
           builder: (context) => ElevatedButton(
             onPressed: () async {
-              final next = await showModalBottomSheet<
+              final next = await BottomActionSheet.open<
                   AdvancedExerciseFilterSelection>(
                 context: context,
-                isScrollControlled: true,
-                useSafeArea: true,
                 builder: (_) => FractionallySizedBox(
                   heightFactor: 0.84,
                   child: AdvancedExerciseFilterSheet(

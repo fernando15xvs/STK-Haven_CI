@@ -249,7 +249,10 @@ Future<void> _selectRecordedSession(WidgetTester tester,String id,{String? query
   final row=find.byKey(ValueKey('history_pick_$id'));
   final list=find.byKey(const ValueKey('app_history_picker_list'));
   if(row.evaluate().isEmpty){
-    await tester.scrollUntilVisible(row,120,scrollable:find.descendant(of:list,matching:find.byType(Scrollable)));
+    final scrollable=find.descendant(of:list,matching:find.byWidgetPredicate((widget)=>
+      widget is Scrollable && widget.axisDirection==AxisDirection.down));
+    expect(scrollable,findsOneWidget);
+    await tester.scrollUntilVisible(row,120,scrollable:scrollable);
   }
   await tester.ensureVisible(row);
   await tester.pumpAndSettle();
