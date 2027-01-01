@@ -151,6 +151,8 @@ class HiveWorkoutSession extends HiveObject {
   DateTime? currentRestEndsAt;
   @HiveField(9)
   String? gymNameSnapshot;
+  @HiveField(10)
+  String? cardioRecordsJson;
 
   HiveWorkoutSession({
     required this.id,
@@ -163,5 +165,6 @@ class HiveWorkoutSession extends HiveObject {
     this.routineNameSnapshot = '',
     this.currentRestEndsAt,
     this.gymNameSnapshot,
+    this.cardioRecordsJson,
   });
 }

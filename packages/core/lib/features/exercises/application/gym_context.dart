@@ -1,3 +1,4 @@
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'package:core/core/services/local_restore_write_gate.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:hive/hive.dart';
@@ -48,18 +49,67 @@ class GymMachineGroup {
   final List<Exercise> registrations;
 }
 
+/// Physical cardio console, separate from strength movement registrations.
+final class CardioEquipment {
+  final String id, gymId, displayName;
+  final CardioMachineType type;
+  final bool archived;
+
+  CardioEquipment({required this.id, required this.gymId,
+    required String displayName, required this.type, this.archived=false})
+      : displayName=GymProfiles.validate(displayName) {
+    if (id.trim().isEmpty || gymId.isEmpty || GymProfiles.gymKey(gymId)!=gymId ||
+        type==CardioMachineType.outdoor) {
+      throw ArgumentError('Identidad de equipo no válida.');
+    }
+  }
+
+  factory CardioEquipment.fromJson(Map raw)=>CardioEquipment(
+    id:raw['id'] as String, gymId:raw['gymId'] as String,
+    displayName:raw['displayName'] as String,
+    type:CardioMachineType.values.byName(raw['type'] as String),
+    archived:raw['archived'] as bool? ?? false);
+
+  static List<CardioEquipment> decodeInventory(Object? raw){
+    if(raw==null)return const [];
+    if(raw is! List)throw const FormatException('Inventario de cardio inválido.');
+    final items=<CardioEquipment>[];
+    for(final entry in raw){
+      if(entry is! Map)throw const FormatException('Equipo de cardio inválido.');
+      final item=CardioEquipment.fromJson(entry);
+      if(items.any((e)=>e.id==item.id||
+          (e.gymId==item.gymId&&GymProfiles.gymKey(e.displayName)==GymProfiles.gymKey(item.displayName)))){
+        throw const FormatException('Identidades de cardio duplicadas.');
+      }
+      items.add(item);
+    }
+    return List.unmodifiable(items);
+  }
+
+  Map<String,dynamic> toJson()=>{'id':id,'gymId':gymId,'displayName':displayName,
+    'type':type.name,'archived':archived};
+
+  CardioEquipment copyWith({String? displayName,bool? archived})=>CardioEquipment(
+    id:id,gymId:gymId,type:type,displayName:displayName??this.displayName,
+    archived:archived??this.archived);
+
+  CardioMachineSnapshot snapshot(String gymName)=>CardioMachineSnapshot(
+    type:type,gymId:gymId,machineId:id,displayName:displayName,gymNameSnapshot:gymName);
+}
+
 /// User-named places; immutable normalized identity so old machine records
 /// remain associated. Removing a shortcut never removes historical records.
 class GymProfiles {
   static const key='gym_profiles_v1';
   final List<String> names;
+  final List<CardioEquipment> cardioEquipment;
   final String? habitual;
   final Map<String,Map<String,String>> preferredEquipment;
   final Map<String,WeightUnit> machineUnits;
   final Map<String,MachineSpec> machineSpecs;
   final Set<String> archivedMachineIds,archivedPhysicalMachineIds;
   final Map<String,String> gymDisplayNames,machineDisplayNames;
-  const GymProfiles({this.names=const [],this.habitual,
+  const GymProfiles({this.names=const [],this.habitual,this.cardioEquipment=const [],
     this.preferredEquipment=const {},this.machineUnits=const {},this.machineSpecs=const {},this.archivedMachineIds=const {},
     this.gymDisplayNames=const {},this.machineDisplayNames=const {},this.archivedPhysicalMachineIds=const {}});
   static String gymKey(String name)=>normalize(name).toLowerCase();
@@ -75,7 +125,7 @@ class GymProfiles {
     if(!namedMachine(key))throw ArgumentError('Identifica la máquina primero.');
     final next={...archivedMachineIds};
     if(archived){next.add(key);}else{next.remove(key);}
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,
       machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:Set.unmodifiable(next),gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
   WeightUnit unitFor(String id,WeightUnit fallback)=>machineUnits[EquipmentIdentity.machineId(id)]??fallback;
@@ -88,7 +138,7 @@ class GymProfiles {
   GymProfiles withMachineSpec(String id,MachineSpec spec){
     final key=EquipmentIdentity.machineId(id);
     if(!namedMachine(key))throw ArgumentError('Identifica la máquina primero.');
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,
       machineSpecs:Map.unmodifiable({...machineSpecs,key:MachineSpec.fromJson(spec.toJson())}),archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
   SettingsState settingsFor(String id,SettingsState settings){
@@ -132,14 +182,14 @@ class GymProfiles {
     }
     existing.addAll(filtered);
     next[gymKey(valid)]=Map.unmodifiable(existing);
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:Map.unmodifiable(next),machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
   GymProfiles withMachineUnit(String id,WeightUnit? unit){
     if(!namedMachine(id))throw ArgumentError('Identifica la máquina primero.');
     final next=Map<String,WeightUnit>.from(machineUnits);
     final key=EquipmentIdentity.machineId(id);
     if(unit==null){next.remove(key);}else{next[key]=unit;}
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next),machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,machineUnits:Map.unmodifiable(next),machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
   /// Canonical location names stay unchanged in exercise IDs, snapshots,
   /// preferences and histories. A label edit is metadata only.
@@ -173,13 +223,14 @@ class GymProfiles {
     if(current==null)throw StateError('Gimnasio no disponible.');
     final next=validate(label);
     final key=gymKey(next);
-    if({...names,...gymDisplayNames.keys}.any((n)=>n!=current&&
+    if((key!=gymKey(current)&&cardioEquipment.any((e)=>e.gymId==key))||
+        {...names,...gymDisplayNames.keys}.any((n)=>n!=current&&
         (gymKey(n)==key||gymKey(gymDisplayNames[n]??n)==key))||
         (key!=gymKey(current)&&catalog.any((e)=>EquipmentIdentity.belongsToGym(e,next)&&
             !EquipmentIdentity.belongsToGym(e,current)))){
       throw ArgumentError('El nombre ya identifica otro gimnasio.');
     }
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,
       machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,
       gymDisplayNames:Map.unmodifiable({...gymDisplayNames,current:next}),machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
@@ -209,7 +260,7 @@ class GymProfiles {
         (gymKey(displayMachine(g))==gymKey(next)||gymKey(g.identityLabel)==gymKey(next)))){
       throw ArgumentError('El nombre ya identifica otra máquina.');
     }
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,
       machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,
       gymDisplayNames:gymDisplayNames,machineDisplayNames:Map.unmodifiable({...machineDisplayNames,physicalId:next}),archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
@@ -218,7 +269,7 @@ class GymProfiles {
     if(!inventory(gym,catalog).any((g)=>g.id==id))throw StateError('Máquina no disponible.');
     final next={...archivedPhysicalMachineIds};
     if(archived){next.add(id);}else{next.remove(id);}
-    return GymProfiles(names:names,habitual:habitual,preferredEquipment:preferredEquipment,
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:habitual,preferredEquipment:preferredEquipment,
       machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,
       gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,
       archivedPhysicalMachineIds:Set.unmodifiable(next));
@@ -261,16 +312,45 @@ class GymProfiles {
     final name=canonicalGym(value);
     final known=match(name);
     final chosen=known??name;
-    return GymProfiles(names:List.unmodifiable([...names,if(known==null)chosen]),
+    return GymProfiles(cardioEquipment:cardioEquipment,names:List.unmodifiable([...names,if(known==null)chosen]),
       habitual:habitual?chosen:this.habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
-  GymProfiles remove(String name)=>GymProfiles(names:List.unmodifiable(names.where((n)=>n!=name)),
+  GymProfiles remove(String name)=>GymProfiles(cardioEquipment:cardioEquipment,names:List.unmodifiable(names.where((n)=>n!=name)),
     habitual:habitual==name?null:habitual,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   GymProfiles prefer(String? name){
     if(name!=null&&!names.contains(name))throw ArgumentError('Gimnasio no disponible.');
-    return GymProfiles(names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
+    return GymProfiles(cardioEquipment:cardioEquipment,names:names,habitual:name,preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds);
   }
-  Map<String,dynamic> toJson()=>{'names':names,'habitual':habitual,'preferredEquipment':preferredEquipment,
+  List<CardioEquipment> cardioInventory(String gym,{bool includeArchived=false}) {
+    final key=gymKey(canonicalGym(gym));
+    return List.unmodifiable(cardioEquipment.where((e)=>e.gymId==key &&
+      (includeArchived||!e.archived)).toList()..sort((a,b)=>a.displayName.compareTo(b.displayName)));
+  }
+
+  GymProfiles withCardioEquipment(String gym,CardioEquipment equipment) {
+    final canonical=match(gym);
+    if(canonical==null||equipment.gymId!=gymKey(canonical)){
+      throw ArgumentError('El gimnasio ya no está disponible.');
+    }
+    final previous=cardioEquipment.where((e)=>e.id==equipment.id).firstOrNull;
+    if(previous!=null&&(previous.gymId!=equipment.gymId||previous.type!=equipment.type)){
+      throw ArgumentError('No se puede cambiar la identidad de una máquina registrada.');
+    }
+    if(cardioEquipment.any((e)=>e.id!=equipment.id&&e.gymId==equipment.gymId&&
+        gymKey(e.displayName)==gymKey(equipment.displayName))){
+      throw ArgumentError('El nombre ya identifica otro equipo.');
+    }
+    return GymProfiles(names:names,habitual:habitual,
+      preferredEquipment:preferredEquipment,machineUnits:machineUnits,machineSpecs:machineSpecs,
+      archivedMachineIds:archivedMachineIds,gymDisplayNames:gymDisplayNames,
+      machineDisplayNames:machineDisplayNames,archivedPhysicalMachineIds:archivedPhysicalMachineIds,
+      cardioEquipment:List.unmodifiable([
+        for(final e in cardioEquipment) if(e.id==equipment.id) equipment else e,
+        if(previous==null) equipment,
+      ]));
+  }
+
+  Map<String,dynamic> toJson()=>{if(cardioEquipment.isNotEmpty)'cardioEquipment':cardioEquipment.map((e)=>e.toJson()).toList(growable:false),'names':names,'habitual':habitual,'preferredEquipment':preferredEquipment,
     'machineUnits':{for(final e in machineUnits.entries)e.key:e.value.name},
     'machineSpecs':{for(final e in machineSpecs.entries)e.key:e.value.toJson()},
     'archivedMachineIds':archivedMachineIds.toList(growable:false),
@@ -345,7 +425,8 @@ class GymProfiles {
         if(e is String&&RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(e))archivedPhysical.add(e);
       }
     }
-    return GymProfiles(names:profiles.names,habitual:profiles.habitual,
+    final cardio=CardioEquipment.decodeInventory(raw['cardioEquipment']);
+    return GymProfiles(cardioEquipment:cardio,names:profiles.names,habitual:profiles.habitual,
       preferredEquipment:Map.unmodifiable(equipment),machineUnits:Map.unmodifiable(units),machineSpecs:Map.unmodifiable(specs),
       archivedMachineIds:Set.unmodifiable(archived),gymDisplayNames:Map.unmodifiable(gymLabels),
       machineDisplayNames:Map.unmodifiable(machineLabels),archivedPhysicalMachineIds:Set.unmodifiable(archivedPhysical));
@@ -381,6 +462,25 @@ class GymProfilesNotifier extends Notifier<GymProfiles>{
     on StateError { return; }
     state=GymProfiles.fromJson(box.get(GymProfiles.key));
   }
+  Future<void> setCardioEquipment(String gym,CardioEquipment equipment,
+      {CardioEquipment? expected})=>_save((p){
+    final live=p.cardioEquipment.where((e)=>e.id==equipment.id).firstOrNull;
+    if(expected!=null&&(live==null||live.gymId!=expected.gymId||
+        live.type!=expected.type||live.displayName!=expected.displayName||
+        live.archived!=expected.archived)){
+      // A confirmed retry is harmless; a stale change is not.
+      if(live==null||live.gymId!=equipment.gymId||live.type!=equipment.type||
+          live.displayName!=equipment.displayName||live.archived!=equipment.archived){
+        throw StateError('El equipo cambió. Vuelve a abrirlo.');
+      }
+    }
+    if(expected==null&&live!=null&&(live.gymId!=equipment.gymId||
+        live.type!=equipment.type||live.displayName!=equipment.displayName||
+        live.archived!=equipment.archived)){
+      throw StateError('Ya existe otro equipo con esa identidad.');
+    }
+    return p.withCardioEquipment(gym,equipment);
+  });
   Future<void> add(String name,{bool habitual=false})=>_save((p)=>p.add(name,habitual:habitual));
   Future<void> prefer(String? name)=>_save((p)=>p.prefer(name));
   Future<void> remove(String name)=>_save((p)=>p.remove(name));

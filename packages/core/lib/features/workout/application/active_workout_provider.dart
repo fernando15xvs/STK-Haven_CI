@@ -1,3 +1,4 @@
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'workout_entry_values.dart';
 import 'series_recording_policy.dart';
@@ -228,6 +229,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       finishedAt: draft.finishedAt,
       durationSeconds: draft.durationSeconds,
       exercises: draft.exercises,
+      cardioRecords: draft.cardioRecords,
       notes: draft.notes,
       currentRestEndsAt: null,
     );
@@ -527,6 +529,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           durationSeconds: session.durationSeconds,
           exercises: exercises,
           notes: session.notes,
+          cardioRecords: session.cardioRecords,
           currentRestEndsAt: session.currentRestEndsAt,
         );
       }
@@ -1471,6 +1474,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
       finishedAt: recordedFinish,
       durationSeconds: duration,
       exercises: state.session!.exercises,
+      cardioRecords: state.session!.cardioRecords,
       notes: state.session!.notes,
     );
 
@@ -1646,6 +1650,7 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
               : exercise,
       ],
       notes: savedSession.notes,
+      cardioRecords: savedSession.cardioRecords,
     ));
     final repository = ref.read(activeWorkoutRepositoryProvider);
     if (existing == null) {
@@ -1756,8 +1761,9 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
 
   WorkoutSession _rebuildSession(
     List<WorkoutExercise> exercises,
-    DateTime? restEndsAt,
-  ) {
+    DateTime? restEndsAt, {
+    List<CardioRecord>? cardioRecords,
+  }) {
     return WorkoutSession(
       id: state.session!.id,
       routineId: state.session!.routineId,
@@ -1770,8 +1776,74 @@ class ActiveWorkoutNotifier extends Notifier<ActiveWorkoutState> {
           .inSeconds,
       exercises: exercises,
       notes: state.session!.notes,
+      cardioRecords: cardioRecords ?? state.session!.cardioRecords,
       currentRestEndsAt: restEndsAt,
     );
+  }
+
+  /// Persist an actual observation without changing the strength program or
+  /// the current rest timer. The sheet's session and storage lease are checked
+  /// before writing, and the existing draft queue remains authoritative.
+  Future<bool> addCardioRecord({
+    required String sessionId,
+    required int storageEpoch,
+    required CardioRecord record,
+  }) => _mutateCardioRecord(sessionId:sessionId,storageEpoch:storageEpoch,
+      recordId:record.id,replacement:record);
+
+  Future<bool> editCardioRecord({
+    required String sessionId,
+    required int storageEpoch,
+    required CardioRecord expected,
+    required CardioRecord? replacement,
+  }) => _mutateCardioRecord(sessionId:sessionId,storageEpoch:storageEpoch,
+      recordId:expected.id,expected:expected,replacement:replacement);
+
+  Future<bool> _mutateCardioRecord({
+    required String sessionId,
+    required int storageEpoch,
+    required String recordId,
+    CardioRecord? expected,
+    required CardioRecord? replacement,
+  }) async {
+    WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+    final previous=state.session;
+    if(!_canEdit||previous==null||previous.id!=sessionId||
+        (replacement!=null&&replacement.id!=recordId))return false;
+    final existing=previous.cardioRecords.where((item)=>item.id==recordId).firstOrNull;
+    String? payload(CardioRecord? item)=>CardioRecordCodec.encodeStorage(item==null?[]:[item]);
+    if(payload(existing)==payload(replacement)){
+      await ref.read(activeWorkoutRepositoryProvider).flush();
+      return true;
+    }
+    if(payload(existing)!=payload(expected))return false;
+    final updated=_rebuildSession(previous.exercises,previous.currentRestEndsAt,
+      cardioRecords:List.unmodifiable([
+        for(final item in previous.cardioRecords)
+          if(item.id!=recordId)item else if(replacement!=null)replacement,
+        if(existing==null&&replacement!=null)replacement,
+      ]));
+    _transitionInProgress = true;
+    try {
+      final repository = ref.read(activeWorkoutRepositoryProvider);
+      await repository.waitForWrites();
+      WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+      if (!ref.mounted || state.session?.id != sessionId) return false;
+      if (!await repository.updateDraft(updated)) return false;
+      // The durable draft has accepted the observation. Publish it before
+      // flushing; a retry after a flush error must not duplicate the ID.
+      if (!ref.mounted) return false;
+      WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+      _undoSession = null;
+      state = state.copyWith(session: updated, canUndo: false);
+      await repository.flush();
+      if (ref.mounted && state.session?.id == sessionId) {
+        unawaited(_rescheduleUnfinishedReminder(updated));
+      }
+      return true;
+    } finally {
+      _transitionInProgress = false;
+    }
   }
 
   Future<void> _rescheduleUnfinishedReminder(WorkoutSession session) async {

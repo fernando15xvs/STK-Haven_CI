@@ -1,4 +1,10 @@
+import 'package:core/features/exercises/application/gym_context.dart';
 import 'dart:convert';
+import 'package:core/features/cardio/domain/cardio_record.dart';
+import 'package:core/domain/models/workout_session.dart';
+import 'package:core/features/workout/data/workout_repository.dart';
+import 'package:core/features/workout/data/active_workout_repository.dart';
+import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'dart:io';
 
 import 'package:core/core/services/backup_service.dart';
@@ -510,4 +516,135 @@ void main() {
     expect(restored.verseReference, verse.reference);
     expect(favorites.values, isEmpty);
   });
+
+  test('cardio draft snapshot and schema 12 backup preserve actual observations', () async {
+    final record = CardioRecord(
+      id: 'observed-cardio',
+      machine: CardioMachineSnapshot(type: CardioMachineType.treadmill),
+      segments: [
+        CardioSegmentRecord(id: 'first', durationSeconds: 60),
+        CardioSegmentRecord(id: 'second', durationSeconds: 30),
+      ],
+    );
+    final date = DateTime(2026, 11, 12, 10);
+    final session = WorkoutSession(
+      id: 'mixed-session', routineId: 'routine-a',
+      routineNameSnapshot: 'Test',
+      startedAt: date, finishedAt: date.add(const Duration(minutes: 10)),
+      durationSeconds: 600, exercises: const [], cardioRecords: [record],
+    );
+    final encoded = ActiveWorkoutRepository.encodeSnapshot(session);
+    final decoded = ActiveWorkoutRepository.decodeSnapshot(encoded);
+    expect(decoded.cardioRecords.single.toJson(), record.toJson());
+    expect(ActiveWorkoutRepository.matchesSavedSnapshot(session, decoded), isTrue);
+    encoded.remove('cardioRecords');
+    expect(ActiveWorkoutRepository.decodeSnapshot(encoded).cardioRecords, isEmpty);
+
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.clear();
+    final repository = WorkoutRepository(history);
+    await repository.saveWorkoutSession(session);
+    expect(repository.getSession(session.id)!.cardioRecords.single.toJson(), record.toJson());
+    expect(await repository.updateSessionNote(session.id, 'Nota'), isTrue);
+    expect(repository.getSession(session.id)!.notes, 'Nota');
+    expect(repository.getSession(session.id)!.cardioRecords.single.toJson(), record.toJson());
+    final service = BackupService();
+    final backup = service.validateBackup(service.createBackup());
+    expect(backup.isValid, isTrue);
+    expect(backup.schemaVersion, 12);
+    await history.clear();
+    await service.restoreBackup(backup.parsedData!, schemaVersion: backup.schemaVersion!);
+    expect(repository.getSession(session.id)!.cardioRecords.single.toJson(), record.toJson());
+  });
+
+  test('standalone cardio is retry-safe and excluded from strength history', () async {
+    final history = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.clear();
+    final record = CardioRecord(
+      id: 'standalone-record', machine: CardioMachineSnapshot(type: CardioMachineType.other),
+      summaryDurationSeconds: 60,
+    );
+    final repository = WorkoutRepository(history);
+    final finish = DateTime(2026, 11, 12, 10);
+    final epoch = WorkoutOperationGuard.captureStorageEpoch();
+    await repository.saveStandaloneCardio(record, finishedAt: finish, storageEpoch: epoch);
+    await repository.saveStandaloneCardio(record, finishedAt: finish, storageEpoch: epoch);
+    expect(repository.getAllSessions(), isEmpty);
+    expect(repository.getCardioSessions().single.isCardioOnly, isTrue);
+    expect(repository.getCardioSessions().single.cardioRecords.single.toJson(), record.toJson());
+    expect(history.length, 1);
+    final saved = repository.getCardioSessions().single;
+    expect(await repository.deleteStandaloneCardio(saved, storageEpoch: epoch), isTrue);
+    expect(repository.getCardioSessions(), isEmpty);
+  });
+  test('cardio edit is idempotent, refuses stale sessions and preserves strength history', () async {
+    final history=Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.clear();
+    final repository=WorkoutRepository(history);
+    final record=CardioRecord(id:'a',machine:CardioMachineSnapshot(
+      type:CardioMachineType.treadmill),summaryDurationSeconds:60);
+    final amended=CardioRecord(id:'a',machine:record.machine,summaryDurationSeconds:90);
+    final time=DateTime(2026,11,12,10);
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    await repository.saveWorkoutSession(WorkoutSession(id:'mixed-edit',routineId:'routine',
+      routineNameSnapshot:'Test',startedAt:time,finishedAt:time.add(const Duration(minutes:20)),
+      durationSeconds:1200,notes:'Original',exercises:const [
+        WorkoutExercise(instanceId:'instance',exerciseId:'example',exerciseNameSnapshot:'Example',
+          muscleGroupSnapshot:'Example',sets:[WorkoutSet(setId:'series',weight:10,reps:3,completed:true)]),
+      ],cardioRecords:[record]));
+    final expected=repository.getSession('mixed-edit')!;
+    expect(await repository.editRecordedCardio(expected,recordId:'a',replacement:amended,storageEpoch:epoch),isTrue);
+    expect(await repository.editRecordedCardio(expected,recordId:'a',replacement:amended,storageEpoch:epoch),isTrue);
+    expect(await repository.editRecordedCardio(expected,recordId:'a',replacement:null,storageEpoch:epoch),isFalse);
+    final updated=repository.getSession(expected.id)!;
+    expect(updated.notes,'Original');
+    expect(updated.durationSeconds,1200);
+    expect(updated.routineId,'routine');
+    expect(updated.exercises.single.sets.single.setId,'series');
+    expect(updated.exercises.single.sets.single.weight,10);
+    expect(updated.cardioRecords.single.recordedDurationSeconds,90);
+    expect(await repository.editRecordedCardio(updated,recordId:'a',replacement:null,storageEpoch:epoch),isTrue);
+    expect(repository.getSession(expected.id)!.cardioRecords,isEmpty);
+    expect(repository.getAllSessions().single.id,expected.id);
+  });
+
+  test('standalone edit changes only its own timing, then removal clears history', () async {
+    final history=Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+    await history.clear();
+    final repository=WorkoutRepository(history);
+    final record=CardioRecord(id:'solo-edit',machine:CardioMachineSnapshot(
+      type:CardioMachineType.other),summaryDurationSeconds:60);
+    final revised=CardioRecord(id:record.id,machine:record.machine,summaryDurationSeconds:40);
+    final finish=DateTime(2026,11,12,10);
+    final newFinish=finish.subtract(const Duration(days:1));
+    final epoch=WorkoutOperationGuard.captureStorageEpoch();
+    await repository.saveStandaloneCardio(record,finishedAt:finish,storageEpoch:epoch);
+    final expected=repository.getCardioSessions().single;
+    expect(await repository.editRecordedCardio(expected,recordId:record.id,
+      replacement:revised,finishedAt:newFinish,storageEpoch:epoch),isTrue);
+    final updated=repository.getCardioSessions().single;
+    expect(updated.id,expected.id);
+    expect(updated.finishedAt,newFinish);
+    expect(updated.startedAt,newFinish.subtract(const Duration(seconds:40)));
+    expect(updated.durationSeconds,40);
+    expect(repository.getAllSessions(),isEmpty);
+    expect(await repository.deleteStandaloneCardio(updated,storageEpoch:epoch),isTrue);
+    expect(history.isEmpty,isTrue);
+  });
+
+  test('backup preserves registered cardio machine identity in gym settings', () async {
+    final box=Hive.box<dynamic>(HiveBoxes.metadata);
+    final profiles=GymProfiles().add('Gym');
+    final item=CardioEquipment(id:'saved-console',gymId:'gym',
+      displayName:'Console A',type:CardioMachineType.stationaryBike);
+    await box.put(GymProfiles.key,profiles.withCardioEquipment('Gym',item).toJson());
+    final service=BackupService();
+    final backup=service.validateBackup(service.createBackup());
+    expect(backup.isValid,isTrue);
+    await box.delete(GymProfiles.key);
+    await service.restoreBackup(backup.parsedData!,schemaVersion:backup.schemaVersion!);
+    final restored=GymProfiles.fromJson(box.get(GymProfiles.key));
+    expect(restored.cardioInventory('Gym').single.toJson(),item.toJson());
+  });
+
 }

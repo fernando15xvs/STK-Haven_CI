@@ -54,3 +54,25 @@ class WorkoutHistoryNotifier extends Notifier<List<WorkoutSession>> {
     return sessions;
   }
 }
+
+/// Same authoritative Hive history, separate view; no extra data store.
+final cardioHistoryProvider = StreamProvider<List<WorkoutSession>>((ref) {
+  final box = Hive.box<HiveWorkoutSession>(HiveBoxes.history);
+  final repository = ref.watch(workoutRepositoryProvider);
+  final controller = StreamController<List<WorkoutSession>>();
+  void publish() {
+    try {
+      controller.add(repository.getCardioSessions()
+        ..sort((a, b) => b.finishedAt.compareTo(a.finishedAt)));
+    } catch (error, stack) {
+      controller.addError(error, stack);
+    }
+  }
+  final sub = box.watch().listen((_) => publish(), onError: controller.addError);
+  ref.onDispose(() {
+    unawaited(sub.cancel());
+    unawaited(controller.close());
+  });
+  publish();
+  return controller.stream;
+});

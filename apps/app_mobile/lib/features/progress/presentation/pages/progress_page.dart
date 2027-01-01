@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
 import 'package:core/domain/models/exercise.dart';
 import 'package:gym_tracker/core/theme/components/app_section_header.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
@@ -227,6 +228,14 @@ class ProgressSummaryTab extends ConsumerWidget {
           onOpenMonth:(month)=>ActivityHistoryPage.openMonth(context,month),
           onDaySelected:(day)=>ActivityHistoryPage.openDay(context,day,ref.read(activityHistoryProvider),settings.weightUnit),
         ),
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
+        PremiumCard(child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.directions_walk, color: AppColors.of(context).primary),
+          title: const Text('Historial de cardio'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => CardioLogPage.show(context),
+        )),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
         ProgressInsightsPanel(insights: insights),
         ],

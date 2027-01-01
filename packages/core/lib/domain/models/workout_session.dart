@@ -1,3 +1,4 @@
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'package:core/domain/models/routine.dart';
 import 'package:core/domain/models/settings_state.dart';
 
@@ -484,6 +485,11 @@ class WorkoutSession {
   final int durationSeconds;
   final String notes;
   final DateTime? currentRestEndsAt;
+  /// Observations only; never counted as strength sets or rest time.
+  final List<CardioRecord> cardioRecords;
+
+  bool get isCardioOnly =>
+      routineId == null && exercises.isEmpty && cardioRecords.isNotEmpty;
 
   const WorkoutSession({
     required this.id,
@@ -496,6 +502,7 @@ class WorkoutSession {
     required this.durationSeconds,
     this.notes = '',
     this.currentRestEndsAt,
+    this.cardioRecords = const [],
   });
 }
 

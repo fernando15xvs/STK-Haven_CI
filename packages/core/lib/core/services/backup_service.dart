@@ -1,3 +1,5 @@
+import 'package:core/features/exercises/application/gym_context.dart' show CardioEquipment, GymProfiles;
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'package:core/features/identity/application/device_data_ownership.dart';
 import 'package:core/core/services/daily_verse_settings_service.dart';
 import 'package:core/core/services/local_restore_write_gate.dart';
@@ -53,7 +55,7 @@ class BackupLegacyMergeResult {
 }
 
 class BackupService {
-  static const int currentBackupSchemaVersion = 11;
+  static const int currentBackupSchemaVersion = 12;
   static const String pendingRestoreJournalKey = 'pending_restore_v1';
   static const String _journalFormat = 'stk_haven_restore_journal_v1';
   static const String _localHabitTasksKey = 'local_habit_tasks';
@@ -693,6 +695,10 @@ class BackupService {
         'durationSeconds': workout.durationSeconds,
         'notes': workout.notes,
         'currentRestEndsAt': workout.currentRestEndsAt?.toIso8601String(),
+        if (workout.cardioRecordsJson != null)
+          'cardioRecords': CardioRecordCodec.encode(
+            CardioRecordCodec.decodeStorage(workout.cardioRecordsJson),
+          ),
         'exercises': workout.exercises
             .map(
               (exercise) => {
@@ -811,6 +817,10 @@ class BackupService {
         ? Map<String, dynamic>.from(_normalizeMap(rawSettings))
         : <String, dynamic>{};
     settings.remove('db_version');
+    final gymSettings=settings[GymProfiles.key];
+    if(gymSettings is Map){
+      CardioEquipment.decodeInventory(gymSettings['cardioEquipment']);
+    }
 
     // Every list below is restored into a Hive map keyed by the record ID.
     // A backup with repeated IDs would silently overwrite the earlier
@@ -892,6 +902,9 @@ class BackupService {
                 notes: workout['notes'] ?? '',
                 routineNameSnapshot: workout['routineNameSnapshot'] ?? '',
                 gymNameSnapshot:workout['gymNameSnapshot'] as String?,
+                cardioRecordsJson: CardioRecordCodec.encodeStorage(
+                  CardioRecordCodec.decode(workout['cardioRecords']),
+                ),
                 currentRestEndsAt: workout['currentRestEndsAt'] != null
                     ? DateTime.parse(workout['currentRestEndsAt'])
                     : null,

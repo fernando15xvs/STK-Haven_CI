@@ -1,3 +1,4 @@
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'dart:convert';
 import 'package:hive/hive.dart';
 import 'workout_operation_guard.dart';
@@ -127,6 +128,8 @@ class ActiveWorkoutRepository {
         'durationSeconds': session.durationSeconds,
         'notes': session.notes,
         'currentRestEndsAt': session.currentRestEndsAt?.toIso8601String(),
+        if (session.cardioRecords.isNotEmpty)
+          'cardioRecords': CardioRecordCodec.encode(session.cardioRecords),
         'exercises': session.exercises
             .map(
               (exercise) => {
@@ -224,6 +227,7 @@ class ActiveWorkoutRepository {
       startedAt: session.startedAt, finishedAt: session.finishedAt,
       exercises: exercises, durationSeconds: session.durationSeconds,
       notes: session.notes, currentRestEndsAt: session.currentRestEndsAt,
+      cardioRecords: session.cardioRecords,
     );
   }
 
@@ -323,6 +327,7 @@ class ActiveWorkoutRepository {
       exercises: exercises,
       durationSeconds: raw['durationSeconds'] as int? ?? 0,
       notes: raw['notes'] as String? ?? '',
+      cardioRecords: CardioRecordCodec.decode(raw['cardioRecords']),
       currentRestEndsAt: raw['currentRestEndsAt'] != null
           ? DateTime.parse(raw['currentRestEndsAt'] as String)
           : null,

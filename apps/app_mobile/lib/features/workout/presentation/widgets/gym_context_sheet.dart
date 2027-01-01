@@ -1,3 +1,6 @@
+import 'package:core/features/cardio/domain/cardio_record.dart';
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart' show cardioMachineLabel;
+import 'package:uuid/uuid.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -225,7 +228,7 @@ class _GymProfilesPageState extends ConsumerState<GymProfilesPage>{
                   const PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar')),
                   const PopupMenuItem(value:'remove',child:AppMenuLabel(icon:Icons.close,label:'Quitar acceso')),
                 ])),
-            Text('${profiles.inventory(name,catalog).where((g)=>g.registrations.any((e)=>!profiles.isArchived(e.id))).length} máquinas disponibles',style:AppTypography.bodySmall),
+            Text('${profiles.inventory(name,catalog).where((g)=>g.registrations.any((e)=>!profiles.isArchived(e.id))).length + profiles.cardioInventory(name).length} máquinas disponibles',style:AppTypography.bodySmall),
             Align(alignment:Alignment.centerLeft,child:TextButton.icon(icon:const Icon(Icons.settings_outlined),
               label:const Text('Equipamiento'),onPressed:_busy?null:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>GymEquipmentPage(gym:name))))),
           ])),
@@ -310,6 +313,58 @@ class GymEquipmentPage extends ConsumerStatefulWidget{
 }
 class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
   bool _busy=false;
+  Future<void> _editCardio({CardioEquipment? existing,bool? archive})async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{
+      final epoch=WorkoutOperationGuard.captureStorageEpoch();
+      final profiles=ref.read(gymProfilesProvider);
+      CardioEquipment? result;
+      if(existing!=null&&archive!=null){
+        result=existing.copyWith(archived:archive);
+      }else{
+        var label=existing?.displayName??'';
+        var type=existing?.type;
+        final form=GlobalKey<FormState>();
+        result=await showDialog<CardioEquipment>(context:context,
+          builder:(ctx)=>StatefulBuilder(builder:(ctx,change)=>AlertDialog(
+            scrollable:true,title:Text(existing==null?'Registrar equipo de cardio':'Renombrar equipo'),
+            content:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:[
+              AppFilterField<CardioMachineType>(label:'Tipo de máquina',value:type,
+                options:[for(final t in CardioMachineType.values.where((t)=>t!=CardioMachineType.outdoor))
+                  DropdownMenuItem(value:t,child:Text(cardioMachineLabel(t)))],
+                onChanged:existing==null?(v)=>change(()=>type=v):null),
+              SizedBox(height:AppUiTokens.of(ctx).itemGap),
+              TextFormField(initialValue:label,maxLength:80,
+                decoration:const InputDecoration(labelText:'Nombre de la máquina'),
+                onChanged:(value)=>label=value,
+                validator:(value){
+                  try{GymProfiles.validate(value??'');return null;}
+                  on ArgumentError{return 'Escribe un nombre válido.';}
+                }),
+            ])),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+              FilledButton(onPressed:type==null?null:(){
+                if(form.currentState?.validate()!=true)return;
+                final equipment=existing?.copyWith(displayName:label)??CardioEquipment(
+                  id:const Uuid().v4(),gymId:GymProfiles.gymKey(profiles.canonicalGym(widget.gym)),
+                  type:type!,displayName:label);
+                Navigator.pop(ctx,equipment);
+              },child:const Text('Guardar')),
+            ],
+          )));
+      }
+      if(result==null||!mounted)return;
+      WorkoutOperationGuard.requireStorageEpoch(epoch);
+      await ref.read(gymProfilesProvider.notifier).setCardioEquipment(widget.gym,result,expected:existing);
+    }on ArgumentError{
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Revisa el nombre del equipo; puede existir otro igual.')));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo confirmar el cambio de equipo.')));
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+
   Future<void> _register()async{
     if(_busy)return;
     setState(()=>_busy=true);
@@ -425,6 +480,7 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
     final profiles=ref.watch(gymProfilesProvider);
     final fallback=ref.watch(settingsProvider.select((s)=>s.weightUnit));
     final groups=profiles.inventory(widget.gym,catalog);
+    final cardio=profiles.cardioInventory(widget.gym,includeArchived:true);
     final baseNames={for(final e in catalog)if(!EquipmentIdentity.isVariant(e.id))e.id:e.name};
     final preferred=profiles.confirmedPreferences(widget.gym,catalog);
     final ui=AppUiTokens.of(context);
@@ -450,9 +506,9 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
       body:ListView(padding:SecondaryScreenInsets.scrollPadding(context,ui.pageInsets()),children:[
         Text(profiles.displayGym(widget.gym),style:AppTypography.headlineSmall),
         SizedBox(height:ui.itemGap),
-        FilledButton.icon(key:const ValueKey('gym_register_machine'),onPressed:_busy?null:_register,icon:const Icon(Icons.add),label:const Text('Registrar máquina')),
+        FilledButton.icon(key:const ValueKey('gym_register_machine'),onPressed:_busy?null:_register,icon:const Icon(Icons.add),label:const Text('Registrar máquina de fuerza')),
         SizedBox(height:ui.itemGap),
-        if(groups.isEmpty)const Text('No hay máquinas registradas.'),
+        if(groups.isEmpty)const Text('No hay máquinas de fuerza registradas.'),
         for(final group in groups)...[
           PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             ListTile(contentPadding:EdgeInsets.zero,title:Text(profiles.displayMachine(group),style:AppTypography.headlineSmall),
@@ -476,7 +532,29 @@ class _GymEquipmentPageState extends ConsumerState<GymEquipmentPage>{
           ])),
           SizedBox(height:ui.itemGap),
         ],
+        SizedBox(height:ui.sectionGap),
+        Text('Equipamiento de cardio',style:AppTypography.headlineSmall),
+        SizedBox(height:ui.itemGap),
+        OutlinedButton.icon(onPressed:_busy?null:()=>_editCardio(),
+          icon:const Icon(Icons.add),label:const Text('Registrar equipo de cardio')),
+        if(cardio.isEmpty)const Text('No hay equipos de cardio registrados.'),
+        if(cardio.isNotEmpty)PremiumCard(child:Column(children:[
+          for(final item in cardio)ListTile(
+            contentPadding:EdgeInsets.zero,title:Text(item.displayName),
+            subtitle:Text('${cardioMachineLabel(item.type)}${item.archived?" · Archivado":""}'),
+            trailing:AppContextMenu<String>(tooltip:'Opciones de equipo de cardio',enabled:!_busy,
+              onSelected:(value){
+                if(value=='rename'){_editCardio(existing:item);}
+                if(value=='archive'){_editCardio(existing:item,archive:!item.archived);}
+              },
+              itemBuilder:(_)=>[
+                const PopupMenuItem(value:'rename',child:AppMenuLabel(icon:Icons.edit_outlined,label:'Renombrar equipo')),
+                PopupMenuItem(value:'archive',child:AppMenuLabel(
+                  icon:item.archived?Icons.unarchive_outlined:Icons.archive_outlined,
+                  label:item.archived?'Reactivar equipo':'Archivar equipo')),
+              ]),
+          ),
+        ])),
       ]));
   }
 }
-

@@ -445,6 +445,7 @@ final restoredDataInvalidatorProvider = Provider<void Function()>((ref) => () {
   ref.invalidate(exercisePersonalSettingsProvider);
   ref.invalidate(gymProfilesProvider);
   ref.invalidate(workoutHistoryProvider);
+  ref.invalidate(cardioHistoryProvider);
   ref.invalidate(personalRecordRepositoryProvider);
   ref.invalidate(bodyMeasurementProvider);
   ref.invalidate(gamificationProvider);

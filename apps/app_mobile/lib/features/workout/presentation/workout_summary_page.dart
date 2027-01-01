@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,6 +133,14 @@ class _WorkoutSummaryPageState extends ConsumerState<WorkoutSummaryPage>
                             ),
                           ),
                         ),
+                        if (session.cardioRecords.isNotEmpty) ...[
+                          SizedBox(height: AppUiTokens.of(context).sectionGap),
+                          Text('Cardio registrado', style: AppTypography.headlineSmall),
+                          for (final record in session.cardioRecords) ...[
+                            SizedBox(height: AppUiTokens.of(context).itemGap),
+                            CardioRecordTile(key: ValueKey(record.id), record: record),
+                          ],
+                        ],
                         if(widget.analysisResult.newRecognitions.isNotEmpty)...[
                           SizedBox(height:AppUiTokens.of(context).itemGap),
                           FadeTransition(opacity:_fadeAnim,child:PremiumCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

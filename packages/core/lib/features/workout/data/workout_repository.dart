@@ -1,3 +1,5 @@
+import 'package:core/core/services/local_restore_write_gate.dart';
+import 'package:core/features/cardio/domain/cardio_record.dart';
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
@@ -46,6 +48,7 @@ class WorkoutRepository {
       notes: note.trim(), routineNameSnapshot: stored.routineNameSnapshot,
       gymNameSnapshot: stored.gymNameSnapshot,
       currentRestEndsAt: stored.currentRestEndsAt,
+      cardioRecordsJson: stored.cardioRecordsJson,
     ));
     return true;
   }
@@ -62,12 +65,138 @@ class WorkoutRepository {
       startedAt:start,finishedAt:finish,durationSeconds:seconds,exercises:stored.exercises,
       notes:stored.notes,routineNameSnapshot:stored.routineNameSnapshot,
       gymNameSnapshot:stored.gymNameSnapshot,
-      currentRestEndsAt:stored.currentRestEndsAt));
+      currentRestEndsAt:stored.currentRestEndsAt,
+      cardioRecordsJson:stored.cardioRecordsJson));
     await _box.flush();
   }
 
+  /// Strength history keeps its existing meaning. Standalone cardio is not a
+  /// routine completion, personal record, or input to strength analytics.
   List<WorkoutSession> getAllSessions() {
-    return _box.values.map(_fromHive).toList();
+    return _box.values.map(_fromHive).where((s) => !s.isCardioOnly).toList();
+  }
+
+  List<WorkoutSession> getCardioSessions() =>
+      _box.values.map(_fromHive)
+          .where((s) => s.cardioRecords.isNotEmpty).toList();
+
+  /// Record an already finished, independent activity. A stable ID makes a
+  /// retry idempotent, and no program binding or gamification is created.
+  Future<void> saveStandaloneCardio(
+    CardioRecord record, {
+    required DateTime finishedAt,
+    required int storageEpoch,
+  }) => LocalRestoreWriteGate.enqueue(_box, () async {
+    _requireCardioMutation(storageEpoch);
+    if (finishedAt.isAfter(DateTime.now())) {
+      throw ArgumentError('La actividad todavía no ha terminado.');
+    }
+    final id = 'cardio-${record.id}';
+    final existing = getSession(id);
+    if (existing != null) {
+      if (!existing.isCardioOnly ||
+          existing.cardioRecords.length != 1 ||
+          CardioRecordCodec.encodeStorage(existing.cardioRecords) !=
+              CardioRecordCodec.encodeStorage([record]) ||
+          existing.finishedAt != finishedAt) {
+        throw StateError('Ya existe otro registro con esa identidad.');
+      }
+      await _box.flush();
+      return;
+    }
+    await _box.put(id, _toHive(WorkoutSession(
+      id: id,
+      routineNameSnapshot: 'Cardio',
+      startedAt: finishedAt.subtract(Duration(seconds: record.recordedDurationSeconds)),
+      finishedAt: finishedAt,
+      durationSeconds: record.recordedDurationSeconds,
+      exercises: const [],
+      cardioRecords: List.unmodifiable([record]),
+    )));
+    await _box.flush();
+  });
+
+  void _requireCardioMutation(int storageEpoch, {String? historyId}) {
+    WorkoutOperationGuard.requireStorageEpoch(storageEpoch);
+    WorkoutTimingJournal.requireIdle();
+    WorkoutOperationGuard.requireNoPendingWorkout();
+    if (historyId != null && Hive.isBoxOpen(HiveBoxes.activeWorkout)) {
+      final draft = ActiveWorkoutRepository(Hive.box(HiveBoxes.activeWorkout));
+      if (draft.hasDraft && (draft.getDraft()?.id ?? historyId) == historyId) {
+        throw StateError('Esta sesión todavía tiene un borrador activo.');
+      }
+    }
+  }
+
+  /// Update/remove one observation without replacing strength sets, notes,
+  /// routine bindings or timestamps of a mixed session. Refuse stale reviews
+  /// and account restores; a retry after a confirmed write is idempotent.
+  Future<bool> editRecordedCardio(
+    WorkoutSession expected, {
+    required String recordId,
+    required CardioRecord? replacement,
+    DateTime? finishedAt,
+    required int storageEpoch,
+  }) => LocalRestoreWriteGate.enqueue(_box, () async {
+    _requireCardioMutation(storageEpoch, historyId: expected.id);
+    final previous = expected.cardioRecords.where((r) => r.id == recordId).firstOrNull;
+    if (previous == null || (replacement != null && replacement.id != recordId)) return false;
+    final records = [
+      for (final r in expected.cardioRecords)
+        if (r.id != recordId) r else if (replacement != null) replacement,
+    ];
+    final removeSession = expected.isCardioOnly && records.isEmpty;
+    final live = getSession(expected.id);
+    if (live == null) {
+      if (removeSession) await _box.flush();
+      return removeSession;
+    }
+    if (finishedAt != null && (!expected.isCardioOnly || records.length != 1 ||
+        expected.cardioRecords.length != 1 || finishedAt.isAfter(DateTime.now()))) {
+      throw ArgumentError('Fecha no válida para este registro.');
+    }
+    final changeTiming = expected.isCardioOnly && records.length == 1 &&
+        expected.cardioRecords.length == 1;
+    final finish = changeTiming ? (finishedAt ?? expected.finishedAt) : expected.finishedAt;
+    final duration = changeTiming ? records.single.recordedDurationSeconds : expected.durationSeconds;
+    final start = changeTiming ? finish.subtract(Duration(seconds: duration)) : expected.startedAt;
+    final target = WorkoutSession(
+      id: expected.id, routineId: expected.routineId,
+      routineNameSnapshot: expected.routineNameSnapshot,
+      gymNameSnapshot: expected.gymNameSnapshot,
+      startedAt: start, finishedAt: finish, durationSeconds: duration,
+      exercises: expected.exercises, notes: expected.notes,
+      currentRestEndsAt: expected.currentRestEndsAt, cardioRecords: records,
+    );
+    if (!removeSession && ActiveWorkoutRepository.matchesSavedSnapshot(live, target)) {
+      await _box.flush();
+      return true;
+    }
+    if (!ActiveWorkoutRepository.matchesSavedSnapshot(live, expected)) return false;
+    if (removeSession) {
+      await _box.delete(expected.id);
+    } else {
+      final stored = _box.get(expected.id)!;
+      await _box.put(expected.id, HiveWorkoutSession(
+        id: stored.id, routineId: stored.routineId,
+        startedAt: start, finishedAt: finish, exercises: stored.exercises,
+        durationSeconds: duration, notes: stored.notes,
+        routineNameSnapshot: stored.routineNameSnapshot,
+        currentRestEndsAt: stored.currentRestEndsAt,
+        gymNameSnapshot: stored.gymNameSnapshot,
+        cardioRecordsJson: CardioRecordCodec.encodeStorage(records),
+      ));
+    }
+    await _box.flush();
+    return true;
+  });
+
+  Future<bool> deleteStandaloneCardio(
+    WorkoutSession expected, {required int storageEpoch}
+  ) async {
+    if (!expected.isCardioOnly || expected.cardioRecords.length != 1) return false;
+    return editRecordedCardio(expected, recordId: expected.cardioRecords.single.id,
+      replacement: null, storageEpoch: storageEpoch);
   }
 
   /// An absent record is safe; completed or non-working historical records
@@ -103,6 +232,7 @@ class WorkoutRepository {
       durationSeconds: model.durationSeconds,
       notes: model.notes,
       currentRestEndsAt: model.currentRestEndsAt,
+      cardioRecordsJson: CardioRecordCodec.encodeStorage(model.cardioRecords),
       exercises: model.exercises
           .map(
             (e) => HiveWorkoutExercise(
@@ -167,6 +297,7 @@ class WorkoutRepository {
       durationSeconds: h.durationSeconds,
       notes: h.notes,
       currentRestEndsAt: h.currentRestEndsAt,
+      cardioRecords: CardioRecordCodec.decodeStorage(h.cardioRecordsJson),
       exercises: h.exercises
           .map(
             (e) => WorkoutExercise(

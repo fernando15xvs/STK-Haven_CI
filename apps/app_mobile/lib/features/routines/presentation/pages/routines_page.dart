@@ -1,3 +1,5 @@
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/activity_history_page.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/add_program_routines_page.dart';
@@ -203,13 +205,25 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                             label: 'Herramientas', icon: Icons.build_outlined,
                             onTap: () => TrainingToolsPage.show(context),
                           ),
+                          _TrainingQuickLink(
+                            key: const ValueKey('train_open_cardio'),
+                            label: 'Cardio', icon: Icons.directions_walk,
+                            onTap: () => CardioLogPage.show(context),
+                          ),
+                          _TrainingQuickLink(
+                            key: const ValueKey('train_open_activity_history'),
+                            label: 'Actividad', icon: Icons.history,
+                            onTap: () => Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => const ActivityHistoryPage(),
+                            )),
+                          ),
                         ];
                         return PremiumCard(
                           padding: const EdgeInsets.all(AppSpacing.xs),
                           child:LayoutBuilder(builder:(context,constraints){
                             final scale=MediaQuery.textScalerOf(context).scale(14)/14;
                             final columns=scale>1.5||constraints.maxWidth<220?1:
-                                constraints.maxWidth<344?2:4;
+                                constraints.maxWidth<344?2:3;
                             final gap=ui.itemGap/2;
                             final width=(constraints.maxWidth-(columns-1)*gap)/columns;
                             return Wrap(spacing:gap,runSpacing:gap,children:[

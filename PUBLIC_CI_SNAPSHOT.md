@@ -1,7 +1,7 @@
 # CI-only snapshot for STK Haven
 
 Private canonical repository: fernando15xvs/STK-Haven
-Canonical main: 04d6597e1bd4f55d8d3d5bb53376972f012aa113
-Progress 5.0 — final shared selector consistency and live selection integrity. Full native validation requested; physical-device validation remains pending.
-Product files: 1806; manifest: ci/public/product_snapshot.json.
-No hosted deployment, private documentation or credentials. Existing workflow unchanged.
+Canonical main: 194ba43ca29e144959827a275b6c25059cfc735d
+Cardio 1.0 — retrospective cardio observations, gym equipment catalog, workout and history integration, shared selectors and persistence. Full native validation requested; physical-device validation remains pending.
+Product files: 1813; manifest: ci/public/product_snapshot.json.
+Public CI only; no hosted deployment, private documentation or credentials. Native artifacts omit the private nutrition development opt-in.

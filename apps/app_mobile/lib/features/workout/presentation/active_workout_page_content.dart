@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:core/features/workout/data/workout_operation_guard.dart';
 import 'package:core/features/workout/application/equipment_comparison_policy.dart';
@@ -715,7 +716,10 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           Material(color: Colors.transparent, child: child),
                       footer: Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 8),
-                        child: OutlinedButton.icon(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                          OutlinedButton.icon(
                           onPressed: () async {
                             final int epoch;
                             try{epoch=WorkoutOperationGuard.captureStorageEpoch();}on StateError{return;}
@@ -760,6 +764,22 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                             padding: const EdgeInsets.symmetric(vertical: 15),
                             backgroundColor: AppColors.of(context).primaryFaded,
                           ),
+                          ),
+                          if (session.exercises.isNotEmpty || session.cardioRecords.isNotEmpty) ...[
+                            SizedBox(height: AppUiTokens.of(context).sectionGap),
+                            for (final record in session.cardioRecords) ...[
+                              CardioRecordTile(key: ValueKey(record.id), record: record,
+                                onEdit:()=>CardioRecordEditor.show(context,session:session,historyRecord:record),
+                                onDelete:()=>removeCardioObservation(context,ref,session,record,active:true)),
+                              SizedBox(height: AppUiTokens.of(context).itemGap),
+                            ],
+                            OutlinedButton.icon(
+                              onPressed: () => CardioRecordEditor.show(context, session: session),
+                              icon: const Icon(Icons.directions_walk),
+                              label: const Text('Registrar cardio realizado'),
+                            ),
+                          ],
+                          ],
                         ),
                       ),
                       itemBuilder: (context, exIndex) {
