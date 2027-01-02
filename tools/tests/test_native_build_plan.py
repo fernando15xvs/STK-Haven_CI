@@ -58,6 +58,15 @@ class NativeBuildPlanTest(unittest.TestCase):
         with patch.object(plan, "git", side_effect=[head.encode(), b"ci: final [ci full]"]):
             self.assertEqual(plan.select("push", {})[:2], (True, True))
 
+    def test_pr_title_requests_full_even_on_synthetic_merge(self):
+        head = "a" * 40
+        event = {"pull_request": {"title": "Final validation [CI FULL]",
+                                  "base": {"sha": "b" * 40}}}
+        with patch.object(plan, "git", side_effect=[head.encode(), b"Merge PR"]) as git:
+            self.assertEqual(plan.select("pull_request", event, head),
+                             plan.full("explicit [ci full] pull request title"))
+            self.assertEqual(git.call_count, 2)
+
     def test_recipe_routing_changes_are_not_native_recipe_changes(self):
         original = """name: CI
 env:

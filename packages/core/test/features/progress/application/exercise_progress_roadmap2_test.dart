@@ -19,6 +19,9 @@ void main() {
       final a=cache.trend(const ExerciseAnalyticsRequest('press',gymKey:'local a'));
       expect(a.sessions.map((s)=>s.sessionId),['a','c']);
       expect(a.latestSession!.sessionId,'c');
+      expect(a.canConnectObservations('a','c',
+        hasObservation:(s)=>s.recordedWeight!=null),isFalse);
+      expect(a.comparisonFor('c')!.previous.sessionId,'a');
       final unknown=cache.trend(const ExerciseAnalyticsRequest('press',gymKey:''));
       expect(unknown.sessions.single.sessionId,'d');
       expect(cache.trend(const ExerciseAnalyticsRequest('press',gymKey:'local b')).sessions.single.sessionId,'b');

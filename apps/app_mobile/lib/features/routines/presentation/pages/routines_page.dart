@@ -1,5 +1,10 @@
 import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
-import 'package:gym_tracker/features/progress/presentation/pages/activity_history_page.dart';
+import 'package:gym_tracker/features/progress/presentation/pages/activity_review_periods_page.dart';
+import 'package:gym_tracker/core/theme/components/organizer_summary_card.dart';
+import 'package:gym_tracker/core/theme/app_date_text.dart';
+import 'package:core/domain/models/training_program.dart';
+import 'package:core/domain/models/activity_review_period.dart';
+import 'package:core/features/profile/application/providers/settings_provider.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/gym_context_sheet.dart';
 import 'package:core/features/programs/application/program_catalog.dart';
 import 'package:gym_tracker/features/routines/presentation/pages/add_program_routines_page.dart';
@@ -92,6 +97,7 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
       for (final exercise in exercises) exercise.id: exercise,
     };
     final activeProgram = ref.watch(activeTrainingProgramProvider);
+    final reviewPeriod = ref.watch(settingsProvider.select((s) => s.activityReviewPeriods.firstOrNull));
     final nextProgramSession = ref.watch(nextProgramSessionProvider);
     final legacyTodaySession = ref.watch(legacyTodaySessionProvider);
     final workoutActive = ref.watch(
@@ -152,6 +158,8 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
           onProgram:()=>QuickTrainingPlanSheet.show(context,ref),
           onTemplates:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const RoutineTemplatesPage()))),
           SizedBox(height:ui.itemGap),
+          _reviewCard(context, reviewPeriod),
+          SizedBox(height: ui.itemGap),
           _freeSessionAction(context,ref),
         ],
       )));
@@ -175,8 +183,23 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                         decision: day,
                       ),
                       SizedBox(height: ui.itemGap),
-                      _ProgramOrganizerCard(
-                        onPlanning: () => _showWeeklyPlan(context, ref)),
+                      OrganizerSummaryCard(
+                        key: const ValueKey('train_compact_program'),
+                        actionKey: const ValueKey('train_open_planning'),
+                        icon: Icons.calendar_month_outlined,
+                        title: 'Planificación',
+                        name: activeProgram?.name ?? 'Rutinas independientes',
+                        subtitle: activeProgram?.scheduleMode.label,
+                        detail: reconciledProgram == null ? null :
+                          plan?.isPaused == true ? 'Programa pausado' :
+                          reconciledProgram.durationWeeks > 0 &&
+                            reconciledProgram.weekAt(now) > reconciledProgram.durationWeeks
+                              ? 'Período finalizado'
+                              : 'Semana actual ${reconciledProgram.weekAt(now)}${reconciledProgram.durationWeeks > 0 ? ' de ${reconciledProgram.durationWeeks}' : ''}',
+                        onTap: () => _showWeeklyPlan(context, ref),
+                      ),
+                      SizedBox(height: ui.itemGap),
+                      _reviewCard(context, reviewPeriod),
                       if(activeProgram==null)Padding(padding:EdgeInsets.only(top:ui.itemGap),child:OutlinedButton.icon(
                         onPressed:(){if(hasOthers){Navigator.push(context,MaterialPageRoute(builder:(_)=>const TrainingProgramsPage()));}else{QuickTrainingPlanSheet.show(context,ref);}},
                         icon:const Icon(Icons.layers_outlined),label:Text(hasOthers?'Elegir programa':'Crear programa'))),
@@ -205,25 +228,12 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                             label: 'Herramientas', icon: Icons.build_outlined,
                             onTap: () => TrainingToolsPage.show(context),
                           ),
-                          _TrainingQuickLink(
-                            key: const ValueKey('train_open_cardio'),
-                            label: 'Cardio', icon: Icons.directions_walk,
-                            onTap: () => CardioLogPage.show(context),
-                          ),
-                          _TrainingQuickLink(
-                            key: const ValueKey('train_open_activity_history'),
-                            label: 'Actividad', icon: Icons.history,
-                            onTap: () => Navigator.push(context, MaterialPageRoute(
-                              builder: (_) => const ActivityHistoryPage(),
-                            )),
-                          ),
                         ];
                         return PremiumCard(
                           padding: const EdgeInsets.all(AppSpacing.xs),
                           child:LayoutBuilder(builder:(context,constraints){
                             final scale=MediaQuery.textScalerOf(context).scale(14)/14;
-                            final columns=scale>1.5||constraints.maxWidth<220?1:
-                                constraints.maxWidth<344?2:3;
+                            final columns=scale>1.5||constraints.maxWidth<220?1:2;
                             final gap=ui.itemGap/2;
                             final width=(constraints.maxWidth-(columns-1)*gap)/columns;
                             return Wrap(spacing:gap,runSpacing:gap,children:[
@@ -286,11 +296,51 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
     );
   }
 
-  Widget _freeSessionAction(BuildContext context,WidgetRef ref)=>OutlinedButton.icon(
-    key:const ValueKey('train_open_free_session'),
-    onPressed:()=>WorkoutLauncher.launchFree(context,ref),
-    icon:const Icon(Icons.playlist_add_outlined),
-    label:const Text('Sesión libre'));
+  Widget _reviewCard(BuildContext context, ActivityReviewPeriod? period) {
+    return OrganizerSummaryCard(
+      actionKey: const ValueKey('train_open_reviews'),
+      icon: Icons.flag_outlined,
+      title: 'Retos',
+      name: period?.name ?? 'Períodos de seguimiento',
+      subtitle: period == null ? 'Sin períodos guardados' : 'Último período guardado',
+      detail: period == null ? null : '${AppDateText.short(period.fromDay)} – ${AppDateText.short(period.throughDay)}',
+      onTap: () => ActivityReviewPeriodsPage.show(context),
+    );
+  }
+
+  Widget _freeSessionAction(BuildContext context, WidgetRef ref) => PremiumCard(
+    padding: AppUiTokens.of(context).compactCardInsets,
+    child: ListTile(
+      key: const ValueKey('train_open_free_session'),
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(Icons.playlist_add_outlined, color: AppColors.of(context).primary),
+      title: Text('Sesión libre', style: AppTypography.bodyLarge.copyWith(color: AppColors.of(context).primary)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final choice = await BottomActionSheet.show<String>(
+          context: context, title: 'Sesión libre', contentBuilder: (sheetContext) => Column(
+            mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: const Text('Iniciar sesión libre'),
+              onTap: () => Navigator.pop(sheetContext, 'session'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.directions_walk),
+              title: const Text('Registrar cardio realizado'),
+              onTap: () => Navigator.pop(sheetContext, 'cardio'),
+            ),
+          ]),
+        );
+        if (!context.mounted) return;
+        if (choice == 'session') await WorkoutLauncher.launchFree(context, ref);
+        if (choice == 'cardio') {
+          final active = ref.read(activeWorkoutProvider);
+          await CardioRecordEditor.show(context, session: active.isActive ? active.session : null);
+        }
+      },
+    ),
+  );
 
   Future<void> _startRoutine(BuildContext context, WidgetRef ref, Routine routine,
       TrainingDayDecision day) async {
@@ -607,9 +657,9 @@ class _RoutinesPageState extends ConsumerState<RoutinesPage> with WidgetsBinding
                       : AppColors.of(context).surface,
                   borderRadius: AppRadius.md_,
                   border: Border.all(
-                    color: today
+                    color: AppColors.of(context).cardBorder(today
                         ? AppColors.of(context).primary.withValues(alpha: 0.4)
-                        : AppColors.of(context).surfaceBorder,
+                        : null),
                   ),
                 ),
                 child: Row(
@@ -794,33 +844,6 @@ class _TrainingQuickLink extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// A compact context indicator. Full planning and settings live one tap away.
-/// Program context without a second heavy card competing with the workout.
-class _ProgramOrganizerCard extends ConsumerWidget {
-  const _ProgramOrganizerCard({required this.onPlanning});
-  final VoidCallback onPlanning;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(activeTrainingProgramProvider);
-    final colors = AppColors.of(context);
-    return PremiumCard(
-      key: const ValueKey('train_compact_program'),
-      padding: AppUiTokens.of(context).compactCardInsets,
-      child: ListTile(
-        key: const ValueKey('train_open_planning'),
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(Icons.calendar_month_outlined, color: colors.primary),
-        title: const Text('Ver planificación'),
-        subtitle: Text(active?.name ?? 'Rutinas independientes',
-          style: AppTypography.bodySmall.copyWith(color: colors.textSecondary)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onPlanning,
-      ),
-    );
-  }
 }
 
 class _RoutineCard extends StatelessWidget {

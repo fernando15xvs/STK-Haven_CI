@@ -86,6 +86,31 @@ void main(){
     expect(find.text('Sin indicar'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('open selector uses the latest callback after a rebuild',(tester)async{
+    var first = 0, second = 0;
+    var switched = false;
+    late StateSetter update;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:StatefulBuilder(
+      builder:(context,set){
+        update=set;
+        return AppFilterField<String>(label:'Filtro',value:'a',
+          options:const [
+            DropdownMenuItem(value:'a',child:Text('A')),
+            DropdownMenuItem(value:'b',child:Text('B')),
+          ],
+          onChanged:switched ? (_) {second++;} : (_) {first++;});
+      },
+    ))));
+    await tester.tap(find.byType(AppSelectMenu<String>));
+    await tester.pumpAndSettle();
+    update(()=>switched=true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B').last);
+    await tester.pumpAndSettle();
+    expect(first,0);
+    expect(second,1);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('form selector follows external changes and saves the current value',(tester)async{
     String? value='a',saved;
     final form=GlobalKey<FormState>();

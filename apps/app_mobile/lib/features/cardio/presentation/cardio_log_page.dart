@@ -162,11 +162,13 @@ Future<void> removeCardioObservation(BuildContext context,WidgetRef ref,
 /// There is only one history source. This page never starts an exercise,
 /// adds a target, or gives instructions to change equipment settings.
 class CardioLogPage extends ConsumerStatefulWidget {
-  const CardioLogPage({super.key});
+  const CardioLogPage({super.key, this.initialRange});
+  final DateTimeRange? initialRange;
 
-  static Future<void> show(BuildContext context) => Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => const CardioLogPage()),
-  );
+  static Future<void> show(BuildContext context, {DateTimeRange? initialRange}) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => CardioLogPage(initialRange: initialRange)),
+      );
 
   @override
   ConsumerState<CardioLogPage> createState() => _CardioLogPageState();
@@ -176,7 +178,7 @@ class _CardioLogPageState extends ConsumerState<CardioLogPage> {
   CardioMachineType? _type;
   String? _gym, _machine;
   bool _withoutGym = false;
-  DateTimeRange? _dates;
+  late DateTimeRange? _dates = widget.initialRange;
 
   Future<void> _chooseDates(List<WorkoutSession> sessions) async {
     final first = sessions.last.finishedAt.toLocal();

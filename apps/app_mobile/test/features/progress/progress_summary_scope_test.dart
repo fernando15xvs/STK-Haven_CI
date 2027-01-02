@@ -75,6 +75,24 @@ void main() {
   setUpAll(() async => initializeDateFormatting('es'));
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('Cardio history remains reachable without strength sessions', (tester) async {
+    final observed = DateTime(2026,11,28,12);
+    await tester.pumpWidget(ProviderScope(overrides: [
+      progressObservationClockProvider.overrideWith((ref) => observed),
+      progressMetricsProvider.overrideWith((ref) => calculateDashboardMetrics(
+        const [], filter: TimeFilter.month, now: observed)),
+      workoutHistoryProvider.overrideWith(_History.new),
+      exerciseListProvider.overrideWith(_Exercises.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ], child: const MaterialApp(home: Scaffold(body: ProgressSummaryTab()))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('progress_summary_empty')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('progress_open_cardio_history')), 150,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.text('Historial de cardio'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Resumen does not present missing mass information as zero volume',(tester)async{
     tester.view.physicalSize=const Size(390,850);
     tester.view.devicePixelRatio=1;

@@ -86,7 +86,7 @@ class ProgressAnalyticsCache {
       final sessions = _uniqueSessions(
         _index.exerciseOccurrences(
           request.exerciseId,
-        ).where((o)=>request.gymKey==null||recordedGymKey(o.session)==request.gymKey),
+        ),
       );
       return ExerciseProgressCalculator.calculateTrend(
         sessions,
@@ -94,6 +94,7 @@ class ProgressAnalyticsCache {
         from: request.period.from,
         to: request.period.to,
         maxChartPoints: request.period.maxChartPoints,
+        gymKey: request.gymKey,
       );
     });
     if (_cache.length > maxEntries) _cache.remove(_cache.keys.first);

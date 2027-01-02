@@ -100,7 +100,7 @@ class _PerformanceCorrelationCard extends StatelessWidget {
     final color = _associationColor(context, insight.association);
     final minimum = RecoveryPerformanceInsight.minimumComparableSessions;
 
-    return PremiumCard(decorativeBorder:true,borderColor:color.withValues(alpha:0.3),
+    return PremiumCard(borderColor:color.withValues(alpha:0.3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -319,7 +319,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,decorativeBorder:true,borderColor:color.withValues(alpha:0.28),
+    return PremiumCard(padding:AppUiTokens.of(context).compactCardInsets,borderColor:color.withValues(alpha:0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

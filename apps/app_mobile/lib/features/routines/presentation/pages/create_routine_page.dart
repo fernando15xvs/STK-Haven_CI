@@ -712,9 +712,9 @@ class _CreateRoutinePageState extends ConsumerState<CreateRoutinePage> {
                         color: AppColors.of(context).primaryFaded,
                         borderRadius: AppRadius.md_,
                         border: Border.all(
-                          color: AppColors.of(
-                            context,
-                          ).primary.withValues(alpha: 0.25),
+                          color: AppColors.of(context).cardBorder(
+                            AppColors.of(context).primary.withValues(alpha: 0.25),
+                          ),
                         ),
                       ),
                       child: Row(
@@ -1142,7 +1142,7 @@ class _EmptySupersetState extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.of(context).surface,
         borderRadius: AppRadius.md_,
-        border: Border.all(color: AppColors.of(context).border),
+        border: Border.all(color: AppColors.of(context).decorativeCardBorder),
       ),
       child: Text(
         'No hay superseries configuradas.',

@@ -4,6 +4,7 @@ import 'package:riverpod/riverpod.dart';
 import 'package:hive/hive.dart';
 import 'package:core/database/hive/hive_boxes.dart';
 import 'package:core/domain/models/settings_state.dart';
+import 'package:core/domain/models/activity_review_period.dart';
 import 'package:core/features/profile/data/settings_repository.dart';
 import 'package:core/core/utils/weight_converter.dart';
 import 'package:core/core/services/daily_verse_settings_service.dart';
@@ -95,6 +96,20 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
   void setRestTimingMode(RestTimingMode mode) {
     _savePreference(state.copyWith(restTimingMode: mode));
+  }
+
+  /// Updates a saved view rather than copying, mutating or deleting sessions.
+  Future<void> saveActivityReviewPeriod(ActivityReviewPeriod period) async {
+    final existing = state.activityReviewPeriods;
+    await updateSettings(state.copyWith(activityReviewPeriods: [
+      period,
+      ...existing.where((item) => item.id != period.id),
+    ]));
+  }
+
+  Future<void> removeActivityReviewPeriod(String id) async {
+    await updateSettings(state.copyWith(activityReviewPeriods:
+      state.activityReviewPeriods.where((item) => item.id != id).toList()));
   }
 
   Future<void> setAppearance(AppearanceSettings appearance) async {

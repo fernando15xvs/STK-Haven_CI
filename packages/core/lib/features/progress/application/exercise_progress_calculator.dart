@@ -159,6 +159,9 @@ class ExerciseProgressTrend {
   final DateTime? lastPerformedAt;
   final bool hasRecordedSetVolume;
   final Map<RecordedSeriesModality, ExerciseProgressTrend> modalityTrends;
+  /// Position in the complete observation sequence, before modality filtering.
+  /// A gap marks an intervening session recorded only in another modality.
+  final Map<String, int> observationOrder;
   Set<RecordedSeriesModality> get modalities =>
       {for (final session in sessions) ...session.modalities};
   ExerciseProgressTrend? trendFor(RecordedSeriesModality mode) =>
@@ -192,6 +195,7 @@ class ExerciseProgressTrend {
     this.lastPerformedAt,
     this.hasRecordedSetVolume = false,
     this.modalityTrends = const {},
+    this.observationOrder = const {},
   });
 
   bool get hasRecordedLoad => sessions.any((s)=>s.hasRecordedPair);
@@ -300,7 +304,10 @@ class ExerciseProgressTrend {
     final to = sessions.indexWhere((s) => s.sessionId == toId);
     if (from < 0 || to <= from || !hasObservation(sessions[from])) return false;
     for (var i = from + 1; i <= to; i++) {
-      if (!hasObservation(sessions[i]) ||
+      final currentOrder = observationOrder[sessions[i].sessionId];
+      final priorOrder = observationOrder[sessions[i - 1].sessionId];
+      if ((currentOrder != null && priorOrder != null &&
+          currentOrder != priorOrder + 1) || !hasObservation(sessions[i]) ||
           !ExerciseSessionComparison(latest: sessions[i], previous: sessions[i - 1]).hasComparableContext) return false;
     }
     return true;
@@ -371,8 +378,10 @@ class ExerciseProgressCalculator {
     DateTime? to,
     int maxChartPoints = 120,
     RecordedSeriesModality? modality,
+    String? gymKey,
   }) {
     final performances = <ExerciseSessionPerformance>[];
+    final observationDates = <String, DateTime>{};
     var completedWorkSets = 0;
     var totalVolume = 0.0;
     var maxWeight = 0.0;
@@ -382,6 +391,7 @@ class ExerciseProgressCalculator {
     for (final session in history) {
       if (from != null && session.finishedAt.isBefore(from)) continue;
       if (to != null && !session.finishedAt.isBefore(to)) continue;
+      final sessionGymKey = GymProfiles.gymKey(session.gymNameSnapshot ?? '');
 
       var max1RmInSession = 0.0;
       var bestWeightInSession = 0.0;
@@ -404,7 +414,6 @@ class ExerciseProgressCalculator {
       )) {
         for (final set in exercise.sets) {
           final mode=exercise.modalityFor(set);
-          if (modality!=null && mode!=modality) continue;
           final complete=isRecordedWorkingSet(set);
           final partial=set.setType==WorkoutSetType.working && !set.completed &&
               mode==RecordedSeriesModality.unilateralBySide &&
@@ -413,6 +422,12 @@ class ExerciseProgressCalculator {
                (set.leftCompleted && set.leftResistanceLabel!=null) ||
                (set.rightCompleted && set.rightResistanceLabel!=null));
           if (!complete && !partial) continue;
+          // Retain the chronology of every eligible observation before
+          // projecting gym and modality; otherwise a return to the same
+          // context draws a misleading continuous line across the gap.
+          observationDates[session.id] = session.finishedAt;
+          if (gymKey != null && sessionGymKey != gymKey) continue;
+          if (modality != null && mode != modality) continue;
           modes.add(mode);
           wasUnilateral=wasUnilateral||mode!=RecordedSeriesModality.bilateral;
           if (partial) {
@@ -506,7 +521,7 @@ class ExerciseProgressCalculator {
           hasSharedWorkingSets:hasSharedWorkingSets,wasUnilateral:wasUnilateral,
           modalities:Set<RecordedSeriesModality>.unmodifiable(modes),
           partialWorkingSets:partialWorkingSets,
-          gymKey:GymProfiles.gymKey(session.gymNameSnapshot??''),
+          gymKey:sessionGymKey,
         ),
       );
     }
@@ -598,8 +613,15 @@ class ExerciseProgressCalculator {
         )
         .toList(growable: false);
 
+    final observationIds = observationDates.keys.toList()..sort((a,b) {
+      final order = observationDates[a]!.compareTo(observationDates[b]!);
+      return order == 0 ? a.compareTo(b) : order;
+    });
     return ExerciseProgressTrend(
       current1RM: current1Rm,
+      observationOrder: Map.unmodifiable({
+        for (final (index, id) in observationIds.indexed) id: index,
+      }),
       absoluteChange30Days: absoluteChange30Days,
       percentChange30Days: percentChange30Days,
       history1RM: _downsample(all1Rm, maxChartPoints),
@@ -620,7 +642,7 @@ class ExerciseProgressCalculator {
       modalityTrends: modality==null && (observedModes.length>1 || performances.any((s)=>s.partialWorkingSets>0)) ? Map<RecordedSeriesModality,ExerciseProgressTrend>.unmodifiable({
         for(final mode in observedModes)
           mode:calculateTrend(history,exerciseId,from:from,to:to,
-            maxChartPoints:maxChartPoints,modality:mode),
+            maxChartPoints:maxChartPoints,modality:mode,gymKey:gymKey),
       }) : const {},
     );
   }

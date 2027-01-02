@@ -14,8 +14,7 @@ on:
       - 'apps/app_mobile/test/features/workout/closable_modal_sheets_test.dart'
       - 'apps/app_mobile/lib/features/workout/presentation/widgets/barbell_calculator_modal.dart'
       - 'apps/app_mobile/lib/features/onboarding/presentation/widgets/program_preview_modal.dart'
-      - 'packages/core/lib/features/progress/presentation/widgets/**'
-      - 'packages/core/lib/features/profile/presentation/pages/notifications_settings_page.dart'
+      - 'apps/app_mobile/lib/features/profile/presentation/pages/notifications_settings_page.dart'
       - 'packages/core/lib/domain/models/body_measurement.dart'
       - '.github/workflows/measurement_map_qa.yml'
   workflow_dispatch:
@@ -50,8 +49,8 @@ jobs:
           packages/core/lib/domain/models/body_measurement.dart
           apps/app_mobile/lib/features/progress/presentation/pages/body_measurement_page.dart
           apps/app_mobile/lib/features/progress/presentation/pages/measurement_progress_panel.dart
-          packages/core/lib/features/progress/presentation/widgets/measurement_reminder_controls.dart
-          packages/core/lib/features/profile/presentation/pages/notifications_settings_page.dart
+          apps/app_mobile/lib/features/progress/presentation/widgets/measurement_reminder_controls.dart
+          apps/app_mobile/lib/features/profile/presentation/pages/notifications_settings_page.dart
           apps/app_mobile/lib/features/workout/presentation/widgets/barbell_calculator_modal.dart
           apps/app_mobile/lib/features/onboarding/presentation/widgets/program_preview_modal.dart
       - name: Test saved values, both silhouettes, 320px, dark/light, existing trends

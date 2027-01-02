@@ -23,7 +23,14 @@ void main() {
     expect(routines, contains('ProgramCatalog.visibleRoutines'));
     expect(routines, isNot(contains("Text('Entrenar'")));
     expect(routines, contains('Tu entrenamiento empieza aquí'));
-    expect(routines, contains("title: const Text('Ver planificación')"));
+    expect(routines, contains("title: 'Planificación'"));
+    expect(routines, contains("title: 'Retos'"));
+    expect(RegExp(r'OrganizerSummaryCard\(').allMatches(routines).length, 2);
+    expect(routines, contains("ValueKey('train_open_reviews')"));
+    expect(routines, isNot(contains("ValueKey('train_open_cardio')")));
+    expect(routines, isNot(contains("ValueKey('train_open_activity_history')")));
+    expect(routines, contains('CardioRecordEditor.show(context, session:'));
+    expect(routines, contains('WorkoutLauncher.launchFree(context, ref)'));
     expect(routines, isNot(contains('ProgramPlanInsights.calculate')));
     expect(routines, contains("ValueKey('train_open_planning')"));
     expect(routines, contains("ValueKey('train_open_gyms')"));
