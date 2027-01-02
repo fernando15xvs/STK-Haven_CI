@@ -1169,7 +1169,7 @@ class _EditorFrequencySummary extends StatelessWidget {
         color: colors.primaryContainer.withValues(alpha: 0.24),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: colors.primary.withValues(alpha: 0.28),
+          color: AppColors.of(context).cardBorder(colors.primary.withValues(alpha: 0.28)),
         ),
       ),
       child: Row(

@@ -44,7 +44,6 @@ class RecoveryCheckInCard extends ConsumerWidget {
     return PremiumCard(
       padding: compact ? AppUiTokens.of(context).compactCardInsets : null,
       onTap: () => _showCheckInSheet(context, ref, checkIn),
-      decorativeBorder: true,
       borderColor: checkIn != null && checkIn.status != RecoveryStatus.ready
           ? _statusColor(context, checkIn).withValues(alpha: 0.32) : null,
       child: checkIn == null

@@ -195,7 +195,7 @@ class ProgramPreviewModal extends ConsumerWidget {
         decoration: BoxDecoration(
           color: AppColors.of(context).surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.of(context).surfaceBorder),
+          border: Border.all(color: AppColors.of(context).decorativeCardBorder),
         ),
         child: Column(
           children: [

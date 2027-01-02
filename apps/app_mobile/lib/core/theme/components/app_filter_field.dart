@@ -6,7 +6,7 @@ import 'app_context_menu.dart';
 /// selected null (e.g. "Todos") is distinct from dismissing the popup, and
 /// reordered/removed options cannot silently select a different item.
 /// Contextual actions and selectors share the same menu surface.
-class AppSelectMenu<T> extends StatelessWidget {
+class AppSelectMenu<T> extends StatefulWidget {
   const AppSelectMenu({super.key,required this.value,required this.items,
     required this.onChanged,this.hint,this.isExpanded=false,this.icon,this.style,this.minHeight=kMinInteractiveDimension,
     this.tooltip='Seleccionar'});
@@ -19,27 +19,33 @@ class AppSelectMenu<T> extends StatelessWidget {
   final double minHeight;
   final String tooltip;
 
+  @override
+  State<AppSelectMenu<T>> createState() => _AppSelectMenuState<T>();
+}
+
+class _AppSelectMenuState<T> extends State<AppSelectMenu<T>> {
   Widget _label(Widget child) {
     // In a popup, let long names wrap rather than silently truncating them.
     if(child is Text && child.data!=null)return Text(child.data!,style:child.style,
-      textAlign:child.textAlign,softWrap:true);
+      textAlign:child.textAlign,semanticsLabel:child.semanticsLabel,softWrap:true);
     return child;
   }
 
   @override
   Widget build(BuildContext context) {
-    final index=items.indexWhere((item)=>item.value==value);
-    final active=onChanged!=null&&items.any((item)=>item.enabled);
-    final selected=index<0?(hint??const Text('Seleccionar')):items[index].child;
-    final title=DefaultTextStyle.merge(style:style??Theme.of(context).textTheme.bodyLarge??const TextStyle(),
+    final items = widget.items;
+    final index=items.indexWhere((item)=>item.value==widget.value);
+    final active=widget.onChanged!=null&&items.any((item)=>item.enabled);
+    final selected=index<0?(widget.hint??const Text('Seleccionar')):items[index].child;
+    final title=DefaultTextStyle.merge(style:widget.style??Theme.of(context).textTheme.bodyLarge??const TextStyle(),
       child:Align(alignment:Alignment.centerLeft,widthFactor:1,child:selected));
     return AppContextMenu<DropdownMenuItem<T>>(
-      tooltip:tooltip,enabled:active,initialValue:index<0?null:items[index],
+      tooltip:widget.tooltip,enabled:active,initialValue:index<0?null:items[index],
       onSelected:(option){
-        // A route may outlive its original list (e.g. live filters). Only
-        // accept a value that is still present and enabled in the current list.
-        if(items.any((item)=>item.value==option.value&&item.enabled)){
-          onChanged?.call(option.value);
+        // Use current widget properties, not the items captured when the
+        // menu opened. The parent may replace or disable options on refresh.
+        if(mounted && widget.items.any((item)=>item.value==option.value&&item.enabled)){
+          widget.onChanged?.call(option.value);
         }
       },
       itemBuilder:(ctx)=>[
@@ -50,11 +56,11 @@ class AppSelectMenu<T> extends StatelessWidget {
             if(i==index)Icon(Icons.check_rounded,color:AppColors.of(ctx).primary),
           ])),
       ],
-      child:ConstrainedBox(constraints:BoxConstraints(minHeight:minHeight),
-        child:Row(mainAxisSize:isExpanded?MainAxisSize.max:MainAxisSize.min,children:[
-          if(isExpanded)Expanded(child:title)else Flexible(fit:FlexFit.loose,child:title),
+      child:ConstrainedBox(constraints:BoxConstraints(minHeight:widget.minHeight),
+        child:Row(mainAxisSize:widget.isExpanded?MainAxisSize.max:MainAxisSize.min,children:[
+          if(widget.isExpanded)Expanded(child:title)else Flexible(fit:FlexFit.loose,child:title),
           const SizedBox(width:4),
-          icon??Icon(Icons.expand_more,color:active?AppColors.of(context).textSecondary:Theme.of(context).disabledColor),
+          widget.icon??Icon(Icons.expand_more,color:active?AppColors.of(context).textSecondary:Theme.of(context).disabledColor),
         ])),
     );
   }

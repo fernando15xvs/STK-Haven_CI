@@ -82,8 +82,10 @@ void main() {
                   expect(AppColors.contrast(colors.controlBorder,surface),greaterThanOrEqualTo(3));
                 }
                 expect(colors.cardBorder(null),borders?colors.surfaceBorder:Colors.transparent);
-                expect(colors.cardBorder(colors.primary),colors.primary);
-                expect(colors.cardBorder(colors.primary,decorative:true),borders?colors.primary:Colors.transparent);
+                for (final tone in [colors.primary, colors.warning, colors.error,
+                    colors.success, colors.info, colors.gold]) {
+                  expect(colors.cardBorder(tone), borders ? tone : Colors.transparent);
+                }
                 expect((theme.cardTheme.shape as RoundedRectangleBorder).side.color,colors.decorativeCardBorder);
                 expect((theme.inputDecorationTheme.focusedBorder as OutlineInputBorder).borderSide.color,colors.primary);
                 expect((theme.inputDecorationTheme.enabledBorder as OutlineInputBorder).borderSide.color,colors.controlBorder);
@@ -108,21 +110,30 @@ void main() {
     expect(oled.surfaceBorder,const Color(0xFF282828));
   });
 
-  testWidgets('shared cards hide decorative outlines but preserve accent indicators',(tester)async{
-    final settings=const AppearanceSettings(showCardBorders:false,cardStyle:AppCardStyle.elevated);
-    final palette=AppColors.from(settings,Brightness.dark);
-    await tester.pumpWidget(MaterialApp(theme:AppearanceTheme.build(settings,Brightness.dark),
-      home:Scaffold(body:Column(children:[
-        const PremiumCard(key:ValueKey('plain-card'),child:Text('Datos')),
-        PremiumCard(key:const ValueKey('selected-card'),borderColor:palette.primary,child:const Text('Seleccionado')),
-        PremiumCard(key:const ValueKey('decorative-card'),borderColor:palette.primary,decorativeBorder:true,child:const Text('Decoración')),
-      ]))));
-    BoxDecoration decoration(String key)=>tester.widget<AnimatedContainer>(
-      find.descendant(of:find.byKey(ValueKey(key)),matching:find.byType(AnimatedContainer))).decoration! as BoxDecoration;
-    expect((decoration('plain-card').border! as Border).top.color,Colors.transparent);
-    expect((decoration('selected-card').border! as Border).top.color,palette.primary);
-    expect((decoration('decorative-card').border! as Border).top.color,Colors.transparent);
-    expect(decoration('plain-card').boxShadow,isNotEmpty);
+  testWidgets('shared cards hide every outline and restore its exact tone without changing fill or relief',(tester)async{
+    for (final showBorders in [false,true,false,true]) {
+      final settings=AppearanceSettings(showCardBorders:showBorders,cardStyle:AppCardStyle.elevated);
+      final palette=AppColors.from(settings,Brightness.dark);
+      await tester.pumpWidget(MaterialApp(theme:AppearanceTheme.build(settings,Brightness.dark),
+        home:Scaffold(body:Column(children:[
+          const PremiumCard(key:ValueKey('plain-card'),child:Text('Datos')),
+          PremiumCard(key:const ValueKey('selected-card'),
+            backgroundColor:palette.primaryFaded,borderColor:palette.primary,
+            child:Icon(Icons.check,color:palette.primary)),
+          PremiumCard(key:const ValueKey('warning-card'),borderColor:palette.warning,
+            backgroundColor:palette.warningFaded,child:Text('Aviso',style:TextStyle(color:palette.warning))),
+        ]))));
+      await tester.pumpAndSettle();
+      BoxDecoration decoration(String key)=>tester.widget<AnimatedContainer>(
+        find.descendant(of:find.byKey(ValueKey(key)),matching:find.byType(AnimatedContainer))).decoration! as BoxDecoration;
+      expect((decoration('plain-card').border! as Border).top.color,showBorders?palette.surfaceBorder:Colors.transparent);
+      expect((decoration('selected-card').border! as Border).top.color,showBorders?palette.primary:Colors.transparent);
+      expect((decoration('warning-card').border! as Border).top.color,showBorders?palette.warning:Colors.transparent);
+      expect(decoration('selected-card').color,palette.primaryFaded);
+      expect(decoration('warning-card').color,palette.warningFaded);
+      expect(tester.widget<Icon>(find.byIcon(Icons.check)).color,palette.primary);
+      expect(decoration('plain-card').boxShadow,isNotEmpty);
+    }
   });
 
   testWidgets('recorded sides share the accent and absent values remain neutral',(tester)async{

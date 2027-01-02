@@ -1,3 +1,5 @@
+import 'package:gym_tracker/features/cardio/presentation/cardio_log_page.dart';
+import 'package:core/domain/models/activity_review_period.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_field.dart';
 import 'package:gym_tracker/core/theme/app_date_text.dart';
 import 'package:gym_tracker/core/theme/components/app_empty_state.dart';
@@ -14,7 +16,13 @@ import 'package:gym_tracker/features/progress/presentation/widgets/calendar_heat
 import 'package:gym_tracker/features/workout/presentation/widgets/recent_workout_details.dart';
 
 class ActivityHistoryPage extends ConsumerStatefulWidget {
-  const ActivityHistoryPage({super.key});
+  const ActivityHistoryPage({super.key, this.period});
+  final ActivityReviewPeriod? period;
+
+  static Future<void> openPeriod(BuildContext context, ActivityReviewPeriod period) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ActivityHistoryPage(period: period),
+      ));
 
   static Future<void> openMonth(BuildContext context,DateTime month,{String? gym}) =>
     Navigator.of(context).push<void>(MaterialPageRoute<void>(
@@ -47,10 +55,47 @@ class _ActivityHistoryPageState extends ConsumerState<ActivityHistoryPage>{
   @override
   Widget build(BuildContext context) {
     final all=ref.watch(activityHistoryProvider);
+    final period = widget.period;
+    final ui=AppUiTokens.of(context);
+    if (period != null) {
+      final unit = ref.watch(settingsProvider).weightUnit;
+      final dates = all.daysInPeriod(period);
+      return Scaffold(
+        appBar: AppBar(title: Text(period.name)),
+        body: SafeArea(top: false, child: ListView.builder(
+          padding: ui.pageInsets(),
+          itemCount: dates.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) return Padding(
+              padding: EdgeInsets.only(bottom: ui.itemGap),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${AppDateText.full(period.fromDay)} – ${AppDateText.full(period.throughDay)}'),
+                if (dates.isEmpty) const Text('No hay sesiones de fuerza registradas en este período.'),
+                TextButton.icon(
+                  onPressed: () => CardioLogPage.show(context, initialRange:
+                    DateTimeRange(start: period.fromDay, end: period.throughDay)),
+                  icon: const Icon(Icons.directions_walk),
+                  label: const Text('Consultar cardio del período'),
+                ),
+              ]),
+            );
+            final date = dates[index - 1];
+            return Padding(
+              padding: EdgeInsets.only(bottom: ui.itemGap),
+              child: PremiumCard(padding: ui.compactCardInsets, child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(AppDateText.full(date)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => ActivityHistoryPage.openDay(context, date, all, unit),
+              )),
+            );
+          },
+        )),
+      );
+    }
     final gyms=all.gymNames;
     final selected=_gym==null||_gym==''||gyms.contains(_gym)?_gym:null;
     final history=all.forGym(selected);
-    final ui=AppUiTokens.of(context);
     return Scaffold(
       appBar:AppBar(title:const Text('Historial de actividad')),
       body:SafeArea(top:false,child:ListView.builder(

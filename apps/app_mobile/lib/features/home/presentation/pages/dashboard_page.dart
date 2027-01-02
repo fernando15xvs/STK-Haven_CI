@@ -310,7 +310,6 @@ class _DailyMessageCard extends ConsumerWidget {
           padding: AppUiTokens.of(context).compactCardInsets,
           backgroundColor: colors.primaryFaded,
           borderColor: colors.primary.withValues(alpha: 0.20),
-          decorativeBorder: true,
           onTap: canRetry ? () {
             if (failed) ref.read(bibleInitProvider.notifier).initialize();
             ref.invalidate(dailyVerseProvider);
@@ -361,7 +360,6 @@ class _DailyMessageCard extends ConsumerWidget {
             ),
             backgroundColor: colors.primaryFaded,
             borderColor: colors.primary.withValues(alpha: 0.20),
-            decorativeBorder: true,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [

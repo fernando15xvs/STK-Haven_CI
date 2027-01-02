@@ -47,7 +47,7 @@ class _AppearanceSettingsPageState
     final dark=Theme.of(context).brightness==Brightness.dark;
     const labels={AppAccent.blue:'Zafiro',AppAccent.violet:'Amatista',AppAccent.emerald:'Esmeralda',AppAccent.teal:'Océano',AppAccent.rose:'Rosa',AppAccent.amber:'Ámbar',AppAccent.coral:'Coral',AppAccent.slate:'Pizarra'};
     Widget heading(String text)=>Padding(padding:EdgeInsets.only(top:ui.sectionGap,bottom:ui.itemGap),child:SectionHeading(title:text));
-    Widget choice({required Key key,required String label,required bool selected,required Widget child,required VoidCallback action})=>Semantics(selected:selected,button:true,label:label,child:PremiumCard(key:key,padding:EdgeInsets.all(ui.compactPadding),borderColor:selected?colors.primary:colors.surfaceBorder,onTap:_saving?null:action,child:child));
+    Widget choice({required Key key,required String label,required bool selected,required Widget child,required VoidCallback action})=>Semantics(selected:selected,button:true,label:label,child:PremiumCard(key:key,padding:EdgeInsets.all(ui.compactPadding),backgroundColor:selected?colors.primaryFaded:null,borderColor:selected?colors.primary:colors.surfaceBorder,onTap:_saving?null:action,child:child));
     Widget options(List<Widget> children,{int count=3})=>LayoutBuilder(builder:(context,c){
       final scale=MediaQuery.textScalerOf(context).scale(14)/14;
       final columns=(c.maxWidth/(82*scale)).floor().clamp(1,count).toInt();

@@ -163,9 +163,11 @@ class ProgressSummaryTab extends ConsumerWidget {
     if(metrics.workoutCount==0&&!hasHistory){
       return ListView(padding:AppUiTokens.of(context).pageInsets(),children:[
         AppEmptyState(key:const ValueKey('progress_summary_empty'),icon:Icons.insights_outlined,
-          title:'Tu progreso empieza aquí',description:'Completa tu primer entrenamiento para descubrir cómo evolucionas.',
+          title:'Sin registros de fuerza',description:'Aquí podrás consultar las sesiones de fuerza registradas.',
           actionLabel:'Ir a Entrenar',onAction:onOpenTraining,
           features:const ['Volumen de entrenamiento','Consistencia','Calendario de actividad']),
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
+        const _CardioHistoryAccess(),
       ]);
     }
     final comparison='Respecto al período anterior: ${AppDateText.short(filter.previousStartDateAt(now))} – ${AppDateText.short(filter.previousEndDateAt(now))}';
@@ -229,21 +231,32 @@ class ProgressSummaryTab extends ConsumerWidget {
           onDaySelected:(day)=>ActivityHistoryPage.openDay(context,day,ref.read(activityHistoryProvider),settings.weightUnit),
         ),
         SizedBox(height: AppUiTokens.of(context).sectionGap),
-        PremiumCard(child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.directions_walk, color: AppColors.of(context).primary),
-          title: const Text('Historial de cardio'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => CardioLogPage.show(context),
-        )),
-        SizedBox(height: AppUiTokens.of(context).sectionGap),
         ProgressInsightsPanel(insights: insights),
         ],
+        SizedBox(height: AppUiTokens.of(context).sectionGap),
+        const _CardioHistoryAccess(),
       ],
     );
   }
 
 
+}
+
+/// Cardio has its own retrospective history; strength coverage never gates it.
+class _CardioHistoryAccess extends StatelessWidget {
+  const _CardioHistoryAccess();
+
+  @override
+  Widget build(BuildContext context) => PremiumCard(
+    key: const ValueKey('progress_open_cardio_history'),
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(Icons.directions_walk, color: AppColors.of(context).primary),
+      title: const Text('Historial de cardio'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => CardioLogPage.show(context),
+    ),
+  );
 }
 
 class _ConsistencyCard extends StatelessWidget {

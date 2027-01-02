@@ -106,14 +106,12 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get warningFaded =>
       Color.alphaBlend(warning.withValues(alpha: .10), surface);
   Color get border => surfaceBorder;
-  /// Decorative card outlines are independent of interactive affordances.
-  Color get decorativeCardBorder => showCardBorders ? surfaceBorder : Colors.transparent;
+  /// All card outlines, including custom status colors, follow appearance.
+  /// Functional input, focus and error outlines use their own control tokens.
+  Color get decorativeCardBorder => cardBorder(null);
   Color get controlBorder => textDisabled;
-  Color cardBorder(Color? requested, {bool decorative = false}) {
-    if (decorative && !showCardBorders) return Colors.transparent;
-    return requested != null && requested != surfaceBorder
-        ? requested : decorativeCardBorder;
-  }
+  Color cardBorder(Color? requested) =>
+      showCardBorders ? (requested ?? surfaceBorder) : Colors.transparent;
   List<BoxShadow> get shadows => elevatedCards
       ? [
           BoxShadow(

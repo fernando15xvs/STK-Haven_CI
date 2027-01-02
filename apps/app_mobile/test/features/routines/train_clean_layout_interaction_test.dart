@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/progress/presentation/pages/activity_review_periods_page.dart';
 import 'package:gym_tracker/core/theme/components/app_filter_controls.dart';
 import 'package:gym_tracker/core/theme/appearance_theme.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -647,6 +648,21 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(RoutinesPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Retos uses one dedicated historical views route and no duplicate activity shortcuts', (tester) async {
+    await _pumpTrain(tester);
+    final entry = find.byKey(const ValueKey('train_open_reviews'));
+    await tester.ensureVisible(entry);
+    expect(entry, findsOneWidget);
+    expect(find.byKey(const ValueKey('train_open_cardio')), findsNothing);
+    expect(find.byKey(const ValueKey('train_open_activity_history')), findsNothing);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(ActivityReviewPeriodsPage), findsOneWidget);
+    expect(find.text('Todavía no hay períodos guardados.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

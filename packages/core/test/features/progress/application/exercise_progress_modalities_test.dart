@@ -94,6 +94,21 @@ void main(){
     expect(trend.trendFor(RecordedSeriesModality.unilateralBySide)!.comparisonFor('side'),isNull);
   });
 
+  test('a filtered chart does not connect over a modality-only gap in the same gym', () {
+    final trend = ExerciseProgressCalculator.calculateTrend([
+      _session('back',4,[_bilateral],gym:'Gym A'),
+      _session('first',1,[_bilateral],gym:'Gym A'),
+      _session('side',2,[_sides],gym:'Gym A'),
+      _session('later',5,[_bilateral],gym:'Gym A'),
+    ], 'movement');
+    final bilateral = trend.trendFor(RecordedSeriesModality.bilateral)!;
+    expect(bilateral.comparisonFor('back')!.previous.sessionId, 'first');
+    expect(bilateral.canConnectObservations('first','back',
+      hasObservation:(s)=>s.recordedWeight != null), isFalse);
+    expect(bilateral.canConnectObservations('back','later',
+      hasObservation:(s)=>s.recordedWeight != null), isTrue);
+  });
+
   test('actual historical side outcomes take precedence over contradictory defaults',(){
     final set=_sides.copyWith(recordingMode:SeriesRecordingMode.bilateral);
     final exercise=_session('legacy',1,[set]).exercises.single;

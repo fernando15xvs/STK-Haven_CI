@@ -1,4 +1,5 @@
 import 'appearance_settings.dart';
+import 'package:core/domain/models/activity_review_period.dart';
 export 'appearance_settings.dart';
 import 'package:core/domain/models/active_program_state.dart';
 
@@ -39,6 +40,8 @@ extension PerformanceModeX on PerformanceMode {
 
 class SettingsState {
   final AppearanceSettings appearance;
+  /// Saved historical views; actual activity remains in workout storage.
+  final List<ActivityReviewPeriod> activityReviewPeriods;
   final bool isRirEnabled;
   final bool autoRestEnabled;
   final RestTimingMode restTimingMode;
@@ -69,6 +72,7 @@ class SettingsState {
 
   const SettingsState({
     this.appearance = const AppearanceSettings(),
+    this.activityReviewPeriods = const [],
     this.isRirEnabled = true,
     this.autoRestEnabled = true,
     this.restTimingMode = RestTimingMode.completedSet,
@@ -97,6 +101,7 @@ class SettingsState {
 
   SettingsState copyWith({
     AppearanceSettings? appearance,
+    List<ActivityReviewPeriod>? activityReviewPeriods,
     bool? isRirEnabled,
     bool? autoRestEnabled,
     RestTimingMode? restTimingMode,
@@ -125,6 +130,7 @@ class SettingsState {
   }) {
     return SettingsState(
       appearance: appearance ?? this.appearance,
+      activityReviewPeriods: List.unmodifiable(activityReviewPeriods ?? this.activityReviewPeriods),
       isRirEnabled: isRirEnabled ?? this.isRirEnabled,
       autoRestEnabled: autoRestEnabled ?? this.autoRestEnabled,
       restTimingMode: restTimingMode ?? this.restTimingMode,
@@ -169,6 +175,7 @@ class SettingsState {
   Map<String, dynamic> toJson() {
     return {
       'appearance': appearance.toJson(),
+      'activityReviewPeriods': activityReviewPeriods.map((p) => p.toJson()).toList(),
       'isRirEnabled': isRirEnabled,
       'autoRestEnabled': autoRestEnabled,
       'restTimingMode': restTimingMode.name,
@@ -227,6 +234,7 @@ class SettingsState {
     final sideRest = (json['unilateralSideRestSeconds'] as num?)?.toInt() ?? 60;
     return SettingsState(
       appearance: AppearanceSettings.fromJson(json['appearance']),
+      activityReviewPeriods: ActivityReviewPeriod.readList(json['activityReviewPeriods']),
       isRirEnabled: json['isRirEnabled'] as bool? ?? true,
       autoRestEnabled: json['autoRestEnabled'] as bool? ?? true,
       restTimingMode: RestTimingMode.values.firstWhere(

@@ -264,7 +264,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                         color: AppColors.of(context).surface,
                         borderRadius: AppRadius.md_,
                         border: Border.all(
-                          color: AppColors.of(context).surfaceBorder,
+                          color: AppColors.of(context).decorativeCardBorder,
                         ),
                       ),
                       child: Text(
@@ -289,9 +289,8 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage> {
                           color: AppColors.of(context).primaryFaded,
                           borderRadius: AppRadius.md_,
                           border: Border.all(
-                            color: AppColors.of(
-                              context,
-                            ).primary.withValues(alpha: 0.25),
+                            color: AppColors.of(context).cardBorder(
+                              AppColors.of(context).primary.withValues(alpha: 0.25)),
                           ),
                         ),
                         child: Row(
@@ -1686,9 +1685,8 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         color: AppColors.of(context).primaryFaded,
                         borderRadius: AppRadius.sm_,
                         border: Border.all(
-                          color: AppColors.of(
-                            context,
-                          ).primary.withValues(alpha: 0.22),
+                          color: AppColors.of(context).cardBorder(
+                            AppColors.of(context).primary.withValues(alpha: 0.22)),
                         ),
                       ),
                       child: Row(
@@ -1723,7 +1721,7 @@ class _ExerciseBlockState extends ConsumerState<_ExerciseBlock> {
                         color: AppColors.of(context).surfaceHigh,
                         borderRadius: AppRadius.sm_,
                         border: Border.all(
-                          color: AppColors.of(context).surfaceBorder,
+                          color: AppColors.of(context).decorativeCardBorder,
                         ),
                       ),
                       child: Row(
@@ -2823,7 +2821,7 @@ class _ProgressionReferenceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: AppRadius.sm_,
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: AppColors.of(context).cardBorder(color.withValues(alpha: 0.25))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

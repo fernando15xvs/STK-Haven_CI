@@ -1,3 +1,4 @@
+import 'package:core/domain/models/activity_review_period.dart';
 import 'package:core/domain/models/workout_session.dart';
 
 class CalendarHeatmapDay {
@@ -190,6 +191,11 @@ class ActivityHistory {
       now:end,
     );
   }
+
+  /// Reuse the history index, keeping saved date views free of record copies.
+  List<DateTime> daysInPeriod(ActivityReviewPeriod period) =>
+      _byDay.keys.where(period.contains).toList()
+        ..sort((a, b) => b.compareTo(a));
 
   int get activeDays => _byDay.length;
   int get totalWorkouts => _byDay.values.fold(0,(n,s)=>n+s.length);

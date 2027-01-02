@@ -92,4 +92,45 @@ void main() {
     await tester.tap(find.text('Descartar'));await tester.pumpAndSettle();
     expect(find.text('Editor'),findsNothing);
   });
+  testWidgets('editable handle cannot bypass a pending save guard', (tester) async {
+    var saving = true;
+    late StateSetter refresh;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,
+        builder:(_)=>StatefulBuilder(builder:(context,setState){
+          refresh = setState;
+          return PopScope(canPop:!saving,child:AppSheetFrame(
+            title:'Editor',onClose:()=>Navigator.pop(context),
+            content:const Text('Datos del registro')));
+        })), child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSheetDragHandle),findsOneWidget);
+    expect(find.byIcon(Icons.close),findsNothing);
+    await tester.drag(find.byType(AppSheetDragHandle),const Offset(0,100));
+    await tester.pumpAndSettle();
+    expect(find.text('Datos del registro'),findsOneWidget);
+    refresh(()=>saving=false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AppSheetDragHandle));
+    await tester.pumpAndSettle();
+    expect(find.text('Datos del registro'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('read-only frame has native handle and no duplicate close', (tester) async {
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>
+      TextButton(onPressed:()=>BottomActionSheet.open<void>(context:context,readOnly:true,
+        builder:(ctx)=>AppSheetFrame(title:'Historial',onClose:()=>Navigator.pop(ctx),
+          content:const Text('Registro anterior'))), child:const Text('Abrir'))))));
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).showDragHandle,isTrue);
+    expect(find.byType(AppSheetDragHandle),findsNothing);
+    expect(find.byIcon(Icons.close),findsNothing);
+    await tester.tapAt(const Offset(10,10));
+    await tester.pumpAndSettle();
+    expect(find.text('Registro anterior'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 }

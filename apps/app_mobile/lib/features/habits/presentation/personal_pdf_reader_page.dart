@@ -322,7 +322,7 @@ class _PdfThumbnail extends StatefulWidget{
 class _PdfThumbnailState extends State<_PdfThumbnail>{
   late final Future<Uint8List?> _image=_load();
   Future<Uint8List?> _load()async{try{final result=await const MethodChannel('stk_haven/pdf_reader').invokeMapMethod<String,dynamic>('renderPage',{'path':widget.path,'page':widget.page,'thumbnail':true});return result?['bytes'] as Uint8List?;}catch(_){return null;}}
-  @override Widget build(BuildContext context)=>PremiumCard(padding:const EdgeInsets.all(4),borderColor:widget.current?Theme.of(context).colorScheme.primary:null,onTap:widget.onTap,child:Column(children:[Expanded(child:FutureBuilder<Uint8List?>(future:_image,builder:(_,snap)=>snap.data==null?const Icon(Icons.picture_as_pdf_outlined):Image.memory(snap.data!,fit:BoxFit.contain))),Text('${widget.page}')]));
+  @override Widget build(BuildContext context)=>PremiumCard(padding:const EdgeInsets.all(4),backgroundColor:widget.current?AppColors.of(context).primaryFaded:null,borderColor:widget.current?Theme.of(context).colorScheme.primary:null,onTap:widget.onTap,child:Column(children:[Expanded(child:FutureBuilder<Uint8List?>(future:_image,builder:(_,snap)=>snap.data==null?const Icon(Icons.picture_as_pdf_outlined):Image.memory(snap.data!,fit:BoxFit.contain))),Text('${widget.page}')]));
 }
 
 class _ContinuousPdfPage extends StatefulWidget{

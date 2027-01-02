@@ -6,14 +6,14 @@ import 'app_ui_styles.dart';
 class AppCardSurface {
   const AppCardSurface._();
   static BoxDecoration decoration(BuildContext context, {
-    Color? background, Color? border, bool decorativeBorder = false,
+    Color? background, Color? border,
   }) {
     final palette = AppColors.of(context);
     final tokens = AppUiTokens.of(context);
     return BoxDecoration(
       color: background ?? palette.surface,
       borderRadius: BorderRadius.circular(tokens.cardRadius),
-      border: Border.all(color: palette.cardBorder(border, decorative: decorativeBorder),
+      border: Border.all(color: palette.cardBorder(border),
         width: tokens.borderWidth),
       boxShadow: palette.shadows,
     );
