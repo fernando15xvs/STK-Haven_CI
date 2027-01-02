@@ -146,6 +146,15 @@ def select(event_name, event, expected_head=None):
         message = git("log", "-1", "--format=%B", head).decode("utf-8", errors="replace")
         if "[ci full]" in message.lower():
             return full("explicit [ci full] marker")
+        # Pull requests check out a synthetic merge commit, not necessarily
+        # the contributor commit that requested full validation. The PR title
+        # is an explicit, event-scoped request and can only enable more jobs.
+        if event_name == "pull_request":
+            title = event.get("pull_request", {}).get("title", "")
+            if not isinstance(title, str):
+                return full("pull request title uncertain")
+            if "[ci full]" in title.lower():
+                return full("explicit [ci full] pull request title")
         # PR uses the actual checked-out merge snapshot vs the event's base.
         # Push uses before vs after even for multi-commit/force pushes.
         base = event_base(event_name, event)

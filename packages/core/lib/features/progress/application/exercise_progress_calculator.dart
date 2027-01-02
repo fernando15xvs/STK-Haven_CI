@@ -378,6 +378,7 @@ class ExerciseProgressCalculator {
     DateTime? to,
     int maxChartPoints = 120,
     RecordedSeriesModality? modality,
+    String? gymKey,
   }) {
     final performances = <ExerciseSessionPerformance>[];
     final observationDates = <String, DateTime>{};
@@ -390,6 +391,7 @@ class ExerciseProgressCalculator {
     for (final session in history) {
       if (from != null && session.finishedAt.isBefore(from)) continue;
       if (to != null && !session.finishedAt.isBefore(to)) continue;
+      final sessionGymKey = GymProfiles.gymKey(session.gymNameSnapshot ?? '');
 
       var max1RmInSession = 0.0;
       var bestWeightInSession = 0.0;
@@ -420,7 +422,11 @@ class ExerciseProgressCalculator {
                (set.leftCompleted && set.leftResistanceLabel!=null) ||
                (set.rightCompleted && set.rightResistanceLabel!=null));
           if (!complete && !partial) continue;
+          // Retain the chronology of every eligible observation before
+          // projecting gym and modality; otherwise a return to the same
+          // context draws a misleading continuous line across the gap.
           observationDates[session.id] = session.finishedAt;
+          if (gymKey != null && sessionGymKey != gymKey) continue;
           if (modality != null && mode != modality) continue;
           modes.add(mode);
           wasUnilateral=wasUnilateral||mode!=RecordedSeriesModality.bilateral;
@@ -515,7 +521,7 @@ class ExerciseProgressCalculator {
           hasSharedWorkingSets:hasSharedWorkingSets,wasUnilateral:wasUnilateral,
           modalities:Set<RecordedSeriesModality>.unmodifiable(modes),
           partialWorkingSets:partialWorkingSets,
-          gymKey:GymProfiles.gymKey(session.gymNameSnapshot??''),
+          gymKey:sessionGymKey,
         ),
       );
     }
@@ -636,7 +642,7 @@ class ExerciseProgressCalculator {
       modalityTrends: modality==null && (observedModes.length>1 || performances.any((s)=>s.partialWorkingSets>0)) ? Map<RecordedSeriesModality,ExerciseProgressTrend>.unmodifiable({
         for(final mode in observedModes)
           mode:calculateTrend(history,exerciseId,from:from,to:to,
-            maxChartPoints:maxChartPoints,modality:mode),
+            maxChartPoints:maxChartPoints,modality:mode,gymKey:gymKey),
       }) : const {},
     );
   }

@@ -109,6 +109,27 @@ void main(){
       hasObservation:(s)=>s.recordedWeight != null), isTrue);
   });
 
+  test('gym and modality filters preserve historical discontinuities', () {
+    final trend=ExerciseProgressCalculator.calculateTrend([
+      _session('a',1,[_bilateral],gym:'Gym A'),
+      _session('b',2,[_bilateral],gym:'Gym B'),
+      _session('c',3,[_bilateral],gym:'Gym A'),
+      _session('d',4,[_sides],gym:'Gym A'),
+      _session('e',5,[_bilateral],gym:'Gym A'),
+      _session('f',6,[_bilateral],gym:'Gym A'),
+    ],'movement',gymKey:'gym a');
+    expect(trend.sessions.map((s)=>s.sessionId),['a','c','d','e','f']);
+    expect(trend.completedWorkSets,5);
+    final bilateral=trend.trendFor(RecordedSeriesModality.bilateral)!;
+    expect(bilateral.sessions.map((s)=>s.sessionId),['a','c','e','f']);
+    expect(bilateral.completedWorkSets,4);
+    expect(bilateral.comparisonFor('c')!.previous.sessionId,'a');
+    bool hasWeight(ExerciseSessionPerformance s)=>s.recordedWeight!=null;
+    expect(bilateral.canConnectObservations('a','c',hasObservation:hasWeight),isFalse);
+    expect(bilateral.canConnectObservations('c','e',hasObservation:hasWeight),isFalse);
+    expect(bilateral.canConnectObservations('e','f',hasObservation:hasWeight),isTrue);
+  });
+
   test('actual historical side outcomes take precedence over contradictory defaults',(){
     final set=_sides.copyWith(recordingMode:SeriesRecordingMode.bilateral);
     final exercise=_session('legacy',1,[set]).exercises.single;

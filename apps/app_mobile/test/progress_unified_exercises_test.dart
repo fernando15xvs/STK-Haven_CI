@@ -227,6 +227,31 @@ class _MixedModeHistory extends WorkoutHistoryNotifier {
   }
 }
 
+class _MixedGymHistory extends WorkoutHistoryNotifier {
+  @override
+  List<WorkoutSession> build() {
+    final date=DateTime.now().subtract(const Duration(days:3));
+    return [
+      for(var i=0;i<2;i++)
+        WorkoutSession(id:'gym-mode-$i',routineNameSnapshot:'Registro',
+          gymNameSnapshot:i==0?'Local A':'Local B',
+          startedAt:date.add(Duration(days:i)),
+          finishedAt:date.add(Duration(days:i,minutes:30)),durationSeconds:1800,
+          exercises:[
+            WorkoutExercise(exerciseId:'curl',exerciseNameSnapshot:'Curl de bíceps',
+              muscleGroupSnapshot:'Bíceps',unilateral:true,sets:[
+                if(i==0)const WorkoutSet(weight:24,reps:8,completed:true,
+                  recordingMode:SeriesRecordingMode.bilateral)
+                else const WorkoutSet(weight:0,reps:0,completed:true,
+                  recordingMode:SeriesRecordingMode.unilateral,
+                  leftCompleted:true,leftWeight:12,leftReps:8,
+                  rightCompleted:true,rightWeight:13,rightReps:7),
+              ]),
+          ]),
+    ];
+  }
+}
+
 class _Settings extends SettingsNotifier {
   @override
   SettingsState build() => const SettingsState();
@@ -915,6 +940,36 @@ void main() {
     expect(find.descendant(of:session,matching:find.text('Sin registrar')),findsNWidgets(2));
     expect(tester.takeException(),isNull);
   });
+  testWidgets('focused history preserves the directory mode across recorded gyms',(tester)async{
+    tester.view.physicalSize=const Size(390,1000);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(overrides:[
+      exerciseListProvider.overrideWith(_Exercises.new),
+      workoutHistoryProvider.overrideWith(_MixedGymHistory.new),
+      settingsProvider.overrideWith(_Settings.new),
+    ],child:const MaterialApp(home:Scaffold(body:ProgressExercisesPanel(
+      initialExerciseId:'curl',initialModality:RecordedSeriesModality.bilateral,
+    )))));
+    await tester.pumpAndSettle();
+    final gym=find.byKey(const ValueKey('progress_focused_gym'));
+    expect(tester.widget<AppSelectMenu<String>>(gym).value,'local a');
+    final summary=find.byKey(const ValueKey('progress_exercise_curl'));
+    expect(find.descendant(of:summary,matching:find.text('24 kg × 8 reps')),findsOneWidget);
+    expect(find.descendant(of:summary,matching:find.text('12 kg × 8 reps')),findsNothing);
+    expect(tester.takeException(),isNull);
+
+    // A deliberate location change takes precedence over the incoming mode.
+    tester.widget<AppSelectMenu<String>>(gym).onChanged!('local b');
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSelectMenu<String>>(gym).value,'local b');
+    expect(find.descendant(of:summary,matching:find.text('12 kg × 8 reps')),findsOneWidget);
+    expect(find.descendant(of:summary,matching:find.text('13 kg × 7 reps')),findsOneWidget);
+    expect(find.descendant(of:summary,matching:find.text('24 kg × 8 reps')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('mixed modes share one exercise and switch analysis without inventing a side',(tester)async{
     tester.view.physicalSize=const Size(390,1000);
     tester.view.devicePixelRatio=1;

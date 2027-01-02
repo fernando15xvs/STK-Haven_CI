@@ -318,8 +318,14 @@ class _ProgressExercisesPanelState extends ConsumerState<ProgressExercisesPanel>
       final allLifetime=analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
         focusId,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
       final focusGyms=analyticsCache.recordedGymChoices([allLifetime]);
+      // Preserve a directory modality filter when opening the detail. An
+      // explicit gym choice wins; otherwise prefer its actual latest gym.
+      final initialMode=widget.initialModality;
+      final modalityGym=initialMode==null?null:
+          allLifetime.trendFor(initialMode)?.latestSession?.gymKey;
       final chosenGym=focusGyms.length>1
-          ? (focusGyms.containsKey(_focusedGym)?_focusedGym:focusGyms.keys.first)
+          ? (focusGyms.containsKey(_focusedGym)?_focusedGym:
+              focusGyms.containsKey(modalityGym)?modalityGym:focusGyms.keys.first)
           : null;
       final lifetime=chosenGym==null?allLifetime:analyticsCache.trend(analytics.ExerciseAnalyticsRequest(
         focusId,gymKey:chosenGym,period:analytics.ProgressPeriod(to:endExclusive,maxChartPoints:48)));
@@ -651,6 +657,10 @@ class _ExerciseInsightBody extends StatelessWidget {
     final recordedDelta = latestComparison?.comparableWeightDelta;
 
     final hasSides=mode==RecordedSeriesModality.unilateralBySide;
+    // The overview intentionally preserves every mode of the latest actual
+    // session; the analysis selector only scopes the detailed metrics below.
+    final latestLabel=lifetime.modalities.length>1
+        ? 'Última sesión general del período' : 'Última sesión del período';
 
     // The focused route has exactly one exercise: its data must never collapse.
     // Legacy multi-card contexts retain ExpansionTile behavior.
@@ -769,7 +779,7 @@ class _ExerciseInsightBody extends StatelessWidget {
                     if(!nameInAppBar)Text(entry.exercise.name,style:AppTypography.headlineMedium),
                     Text('${entry.exercise.muscleGroup} · ${lifetime.sessionCount} sesiones registradas',style:AppTypography.bodySmall),
                     SizedBox(height:AppUiTokens.of(context).itemGap),
-                    Text(latest.hasMixedModalities?'Última sesión del período · Mixta':latest.modalities.contains(RecordedSeriesModality.unilateralBySide)?'Última sesión del período · Por lado':latest.wasUnilateral?'Última sesión del período · Registro compartido':'Última sesión del período · Carga registrada',style:AppTypography.bodySmall),
+                    Text(latest.hasMixedModalities?'$latestLabel · Mixta':latest.modalities.contains(RecordedSeriesModality.unilateralBySide)?'$latestLabel · Por lado':latest.wasUnilateral?'$latestLabel · Registro compartido':'$latestLabel · Carga registrada',style:AppTypography.bodySmall),
                     if(latest.hasMixedModalities||latest.partialWorkingSets>0)ExerciseModalityPairs(trend:allTrend,session:latest,unit:unit)
                     else if(latest.usesLimitingSide)ExerciseSidePairs(session:latest,unit:unit)
                     else Text(recordedExercisePair(latest,unit),style:AppTypography.headlineMedium.copyWith(color:recordedValueColor(context,latest.hasRecordedPair))),
